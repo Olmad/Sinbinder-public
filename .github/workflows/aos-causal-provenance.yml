@@ -15,6 +15,7 @@ on:
       - "Assets/Scripts/UI/WarriorTooltipUI.cs"
       - "Assets/Resources/Lang/en.txt"
       - "Tools/logic/**"
+      - "Tools/bench/**"
       - ".github/workflows/aos-causal-provenance.yml"
 
 permissions:
@@ -47,4 +48,5 @@ jobs:
         run: dotnet build Tools/aos/AOSIntegrityTests.csproj -c Release
       - name: Run production-linked AOS order regression suite
         run: dotnet run --no-build -c Release --project Tools/aos/AOSIntegrityTests.csproj -- .
-
+      - name: Run production-linked F02 null narrative perk regression (.NET shim)
+        run: dotnet run -c Release --project Tools/bench/bench.csproj -- perk-null
