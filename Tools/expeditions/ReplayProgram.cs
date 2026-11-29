@@ -1,5 +1,7 @@
 using System;
 using System.Linq;
+using System.IO;
+using Sinbinder.Core;
 using Sinbinder.Gameplay;
 
 static class Program
@@ -8,6 +10,36 @@ static class Program
     static void Test(bool condition, string why) {if(!condition)throw new Exception("FAIL "+why);tests++;}
     static void Main()
     {
+        // PR14 regression: actual production Loc, all six stages and fallback,
+        // with repeated language switching. Source wiring is checked separately.
+        var root = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", ".."));
+        var catalog = File.ReadAllText(Path.Combine(root, "Assets", "Resources", "Lang", "en.txt"));
+        var viewer = File.ReadAllText(Path.Combine(root, "Assets", "Scripts", "UI", "ExpeditionReplayViewer.cs"));
+        var labels = new (string arm, string ru, string en)[] {
+            ("ExpeditionReplayKind.Departure", "Выступление", "Departure"),
+            ("ExpeditionReplayKind.March", "Маршрут", "March"),
+            ("ExpeditionReplayKind.CommandDecision", "Решение командира", "Command decision"),
+            ("ExpeditionReplayKind.CombatAction", "Боевой эпизод", "Combat encounter"),
+            ("ExpeditionReplayKind.Loot", "Добыча", "Loot"),
+            ("ExpeditionReplayKind.Return", "Возвращение", "Return"),
+            ("_", "Событие", "Event")
+        };
+        var stageStart = viewer.IndexOf("private static string StageName(", StringComparison.Ordinal);
+        Test(stageStart >= 0, "production StageName exists");
+        var stageSource = viewer.Substring(stageStart);
+        foreach (var label in labels)
+            Test(stageSource.Contains(label.arm + " => Loc.T(\"" + label.ru + "\")"), "StageName wiring: " + label.arm);
+        try {
+            foreach (var language in new[] { "en", "ru", "en" }) {
+                Loc.Use(language, language == "en" ? catalog : null);
+                foreach (var label in labels)
+                    Test(Loc.T(label.ru) == (language == "en" ? label.en : label.ru), language + ": " + label.arm);
+            }
+            Loc.Use("en", "");
+            foreach (var label in labels)
+                Test(Loc.T(label.ru) == label.ru, "missing catalog fallback: " + label.arm);
+        } finally { Loc.Use("ru", null); }
+
         var replay=new ExpeditionReplayData("Соляной обоз","Марга",new[]{"Марга","Вейн","Марга"});
         replay.Append(ExpeditionReplayKind.Departure,"Марга","Вышли из склепа.");
         replay.Append(ExpeditionReplayKind.March,"Марга","Идут по дороге.");
