@@ -24,11 +24,14 @@ static class Program
             ("ExpeditionReplayKind.Return", "Возвращение", "Return"),
             ("_", "Событие", "Event")
         };
+        Test(Enum.GetValues<ExpeditionReplayKind>().Select(kind => "ExpeditionReplayKind." + kind)
+            .SequenceEqual(labels.Where(label => label.arm != "_").Select(label => label.arm)),
+            "every actual replay enum value has a stage label expectation");
         var stageStart = viewer.IndexOf("private static string StageName(", StringComparison.Ordinal);
         Test(stageStart >= 0, "production StageName exists");
-        var stageSource = viewer.Substring(stageStart);
+        var stageNameSource = viewer.Substring(stageStart);
         foreach (var label in labels)
-            Test(stageSource.Contains(label.arm + " => Loc.T(\"" + label.ru + "\")"), "StageName wiring: " + label.arm);
+            Test(stageNameSource.Contains(label.arm + " => Loc.T(\"" + label.ru + "\")"), "StageName wiring: " + label.arm);
         try {
             foreach (var language in new[] { "en", "ru", "en" }) {
                 Loc.Use(language, language == "en" ? catalog : null);
