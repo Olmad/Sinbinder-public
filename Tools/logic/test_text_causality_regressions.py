@@ -159,8 +159,6 @@ class CorrectedTextRegressions(unittest.TestCase):
         self.assertIn("Mathf.Abs(Net) < Audible", scene)
         self.assertIn("var voting = judges.FindAll(j => !j.Abstains);", scene)
 
-    @unittest.skip("23.11 author decision (a): the thirteen abstaining judges keep their lines "
-                   "(«Воздерживаюсь: обид и долгов тут нет.» …); bots may propose situational lines instead.")
     def test_court_abstention_avoids_unsupported_world_facts(self):
         # A small order/rival net is not evidence that the world contains
         # no threats, debts, loot or memories. Inspect the production path,
