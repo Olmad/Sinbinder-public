@@ -26,6 +26,23 @@ class CorrectedTextRegressions(unittest.TestCase):
         cls.locale = read("Assets/Resources/Lang/en.txt")
         cls.approvals = __import__("json").loads(read("Tools/logic/whisper_semantics_approved.json"))["approved"]
 
+    def test_expedition_report_is_in_scroll_content_not_map_title(self):
+        ui = read("Assets/Scripts/UI/MissionMapUI.cs")
+        show = ui.split("private void ShowMissions()", 1)[1].split(
+            "foreach (var journey in MissionBoard.Journeys)", 1)[0]
+        self.assertIn('_title.text = Loc.T("Куда послать отряд?");', show)
+        self.assertNotRegex(show, r"_title\\.text\\s*=[^;]*LastReport")
+        self.assertIn('if (!string.IsNullOrEmpty(_board.LastReport))', show)
+        self.assertIn('y -= TextBlock(y, Loc.T("Последний отчёт"), _board.LastReport) + 8f;', show)
+        self.assertLess(show.index("Rows(out float y)"), show.index("MapBlock(y)"))
+        self.assertLess(show.index("MapBlock(y)"), show.index("TextBlock(y"))
+        block = ui.split("private float TextBlock(", 1)[1].split("private void Buttons(", 1)[0]
+        for contract in ("SetParent(_rows, false)", "HorizontalWrapMode.Wrap",
+                         "GetPreferredHeight(body", "Grow(y, height)",
+                         "Mathf.Max(1f, (_rows != null ? _rows.rect.width : 900f) - 36f)"):
+            self.assertIn(contract, block)
+        self.assertIn('msgid "Последний отчёт"\\nmsgstr "Latest report"', self.locale)
+
     def test_whisper_all_seven_pairs_source_reviewed_and_translated(self):
         result = scan(self.whisper, self.locale, self.approvals)
         self.assertEqual(set(KEYS), {item["sin"] for item in result})

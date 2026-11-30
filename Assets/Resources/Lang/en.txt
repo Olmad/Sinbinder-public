@@ -17692,3 +17692,6 @@ msgstr "Your staff is always in your hand. There is a practice dummy by the road
 #. нет в коде
 msgid "Впереди у дороги — чучело: подойдите к нему."
 msgstr "There is a practice dummy by the road ahead: approach it."
+
+msgid "Последний отчёт"
+msgstr "Latest report"

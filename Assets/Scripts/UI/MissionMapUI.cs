@@ -192,9 +192,7 @@ namespace Sinbinder.UI
             _card = false;
 
             if (_title != null)
-                _title.text = string.IsNullOrEmpty(_board.LastReport)
-                    ? Loc.T("Куда послать отряд?")
-                    : _board.LastReport;
+                _title.text = Loc.T("Куда послать отряд?");
 
             Rows(out float y);
 
@@ -202,6 +200,10 @@ namespace Sinbinder.UI
             // с точками интереса… нажимает на точку — описание, выйти и продолжить, как в This Is
             // the Police»). До 23.11 здесь был список строк в конце прокрутки.
             y -= MapBlock(y) + 8f;
+
+            // Keep the map header fixed; the complete report belongs to the scroll content.
+            if (!string.IsNullOrEmpty(_board.LastReport))
+                y -= TextBlock(y, Loc.T("Последний отчёт"), _board.LastReport) + 8f;
 
             // Ongoing operations take precedence over archived reports.
             // A commander remains away until the real resolver finishes on return.
@@ -268,7 +270,7 @@ namespace Sinbinder.UI
                 y-=126f;
             }
 
-            // The old summary still fits the title, but the complete
+            // The summary is in the scroll content; the complete
             // auto-battle log is now a separate user-controlled viewer.
             // A new mission does not erase old complete battle records.
             // These are actual events from the resolver, not invented shots.
@@ -942,7 +944,7 @@ namespace Sinbinder.UI
             Label(rt, title, 26, new Vector2(18f, -10f), 34f, true);
 
             // Высота текста — по ширине плашки: строки переносятся, плашка растёт под них.
-            float width = Mathf.Max(200f, (_rows != null ? _rows.rect.width : 900f) - 36f);
+            float width = Mathf.Max(1f, (_rows != null ? _rows.rect.width : 900f) - 36f);
             var probe = new GameObject("Текст", typeof(RectTransform));
             probe.transform.SetParent(rt, false);
             var pt = (RectTransform)probe.transform;
