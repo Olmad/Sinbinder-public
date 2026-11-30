@@ -707,6 +707,8 @@ namespace Sinbinder.Gameplay
 
         private Vector3 Gate => ExpeditionMapBuilder.Point(_plan,0f,_plan.EntranceZ);
         private Vector3 Objective => ExpeditionMapBuilder.Point(_plan,0f,_plan.GoalZ);
+        private bool CaravanObjectiveGone => _plan?.Kind==ExpeditionMapKind.SaltRoad &&
+            _state?.CaravanPassed==true;
         private static float Dist(Vector3 a,Vector3 b)
         { a.y=0f; b.y=0f; return Vector3.Distance(a,b); }
 
@@ -730,9 +732,7 @@ namespace Sinbinder.Gameplay
                 offer(Gaze.Miss(captain.transform),
                     Loc.F("F — говорить: {0}",Loc.Name(captain.DisplayName)),expedition.OpenCaravanChoice);
             // У отпущенного обоза цели больше нет: серебро уехало с ним.
-            bool goalGone=expedition._plan!=null && expedition._plan.Kind==ExpeditionMapKind.SaltRoad &&
-                expedition._state!=null && expedition._state.CaravanPassed;
-            if (!goalGone && Dist(SinbinderPlayer.Where,expedition.Objective)<4f)
+            if (!expedition.CaravanObjectiveGone && Dist(SinbinderPlayer.Where,expedition.Objective)<4f)
                 offer(Gaze.Miss(expedition.Objective+Vector3.up*1.4f,1.5f),
                     Loc.T("F — исследовать цель"), expedition.CollectObjective);
         }
@@ -807,7 +807,7 @@ namespace Sinbinder.Gameplay
                         if(!_asked.Contains(i)) { int q=i; AddOption(Loc.T(s.Questions[i].Ask),null,()=>Ask(q)); }
                     if(!string.IsNullOrEmpty(s.TollAsk))
                         AddOption(Loc.T(s.TollAsk),Loc.F("{0} без боя, остальное уедет",Grammar.Coins(TollCoins())),()=>Decide(Talk.Toll));
-                    AddOption(Loc.T(s.AttackAsk),Loc.T("бой с охраной — серебро ваше, если победите"),()=>Decide(Talk.Battle));
+                    AddOption(Loc.T(s.AttackAsk),Loc.T("Бой с охраной. После победы исследуйте отмеченную цель."),()=>Decide(Talk.Battle));
                     AddOption(Loc.T(s.PassAsk),Loc.T("обоз уедет, добычи не будет"),()=>Decide(Talk.Farewell));
                     _options.Add(new UI.TalkView.Option{Text=Loc.T("Esc · Пока не решать"),Act=CloseTalk});
                     break;
@@ -874,18 +874,32 @@ namespace Sinbinder.Gameplay
         private void LetCaravanGo(int coins)
         {
             if(_state.CaravanPassed || _state.CargoTaken) return;
+            var purse=coins>0 ? Inventory.PlayerInventory.Instance : null;
+            if(coins>0 && (purse==null || purse.Gold>int.MaxValue-coins))
+            {
+                Announce(Loc.T("Ваш кошель недоступен. Добыча остаётся на месте."));
+                return;
+            }
             _state.CaravanPassed=true;
             _state.CargoTaken=true;
             _state.Tolled=coins>0;
             _state.EnemiesRemaining=0;
+            if(coins>0) purse.AddGold(coins);
             var away=ExpeditionMapBuilder.Point(_plan,0f,_plan.Depth*0.5f-4f);
             foreach (var guard in _guards)
             {
                 if (guard==null) continue;
-                // Уходят приказом, как раньше: выключенный AOSWarriorWrapper (27.11) не мешает общему
-                // ходу решений — «выбрал Idle» сбивал путь, и охрана стояла. Отказ уйти всё ещё попадает
-                // в журнал игрока как «не выполнил приказ» — следующий шаг.
-                if (!guard.IsDead) guard.IssueCommand(CommandKind.Move,away+new Vector3(UnityEngine.Random.Range(-3f,3f),0f,0f));
+                // Мирный исход уже принят в разговоре. Это уход обоза, не приказ Греховода.
+                // Останавливаем именно такт решений (а не Wrapper, который такт вызывает
+                // напрямую): Idle не собьёт путь и старый отказ не исполнится после паузы.
+                if (!guard.IsDead)
+                {
+                    var tick = guard.GetComponent<AOS.AutoAttackAOS>();
+                    if (tick != null) tick.enabled = false;
+                    guard.ClearCommand();
+                    guard.GetComponent<UnitMover>()?.CommandMove(
+                        away + new Vector3(UnityEngine.Random.Range(-3f,3f),0f,0f));
+                }
                 UnityEngine.Object.Destroy(guard.gameObject,14f);
             }
             _guards.Clear();
@@ -900,8 +914,6 @@ namespace Sinbinder.Gameplay
                 }
             if(coins>0)
             {
-                var purse=Inventory.PlayerInventory.Instance;
-                if(purse!=null) purse.AddGold(coins);
                 Announce(Loc.F("Обоз отдал долю — {0} — и ушёл по дороге.",Grammar.Coins(coins)));
             }
             else Announce(Loc.T("Обоз ушёл по дороге. Добычи не будет."));
@@ -1055,6 +1067,7 @@ namespace Sinbinder.Gameplay
                         : Loc.T("Обоз не тронут. Охрана не нападёт первой — поговорите со старшим"))
                 : (_state.SecretTaken ? Loc.T("Тайник изучен") : Loc.T("Осмотреть алтарь часовни"));
             string prompt=Dist(SinbinderPlayer.Where,Gate)<4f ? Loc.T("F — вернуться в склеп")
+                : CaravanObjectiveGone ? Loc.T("Следуйте к бирюзовому огню, чтобы вернуться в склеп.")
                 : captain!=null && Dist(SinbinderPlayer.Where,captain.transform.position)<TalkReach
                     ? Loc.F("F — говорить: {0}",Loc.Name(captain.DisplayName))
                 : Dist(SinbinderPlayer.Where,Objective)<4f ? Loc.T("F — исследовать цель")

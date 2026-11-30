@@ -10956,8 +10956,8 @@ msgid "{0} без боя, остальное уедет"
 msgstr "{0} without a fight, the rest rides on"
 
 #: Gameplay/PersonalExpedition.cs
-msgid "бой с охраной — серебро ваше, если победите"
-msgstr "a fight with the guards — the silver is yours if you win"
+msgid "Бой с охраной. После победы исследуйте отмеченную цель."
+msgstr "Fight the guards. After winning, investigate the marked objective."
 
 #: Gameplay/PersonalExpedition.cs
 msgid "обоз уедет, добычи не будет"
@@ -11066,6 +11066,10 @@ msgstr "Examine the chapel altar"
 #: Gameplay/PersonalExpedition.cs
 msgid "Следуйте к янтарному огню; бирюзовый огонь — путь назад."
 msgstr "Follow the amber fire; the turquoise fire is the way back."
+
+#: Gameplay/PersonalExpedition.cs
+msgid "Следуйте к бирюзовому огню, чтобы вернуться в склеп."
+msgstr "Follow the turquoise fire to return to the crypt."
 
 #: Gameplay/PersonalExpedition.cs
 msgid " · живых стражей: {0}"
