@@ -197,6 +197,8 @@ namespace Sinbinder.Core
         /// Old saves without this field are treated as having no bags.
         /// </summary>
         public List<SavedFallenBag> FallenBags = new List<SavedFallenBag>();
+        public List<Sinbinder.Gameplay.SavedCardPayout> CardPayouts =
+            new List<Sinbinder.Gameplay.SavedCardPayout>();
 
         // Progress on two personally visitable expedition maps.
         // Absent on old save files: these locations start unvisited.

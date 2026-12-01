@@ -94,6 +94,7 @@ namespace Sinbinder.Core
             };
 
             save.FallenBags = Gameplay.FallenBag.Snapshot();
+            save.CardPayouts = Gameplay.CampCardPayouts.Snapshot();
             save.PersonalExpeditions = Gameplay.PersonalExpedition.SnapshotProgress();
             save.Survivors = Gameplay.Survivors.Snapshot();
             save.Sorties = Gameplay.Sorties.Count;
@@ -579,6 +580,7 @@ namespace Sinbinder.Core
                 }
             }
             Gameplay.FallenBag.Restore(save.FallenBags, RaidEvent.HostOf(save.Scene));
+            Gameplay.CampCardPayouts.Restore(save.CardPayouts);
             Gameplay.PersonalExpedition.RestoreProgress(save.PersonalExpeditions);
             Gameplay.Survivors.Restore(save.Survivors);
             Gameplay.Sorties.Restore(save.Sorties);

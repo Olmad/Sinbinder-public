@@ -421,6 +421,21 @@ namespace Sinbinder.Gameplay
             }
         }
 
+        internal static bool TryCreditPocketById(string id, int amount)
+        {
+            if (string.IsNullOrEmpty(id) || amount <= 0) return false;
+            for (int i = 0; i < _members.Count; i++)
+            {
+                var member = _members[i];
+                if (member.WarriorId != id) continue;
+                if ((long)member.Pocket + amount > int.MaxValue) return false;
+                member.Pocket += amount;
+                _members[i] = member;
+                return true;
+            }
+            return false;
+        }
+
         public static void SyncPocket(Warrior warrior)
         {
             if (warrior == null || warrior.Soul == null) return;

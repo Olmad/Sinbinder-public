@@ -180,7 +180,7 @@ assert "DontDestroyOnLoad(go);" in world
 assert "proxy.SetActive(false);" in world
 assert "_offscreenBoard=proxy.AddComponent<MissionBoard>();" in world
 assert "proxy.transform.SetParent(transform,false);" in world
-assert "MissionBoard.Journeys.Count == 0" in world
+assert "MissionBoard.Journeys.Count > 0 || MissionBoard.HasPendingPayouts" in world
 assert "SceneManager.GetActiveScene()" in world
 assert "resolver.AdvanceJourneys(Time.deltaTime," in world
 assert "canDeliver: deliveryBoard != null" in world

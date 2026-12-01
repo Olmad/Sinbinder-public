@@ -67,7 +67,8 @@ namespace Sinbinder.Crypt
 
         private void Update()
         {
-            if ((MissionBoard.Journeys.Count == 0 && !MissionBoard.HasPendingPayouts) || Time.deltaTime <= 0f)
+            bool hasExpeditions = MissionBoard.Journeys.Count > 0 || MissionBoard.HasPendingPayouts;
+            if (Time.deltaTime <= 0f || (!hasExpeditions && !Gameplay.CampCardPayouts.HasPending))
                 return;
             // Merely opening the main menu must not simulate the previous
             // game's party or overwrite the last legitimate autosave.
@@ -75,6 +76,9 @@ namespace Sinbinder.Crypt
             // actually exists, not on empty boot/loading/menu scenes.
             if (!Gameplay.SinbinderPlayer.Exists && CryptMap.Board == null)
                 return;
+            if (Gameplay.CampCardPayouts.HasPending)
+                Gameplay.CardTable.DeliverPendingPayouts();
+            if (!hasExpeditions) return;
 
             // Only the crypt is allowed to settle its returning squads and
             // physical loot. Other scenes can advance time and resolve AOS

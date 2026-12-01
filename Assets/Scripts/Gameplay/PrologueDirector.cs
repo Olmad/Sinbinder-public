@@ -101,6 +101,8 @@ namespace Sinbinder.Gameplay
             // спавнер собирал канонический отряд поверх (SaveSystem.ReturnTo).
             if (Core.SaveSystem.Arriving) return;
 
+            CardTable.BeforeSaveOrLoad();
+            CampCardPayouts.Forget();
             SquadRoster.Clear();
 
             // Отъезд камеры один на весь пролог, а не на сцену: его

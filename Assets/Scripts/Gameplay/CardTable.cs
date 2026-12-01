@@ -66,8 +66,8 @@ namespace Sinbinder.Gameplay
 
         void OnDestroy()
         {
-            if (Instance != this) return;
             AbortRound(); // scene transition never burns escrowed coins
+            if (Instance != this) return;
             if (Watching) StandUp();
             Instance = null;
             Watching = false;
@@ -239,20 +239,17 @@ namespace Sinbinder.Gameplay
         private sealed class WarriorWallet : ICampCardWallet
         {
             private readonly Warrior _warrior;
-            private readonly string _name;
+            private readonly string _id;
             public WarriorWallet(Warrior warrior)
             {
                 _warrior = warrior;
-                _name = warrior != null ? warrior.DisplayName : "";
+                _id = warrior != null ? warrior.Id : "";
             }
-            public int Balance => _warrior != null ? _warrior.PocketGold : 0;
-            public bool Spend(int amount) => _warrior != null && _warrior.TrySpendPocket(amount);
-            public void Credit(int amount)
-            {
-                if (amount <= 0) return;
-                if (_warrior != null) _warrior.Pocket(amount);
-                else SquadRoster.CreditPocket(_name, amount);
-            }
+            public int Balance => _warrior != null && !string.IsNullOrEmpty(_id) ? _warrior.PocketGold : 0;
+            public bool Spend(int amount) => _warrior != null && !string.IsNullOrEmpty(_id) &&
+                                              _warrior.TrySpendPocket(amount);
+            public bool CreditOrDefer(int amount) => CampCardPayouts.CreditOrHold(false, _id, amount,
+                coins => _warrior != null ? TryCreditWarrior(_warrior, coins) : SquadRoster.TryCreditPocketById(_id, coins));
         }
 
         private sealed class PlayerWallet : ICampCardWallet
@@ -261,8 +258,41 @@ namespace Sinbinder.Gameplay
             public PlayerWallet(Inventory.PlayerInventory inventory) { _inventory = inventory; }
             public int Balance => _inventory != null ? _inventory.Gold : 0;
             public bool Spend(int amount) => _inventory != null && amount > 0 &&
-                                              _inventory.SpendGold(amount);
-            public void Credit(int amount) { if (_inventory != null && amount > 0) _inventory.AddGold(amount); }
+                                              _inventory.TryDebitGold(amount);
+            public bool CreditOrDefer(int amount) => CampCardPayouts.CreditOrHold(true, null, amount,
+                coins => _inventory != null && _inventory.TryCreditGold(coins));
+        }
+
+        private static bool TryCreditWarrior(Warrior warrior, int amount)
+        {
+            if ((long)warrior.PocketGold + amount > int.MaxValue) return false;
+            warrior.Pocket(amount);
+            return true;
+        }
+
+        internal static void DeliverPendingPayouts()
+        {
+            if (SaveSystem.Arriving) return;
+            var purse = Inventory.PlayerInventory.Instance;
+            var scene = UnityEngine.SceneManagement.SceneManager.GetActiveScene();
+            Warrior[] warriors = null;
+            if (CampCardPayouts.Retry(TryPay)) purse.NotifyInventoryChanged();
+
+            bool TryPay(SavedCardPayout payout)
+            {
+                if (payout.ToLord) return purse != null && purse.TryCreditGold(payout.Coins);
+                warriors ??= Object.FindObjectsByType<Warrior>(FindObjectsSortMode.InstanceID);
+                foreach (var warrior in warriors)
+                    if (warrior != null && !warrior.IsDead && warrior.Team == Team.Player &&
+                        warrior.gameObject.scene == scene && warrior.Id == payout.WarriorId)
+                        return TryCreditWarrior(warrior, payout.Coins);
+                return SquadRoster.TryCreditPocketById(payout.WarriorId, payout.Coins);
+            }
+        }
+
+        private static void NotifyPurseChange(Inventory.PlayerInventory purse, int oldGold)
+        {
+            if (purse != null && purse.Gold != oldGold) purse.NotifyInventoryChanged();
         }
 
         /// <summary>
@@ -274,8 +304,10 @@ namespace Sinbinder.Gameplay
             if (warrior == null || _round == null || _round.Finished) return;
             if (warrior == SinbinderPlayer.Instance || _roundWarriors.Contains(warrior))
             {
-                AbortRound();
-                _status = Loc.T("Партия остановлена: участник погиб. Ставки возвращены.");
+                bool deferred = AbortRound();
+                _status = deferred
+                    ? Loc.T("Партия остановлена: участник погиб. Отложенные ставки сохранены.")
+                    : Loc.T("Партия остановлена: участник погиб. Ставки возвращены.");
             }
         }
 
@@ -287,18 +319,27 @@ namespace Sinbinder.Gameplay
         public static void BeforeSaveOrLoad()
         {
             if (Instance == null || Instance._pot == null) return;
-            Instance.AbortRound();
-            Instance._status = Loc.T("Ставки возвращены: сохранение прервало партию.");
+            bool deferred = Instance.AbortRound(notify: false);
+            Instance._status = deferred
+                ? Loc.T("Сохранение прервало партию. Отложенные ставки сохранены.")
+                : Loc.T("Ставки возвращены: сохранение прервало партию.");
         }
 
-        private void AbortRound()
+        private bool AbortRound(bool notify = true)
         {
-            _pot?.Refund();
+            var purse = Inventory.PlayerInventory.Instance;
+            int oldGold = purse != null ? purse.Gold : 0;
+            var pot = _pot;
             _pot = null;
             _round = null;
             _roundWarriors.Clear();
             _playedByHuman = false;
             _joinNext = false;
+            pot?.Refund();
+            bool deferred = pot != null && pot.DeferredCoins > 0;
+            if (deferred) _status = Loc.T("Монеты сохранены до выплаты.");
+            if (notify) NotifyPurseChange(purse, oldGold);
+            return deferred;
         }
 
         void Update()
@@ -445,6 +486,8 @@ namespace Sinbinder.Gameplay
                     if (CampCardRound.MaxStake(w.Soul.Sin, w.PocketGold) < 1)
                         requestedStake = 0;
             }
+            var purse = includeHuman && requestedStake > 0 ? Inventory.PlayerInventory.Instance : null;
+            int oldGold = purse != null ? purse.Gold : 0;
             if (requestedStake > 0)
             {
                 if (seats.Count < 2)
@@ -466,17 +509,17 @@ namespace Sinbinder.Gameplay
                 }
                 if (includeHuman)
                 {
-                    var inventory = Inventory.PlayerInventory.Instance;
-                    if (inventory == null || inventory.Gold < requestedStake)
+                    if (purse == null || purse.Gold < requestedStake)
                     {
                         _status = Loc.T("В кошеле не хватает монет. Попробуйте меньшую ставку или бесплатную партию.");
                         return;
                     }
-                    wallets.Add(new PlayerWallet(inventory));
+                    wallets.Add(new PlayerWallet(purse));
                 }
                 if (!CampCardPot.TryOpen(wallets, requestedStake, out var pot))
                 {
-                    _status = Loc.T("Не удалось собрать ставки: ничьи деньги не списаны.");
+                    _status = Loc.T("Ставки не собраны. Партия со ставками не началась.");
+                    NotifyPurseChange(purse, oldGold);
                     return;
                 }
                 _pot = pot;
@@ -497,6 +540,7 @@ namespace Sinbinder.Gameplay
             _status = seats.Count == 1 ? Loc.T("Тренировка: наберите от 17 до 21.")
                 : _pot != null ? Loc.F("На кону {0} монет. Побеждает лучший результат до 21.", _pot.Total)
                 : Loc.T("Новая раздача. Цель — ближе всех к 21, не перебрав.");
+            NotifyPurseChange(purse, oldGold);
         }
 
         private void NewDeal(bool join, int stake = 0)
@@ -524,11 +568,15 @@ namespace Sinbinder.Gameplay
             if (_recorded || _round == null || !_round.Finished) return;
             _recorded = true;
             var winners = _round.Winners();
+            var purse = Inventory.PlayerInventory.Instance;
+            int oldGold = purse != null ? purse.Gold : 0;
+            bool deferred = false;
             if (_pot != null)
             {
                 // The exact winners decide the pot. All-bust refunds;
                 // no negative balance, repeat payout or fictitious stake.
                 _pot.Settle(winners);
+                deferred = _pot.DeferredCoins > 0;
                 _pot = null;
             }
             if (winners.Count == 0)
@@ -585,9 +633,11 @@ namespace Sinbinder.Gameplay
                 }
             }
             _nextDealAt = Time.unscaledTime + NextDeal;
+            if (deferred) _status += " " + Loc.T("Монеты сохранены до выплаты.");
             // Ordinary camp life should not dump a match result into the
             // battle log every few seconds when the player is elsewhere.
             if (Watching) Object.FindFirstObjectByType<UI.BattleLogUI>()?.Write(_status);
+            NotifyPurseChange(purse, oldGold);
         }
 
         /// <summary>F at the table: watch a live round or play yourself.</summary>

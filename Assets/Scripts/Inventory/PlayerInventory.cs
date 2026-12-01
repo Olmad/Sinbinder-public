@@ -149,10 +149,15 @@ namespace Sinbinder.Inventory
 
         public bool SpendGold(int amount)
         {
+            if (!TryDebitGold(amount)) return false;
+            if (amount > 0) NotifyInventoryChanged();
+            return true;
+        }
+
+        internal bool TryDebitGold(int amount)
+        {
             if (amount < 0 || _gold < amount) return false;
-            if (amount == 0) return true;
             _gold -= amount;
-            NotifyInventoryChanged();
             return true;
         }
 

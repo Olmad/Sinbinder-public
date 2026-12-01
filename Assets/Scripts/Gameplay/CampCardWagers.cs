@@ -8,7 +8,8 @@ namespace Sinbinder.Gameplay
     {
         int Balance { get; }
         bool Spend(int amount);
-        void Credit(int amount);
+        // False means the recipient's coins were recorded for later delivery.
+        bool CreditOrDefer(int amount);
     }
 
     /// <summary>
@@ -21,6 +22,7 @@ namespace Sinbinder.Gameplay
         public int Stake { get; }
         public int Total => checked(Stake * _wallets.Count);
         public bool Closed { get; private set; }
+        public int DeferredCoins { get; private set; }
 
         private CampCardPot(List<ICampCardWallet> wallets, int stake)
         {
@@ -54,7 +56,7 @@ namespace Sinbinder.Gameplay
                 if (!wallet.Spend(stake))
                 {
                     // An unexpected concurrent debit must never steal coins.
-                    for (int j = 0; j < paid; j++) copy[j].Credit(stake);
+                    for (int j = 0; j < paid; j++) copy[j].CreditOrDefer(stake);
                     return false;
                 }
                 paid++;
@@ -79,20 +81,24 @@ namespace Sinbinder.Gameplay
             }
             int share = Total / unique.Count;
             int remainder = Total % unique.Count;
+            Closed = true;
             // Deterministic, fair coin allocation: the first remaining
             // winners in table order receive a single extra coin.
             for (int i = 0; i < _wallets.Count; i++)
                 if (unique.Contains(i))
-                    _wallets[i].Credit(share + (remainder-- > 0 ? 1 : 0));
-
-            Closed = true;
+                    Pay(_wallets[i], share + (remainder-- > 0 ? 1 : 0));
         }
 
         public void Refund()
         {
             if (Closed) return;
-            foreach (var wallet in _wallets) wallet.Credit(Stake);
             Closed = true;
+            foreach (var wallet in _wallets) Pay(wallet, Stake);
+        }
+
+        private void Pay(ICampCardWallet wallet, int amount)
+        {
+            if (!wallet.CreditOrDefer(amount)) DeferredCoins += amount;
         }
     }
 }

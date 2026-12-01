@@ -222,8 +222,9 @@ namespace Sinbinder.Gameplay
             int extraGold = collectCorpseLoot ? bodyLoot.GoldValue : 0;
             string trophy = collectCorpseLoot && bodyLoot.HasEquipment
                 ? bodyLoot.EquipmentName : null;
+            bool hasCardPayout = CampCardPayouts.HasForWarrior(w.Id);
             if (w.Carried.Count == 0 && w.PocketGold <= 0 && keepsake == null &&
-                extraGold <= 0 && string.IsNullOrEmpty(trophy))
+                extraGold <= 0 && string.IsNullOrEmpty(trophy) && !hasCardPayout)
                 return;
 
             bool ownedEquipment = w.Carried.Count > 0;
@@ -253,6 +254,12 @@ namespace Sinbinder.Gameplay
                 if (!string.IsNullOrEmpty(acquired) && !ownedEquipment)
                     bag._items.Add(LootChain.Trophy(acquired));
             }
+            if (hasCardPayout)
+                CampCardPayouts.TransferForWarrior(w.Id, coins =>
+                {
+                    if ((long)bag._gold + coins <= int.MaxValue) bag._gold += coins;
+                    else bag._items.Add(new InventoryItem(Loc.N("Монеты"), "", ItemType.Gold, coins));
+                });
         }
 
         /// <summary>Памятная вещь по имени — та, что в его примете.</summary>

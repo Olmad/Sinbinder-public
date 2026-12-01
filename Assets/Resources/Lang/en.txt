@@ -7140,8 +7140,16 @@ msgid "Партия остановлена: участник погиб. Ста�
 msgstr "The hand ended because a participant died. Stakes were refunded."
 
 #: Gameplay/CardTable.cs
+msgid "Партия остановлена: участник погиб. Отложенные ставки сохранены."
+msgstr "The hand ended because a participant died. Outstanding refunds are being held."
+
+#: Gameplay/CardTable.cs
 msgid "Ставки возвращены: сохранение прервало партию."
 msgstr "Stakes returned: a save interrupted the game."
+
+#: Gameplay/CardTable.cs
+msgid "Сохранение прервало партию. Отложенные ставки сохранены."
+msgstr "Saving interrupted the hand. Outstanding refunds are being held."
 
 #: Gameplay/CardTable.cs
 msgid "Партия прервана: один из воинов отошёл от стола."
@@ -7176,8 +7184,12 @@ msgid "В кошеле не хватает монет. Попробуйте ме
 msgstr "Not enough coins in your purse. Try a smaller stake or a free game."
 
 #: Gameplay/CardTable.cs
-msgid "Не удалось собрать ставки: ничьи деньги не списаны."
-msgstr "The wager could not be opened. No coins were taken."
+msgid "Ставки не собраны. Партия со ставками не началась."
+msgstr "The stakes could not be collected. No wagered hand started."
+
+#: Gameplay/CardTable.cs
+msgid "Монеты сохранены до выплаты."
+msgstr "The coins are being held for payment."
 
 #: Gameplay/CardTable.cs
 msgid "Тренировка: наберите от 17 до 21."
