@@ -93,5 +93,35 @@ namespace Sinbinder.Core
             ShellBinder.Bind(copy, shell);
             return copy;
         }
+
+        /// <summary>Краткое предсказание фактического сдвига, а не только имени главной шкалы.</summary>
+        public static string DescribePreview(SoulData before, SoulData after)
+        {
+            if (before == null || after == null) return "";
+
+            float strongest = 0f;
+            SinType changed = SinType.Greed;
+            for (int i = 0; i < SoulData.SpectrumCount; i++)
+            {
+                var axis = (SinType)i;
+                float delta = after.Get(axis) - before.Get(axis);
+                if (System.Math.Abs(delta) > System.Math.Abs(strongest))
+                {
+                    strongest = delta;
+                    changed = axis;
+                }
+            }
+
+            string dominant = after.SinIntensity == 0f
+                ? Loc.T("Выраженной склонности не останется.")
+                : Loc.F("Главная склонность после связывания: {0}.",
+                    after.SinIntensity > 0f ? SoulData.GetSinName(after.Sin) : SoulData.GetVirtueName(after.Sin));
+
+            if (strongest == 0f)
+                return Loc.T("Оболочка не меняет склонности души.") + " " + dominant;
+
+            string direction = strongest > 0f ? SoulData.GetSinName(changed) : SoulData.GetVirtueName(changed);
+            return Loc.F("Самый сильный сдвиг — в сторону добродетели или греха: {0}.", direction) + " " + dominant;
+        }
     }
 }
