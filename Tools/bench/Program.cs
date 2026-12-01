@@ -3914,6 +3914,63 @@ static class Bench
                       $"spectrum matrix {primary}:{p}, {secondary}:{q}");
             }
         }
+        // Exercise the same preview -> binder -> description chain with the
+        // checked-in shell asset values, rather than just manufactured after-states.
+        var previewShells = LoadShells();
+        Check(previewShells.Any(sh => sh.bindStrength > 0f &&
+                    sh.spectrumBias.Any(v => Math.Abs(v) > 0f)),
+              "binding preview asset matrix contains a real drifting shell");
+        Check(previewShells.Any(sh => sh.bindStrength <= 0f),
+              "binding preview asset matrix contains a non-drifting shell");
+        foreach (var sh in previewShells)
+        {
+            var inputs = new[]
+            {
+                new float[SoulData.SpectrumCount],
+                new[] { 80f, -60f, 40f, -30f, 20f, -10f, 5f },
+                Enumerable.Range(0, SoulData.SpectrumCount)
+                    .Select(i => sh.GetBias((SinType)i) < 0f ? -100f : 100f).ToArray()
+            };
+            for (int n = 0; n < inputs.Length; n++)
+            {
+                var original = new SoulData("Asset preview", MoralType.Neutral, 1, inputs[n]);
+                var initial = original.CopySpectra();
+                var bound = new SoulData(original);
+                for (int pass = 1; pass <= 2; pass++)
+                {
+                    var prior = bound.CopySpectra();
+                    var predicted = ShellChoice.Preview(bound, sh);
+                    string forecast = ShellChoice.DescribePreview(bound, predicted);
+                    string label = $"shell {sh.type}, input {n}, binding {pass}";
+                    Check(bound.CopySpectra().SequenceEqual(prior),
+                          label + ": preview and description must not modify the soul");
+                    ShellBinder.Bind(bound, sh);
+                    var actual = bound.CopySpectra();
+                    Check(predicted != null && predicted.CopySpectra().SequenceEqual(actual),
+                          label + ": all seven predicted spectra equal the real binding");
+                    var changes = Enumerable.Range(0, SoulData.SpectrumCount)
+                        .Select(i => (axis: (SinType)i, delta: actual[i] - prior[i]))
+                        .OrderByDescending(x => Math.Abs(x.delta)).ToArray();
+                    var strongest = changes[0];
+                    bool unchanged = strongest.delta == 0f;
+                    string expectedDirection = strongest.delta > 0f
+                        ? SoulData.GetSinName(strongest.axis) : SoulData.GetVirtueName(strongest.axis);
+                    Check(unchanged
+                            ? forecast.Contains("Оболочка не меняет склонности души.")
+                            : !forecast.Contains("не меняет") && forecast.Contains(expectedDirection),
+                          label + ": text reports the actual signed drift, including saturation");
+                    string expectedDominant = bound.SinIntensity == 0f
+                        ? "Выраженной склонности не останется."
+                        : $"Главная склонность после связывания: {(bound.SinIntensity > 0f
+                            ? SoulData.GetSinName(bound.Sin) : SoulData.GetVirtueName(bound.Sin))}.";
+                    Check(forecast.Contains(expectedDominant),
+                          label + ": text reports the actual resulting dominant pole");
+                }
+                Check(original.CopySpectra().SequenceEqual(initial),
+                      $"shell {sh.type}, input {n}: independent binding leaves original unchanged");
+            }
+        }
+
         // Binding prediction must report an actual change even if the dominant axis stays.
         var before = new SoulData("Preview", SinType.Greed, MoralType.Neutral, 1, 80f);
         var after = new SoulData(before);
