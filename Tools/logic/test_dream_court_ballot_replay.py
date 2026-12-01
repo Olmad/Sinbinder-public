@@ -63,6 +63,8 @@ class DreamCourtBallotReplayTests(unittest.TestCase):
         self.assertIn("SoulCourt.Lean(w, d, c, out float lean, out string voice, out Color colour,",
                       scales)
         self.assertIn("originalVotes)) return;", scales)
+        self.assertIn("SoulCourt.TryCompactVotes(review.Natural, review.Ballot,", scales)
+        self.assertIn("m.Mind.PinDisplayedReview(m.Review)", scales)
         self.assertIn("Sums(w, d, c, originalVotes)", court)
         self.assertIn("originalVotes ?? (IReadOnlyList<Vote>)new BehaviourResolver().Ballot(w, c)",
                       court)
@@ -88,7 +90,7 @@ class DreamCourtBallotReplayTests(unittest.TestCase):
         self.assertRegex(court,
             r"ScalesLine\(Warrior w, Decision d, DecisionContext c, int most = 3,\s*IReadOnlyList<Vote> originalVotes = null\)")
 
-    def test_automatic_court_uses_same_vote_for_importance_and_seats(self):
+    def test_automatic_compact_court_uses_same_vote(self):
         caller = (ROOT / "Assets/Scripts/Gameplay/CourtCaller.cs").read_text(encoding="utf-8")
         court = (ROOT / "Assets/Scripts/Gameplay/SoulCourt.cs").read_text(encoding="utf-8")
         hub = (ROOT / "Assets/Scripts/AOS Engine/AOSEventHub.cs").read_text(encoding="utf-8")
@@ -113,8 +115,8 @@ class DreamCourtBallotReplayTests(unittest.TestCase):
         self.assertLess(wrapper.index("_lastDecisionSourceContext = context;"),
                         wrapper.index("AOSEventHub.Instance?.OnCommandRefused"))
         self.assertIn("new List<Vote>(mind.LastDecisionBallot)", caller)
-        self.assertIn("Importance(w, d, c, out string why, originalVotes)", caller)
-        self.assertIn("given: mind.LastDecisionOrderKind, originalVotes: originalVotes)", caller)
+        self.assertIn("UI.ScalesOverhead.Show(w, d, mind.LastContext, originalVotes: originalVotes)", caller)
+        self.assertIn("UI.ScalesOverhead.Show(w, d, mind.LastContext, originalVotes: originalVotes)", caller)
         self.assertIn("LastDecisionOrderKind = cmd.Kind;", wrapper)
         self.assertIn("CommandKind orderKind = given ?? (System.Enum.TryParse(c.CommandType, out CommandKind recorded)", court)
         self.assertIn("OrderWords(orderKind)", court)
@@ -129,7 +131,7 @@ class DreamCourtBallotReplayTests(unittest.TestCase):
         wrapper = (ROOT / "Assets/Scripts/AOS Engine/AOSWarriorWrapper.cs").read_text(encoding="utf-8")
         court = (ROOT / "Assets/Scripts/Gameplay/SoulCourt.cs").read_text(encoding="utf-8")
         self.assertIn("LastDecisionOrderKind = cmd.Kind;", wrapper)
-        self.assertIn("given: mind.LastDecisionOrderKind, originalVotes: originalVotes", caller)
+        self.assertIn("UI.ScalesOverhead.Show(w, d, mind.LastContext, originalVotes: originalVotes)", caller)
         self.assertIn("yield return camera.WaitUntilFree(15f);", court)
         # Game branch: the order is fixed once (given, else the recorded decision's command),
         # never re-read from the live w.Command after the camera wait.
@@ -138,9 +140,7 @@ class DreamCourtBallotReplayTests(unittest.TestCase):
         self.assertIn("OrderWords(orderKind)", court)
         self.assertNotIn("w.Command.Kind)", court.split("public static IEnumerator Convene(", 1)[1].split(
             "private static string Summon(", 1)[0])
-        missing = caller.replace("given: mind.LastDecisionOrderKind, ",
-                                 "")
-        self.assertNotIn("given: mind.LastDecisionOrderKind, ", missing)
+        self.assertNotIn("StartCoroutine(SoulCourt.Convene", caller)
 
     def test_refusal_event_rejects_same_valued_stale_decisions(self):
         # Two ticks may produce exactly the same Decision on one command.
@@ -160,9 +160,8 @@ class DreamCourtBallotReplayTests(unittest.TestCase):
         caller = (ROOT / "Assets/Scripts/Gameplay/CourtCaller.cs").read_text(encoding="utf-8")
         tooltip = (ROOT / "Assets/Scripts/UI/WarriorTooltipUI.cs").read_text(encoding="utf-8")
         self.assertIn("Importance(w, d, c, out string why, originalVotes)", caller)
-        self.assertNotIn("Importance(w, d, c, out string why, originalVotes)",
-                         caller.replace("Importance(w, d, c, out string why, originalVotes)",
-                                        "Importance(w, d, c, out string why)"))
+        self.assertNotIn("UI.ScalesOverhead.Show(w, d, mind.LastContext, originalVotes: originalVotes)",
+                         caller.replace("originalVotes: originalVotes", "originalVotes: null"))
         self.assertIn("originalVotes: wrapper.LastDecisionBallot", tooltip)
         self.assertNotIn("originalVotes: wrapper.LastDecisionBallot",
                          tooltip.replace("originalVotes: wrapper.LastDecisionBallot",

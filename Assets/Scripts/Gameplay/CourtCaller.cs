@@ -10,7 +10,7 @@ namespace Sinbinder.Gameplay
     /// Суд Души — по делу. Автор, 06.11: «эту НЕВЕРОЯТНО ВЕЛИКОЛЕПНУЮ сцену нужно
     /// показывать чаще, но по делу».
     ///
-    /// Слушает отказы приказу (<see cref="AOSEventHub.OnRefusal"/>) в лагере и в поле
+    /// Прежний автоматический Суд заменён компактными весами. Слушает отказы приказу (<see cref="AOSEventHub.OnRefusal"/>) в лагере и в поле
     /// и созывает суд, когда отказ того стоит (<see cref="SoulCourt.Importance"/>):
     /// на кону жизнь, отказал старший, или суд чему-то учит. Не чаще раза в
     /// <see cref="Cooldown"/> секунд, не поверх другой сцены, окна или урока. Во сне
@@ -31,66 +31,22 @@ namespace Sinbinder.Gameplay
         /// <summary>Почему созван последний суд — для прогона и журнала.</summary>
         public static string Last { get; private set; } = "";
 
-        private static CourtCaller _instance;
-        private AOSEventHub _hub;
-        private float _nextAt, _nextLook;
-
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        private static void Rearm() { _instance = null; Last = ""; }
+        private static void Rearm() { Last = ""; }
 
-        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
-        private static void Install()
+        // Called at the exact recorded decision, not through the throttled
+        // memory event. Never pause the world or re-run the ballot.
+        public static void Present(Warrior w, Decision d, DecisionContext c)
         {
-            if (_instance != null) return;
-            var go = new GameObject("Суд по делу");
-            _instance = go.AddComponent<CourtCaller>();
-            DontDestroyOnLoad(go);
-        }
-
-        void Update()
-        {
-            var hub = AOSEventHub.Instance;
-            if (hub == _hub) return;
-            if (_hub != null) _hub.OnRefusal -= Refused;
-            _hub = hub;
-            if (_hub != null) _hub.OnRefusal += Refused;
-        }
-
-        void OnDestroy()
-        {
-            if (_hub != null) _hub.OnRefusal -= Refused;
-        }
-
-        private void Refused(Warrior w, Decision d, DecisionContext c)
-        {
-            if (!Preferences.Court || SoulCourt.Sitting || DreamTutorialDirector.Instance != null) return;
+            if (!Preferences.Court || SoulCourt.Sitting || Busy()) return;
+            if (DreamTutorialDirector.Instance != null && !DreamTutorialDirector.CanReviewCourt) return;
             if (w == null || w.IsDead || w.Team != Team.Player || w is SinbinderPlayer) return;
-            float now = Time.unscaledTime;
-            if (now < _nextAt || now < _nextLook || Busy()) return;
-            _nextLook = now + Throttle;
-
-            // AOSEventHub raises OnRefusal AFTER applying anger and memories.
-            // Never resimulate historical voices from this changed warrior.
-            // A real player AOS decision has already captured its ballot.
             var mind = w.GetComponent<AOSWarriorWrapper>();
             if (mind == null || !mind.IsSourceOfLastCommandDecision(d, c) ||
-                mind.LastDecisionBallot == null || mind.LastDecisionBallot.Count == 0)
-            {
-                Debug.LogWarning("[СУД] Исторические голоса отказа недоступны; "
-                    + "автоматический Суд не пересчитывает чужое решение.");
-                return;
-            }
+                mind.LastDecisionBallot == null || mind.LastDecisionBallot.Count == 0) return;
             var originalVotes = new List<Vote>(mind.LastDecisionBallot);
-            float weight = SoulCourt.Importance(w, d, c, out string why, originalVotes);
-            if (weight < Threshold) return;
-
-            _nextAt = now + Cooldown;
-            Last = $"{w.DisplayName}: важность {weight:F2} ({why})";
-            Debug.Log("[СУД ПО ДЕЛУ] " + Last);
-            // The court may wait for a camera/dialogue before speaking.
-            // The current warrior command can change during that wait.
-            StartCoroutine(SoulCourt.Convene(w, d, c.Copy(),
-                given: mind.LastDecisionOrderKind, originalVotes: originalVotes));
+            UI.ScalesOverhead.Show(w, d, mind.LastContext, originalVotes: originalVotes);
+            Last = w.DisplayName + ": " + d.Action;
         }
 
         /// <summary>Экран занят другим: сцена, окно, урок, шар, заставка — суд подождёт следующего повода.</summary>

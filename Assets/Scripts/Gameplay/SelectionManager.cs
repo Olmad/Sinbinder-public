@@ -75,7 +75,7 @@ namespace Sinbinder.Gameplay
             // switched the jar AND opened the Court (review 16.11).
             if (Sinbinder.Core.Controls.Down(Sinbinder.Core.Act.Review) && !SoulCourt.Sitting &&
                 (DreamTutorialDirector.Instance == null ||
-                 DreamTutorialDirector.StageName == "Finished"))
+                 DreamTutorialDirector.CanReviewCourt))
             {
                 ReviewLastCommand();
                 return;
@@ -312,6 +312,7 @@ namespace Sinbinder.Gameplay
                 chosen = warrior;
             }
 
+            if (chosen == null) chosen = UI.ScalesOverhead.SoleVisibleReview();
             if (chosen == null)
             {
                 Notice(Core.Loc.T("Для суда выберите одного живого воина."));
@@ -341,10 +342,8 @@ namespace Sinbinder.Gameplay
             Notice(historical
                 ? Core.Loc.F("Суд души: прошлый приказ воина {0}.", Core.Loc.Name(chosen.DisplayName))
                 : Core.Loc.F("Суд души: последнее решение воина {0}.", Core.Loc.Name(chosen.DisplayName)));
-            bool showFullCourt = Input.GetKey(KeyCode.LeftShift) ||
-                                 Input.GetKey(KeyCode.RightShift);
             StartCoroutine(SoulCourt.Convene(chosen, review.Natural,
-                review.Context, review.Kind, brief: !showFullCourt,
+                review.Context, review.Kind, brief: false,
                 originalVotes: review.Ballot,
                 compelledByWhisper: review.Compelled,
                 force: true, historicalOrder: historical));

@@ -43,6 +43,23 @@ internal static class Program
         history.Record(true, 5u, "hesitated");
         Check(history.TryGet(true, 5u, out review, out historical) &&
               review == "hesitated" && !historical, "reconsideration of same order updates review");
+        var pinned = new OrderReviewHistory<object>();
+        var shownVote = new object();
+        var laterVote = new object();
+        pinned.Record(true, 10u, shownVote);
+        Check(pinned.Pin(shownVote), "visible compact Court pins the exact vote");
+        pinned.Record(true, 10u, laterVote);
+        Check(pinned.TryGet(true, 10u, out var pinnedVote, out _) &&
+              ReferenceEquals(pinnedVote, shownVote), "later same-order tick cannot replace displayed vote");
+        Check(!pinned.Pin(new object()), "cannot pin a fabricated vote");
+        pinned.Record(true, 11u, laterVote);
+        Check(pinned.TryGet(true, 11u, out pinnedVote, out _) &&
+              ReferenceEquals(pinnedVote, laterVote), "a new voted order releases the old displayed record");
+        Check(CompactCourtMath.Brightness(0f, 100f) == 0 &&
+              CompactCourtMath.Brightness(20f, 100f) == 1 &&
+              CompactCourtMath.Brightness(-50f, 100f) == 2 &&
+              CompactCourtMath.Brightness(float.NaN, 100f) == 0,
+            "three levels of actual signed net contribution, no live mood");
         string reviewRoot = args.Length > 0 ? args[0] : ".";
         string wrapperReview = File.ReadAllText(Path.Combine(reviewRoot, "Assets/Scripts/AOS Engine/AOSWarriorWrapper.cs"));
         string selectionReview = File.ReadAllText(Path.Combine(reviewRoot, "Assets/Scripts/Gameplay/SelectionManager.cs"));

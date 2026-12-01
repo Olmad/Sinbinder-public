@@ -44,6 +44,11 @@ namespace Sinbinder.Gameplay
 
         /// <summary>Шаг сна — для прогона (DreamWalkthrough) и отчёта.</summary>
         public static string StageName => Instance != null ? Instance._stage.ToString() : "";
+        // The first required Court remains intact. After it, a manual
+        // review never competes with a guided hold or scripted Court.
+        public static bool CanReviewCourt => Instance == null ||
+            Instance._stage == Stage.Finished ||
+            (Instance._courts > 0 && !Instance._courtRunning && !Instance._handBusy && !Lesson.Holding);
 
         // [AOS-5M] — вехи первых пяти минут для вечернего теста (ветка ботов, 16.11): от кнопки
         // «Новая игра», а не от первого кадра сна. На игру не влияют — только строки журнала.

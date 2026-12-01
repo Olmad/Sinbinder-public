@@ -62,6 +62,8 @@ namespace Sinbinder.AOS
         }
 
         private readonly OrderReviewHistory<OrderReview> _orderReview = new();
+        public OrderReview LatestOrderedVote { get; private set; }
+        public bool PinDisplayedReview(OrderReview review) => _orderReview.Pin(review);
 
         public bool TryGetOrderReview(out OrderReview review, out bool historical)
         {
@@ -159,9 +161,13 @@ namespace Sinbinder.AOS
             // The per-tick list and context copy above are replaced, not
             // reused. Keep their original references as a single record.
             if (context.HasCommand && ballot != null && ballot.Count > 0)
-                _orderReview.Record(true, LastDecisionCommandRevision,
-                    new OrderReview(NaturalDecisionDetail, LastContext,
-                        ballot.AsReadOnly(), LastDecisionOrderKind, LastWhisperCompelled));
+            {
+                LatestOrderedVote = new OrderReview(NaturalDecisionDetail, LastContext,
+                        ballot.AsReadOnly(), LastDecisionOrderKind, LastWhisperCompelled);
+                _orderReview.Record(true, LastDecisionCommandRevision, LatestOrderedVote);
+                if (decision.RefusedCommand || decision.Hesitated)
+                    CourtCaller.Present(_warrior, decision, context);
+            }
 
             // Зовут на себя, а решено бить — кого? Решают те же голоса
             // (BehaviourResolver.TakesBait): ведётся — бьёт зовущего.

@@ -53,19 +53,41 @@ namespace Sinbinder.AOS
     {
         private T _last;
         private uint _revision;
+        private T _displayed;
+
+        // Pin the exact vote the player actually saw, not a later tick.
+        public bool Pin(T snapshot)
+        {
+            if (snapshot == null || !object.ReferenceEquals(_last, snapshot)) return false;
+            _displayed = snapshot;
+            return true;
+        }
 
         public void Record(bool hasOrder, uint revision, T snapshot)
         {
             if (!hasOrder || snapshot == null) return;
+            if (_revision != revision) _displayed = null;
             _last = snapshot;
             _revision = revision;
         }
 
         public bool TryGet(bool hasOrder, uint revision, out T snapshot, out bool historical)
         {
-            snapshot = _last;
-            historical = _last != null && (!hasOrder || revision != _revision);
-            return _last != null;
+            snapshot = _displayed ?? _last;
+            historical = snapshot != null && (!hasOrder || revision != _revision);
+            return snapshot != null;
+        }
+    }
+
+    // Pure presentation math: never reads live soul, mood or equipment.
+    public static class CompactCourtMath
+    {
+        public static int Brightness(float net, float strongest)
+        {
+            if (float.IsNaN(net) || float.IsInfinity(net) ||
+                float.IsNaN(strongest) || float.IsInfinity(strongest) ||
+                System.Math.Abs(net) <= 0.00001f || strongest <= 0.00001f) return 0;
+            return System.Math.Abs(net) >= strongest * 0.5f ? 2 : 1;
         }
     }
 

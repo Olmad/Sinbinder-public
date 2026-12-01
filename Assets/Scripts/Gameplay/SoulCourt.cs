@@ -1171,6 +1171,57 @@ namespace Sinbinder.Gameplay
                         Hex(ForOrderTone), forVoices, Hex(AgainstTone), againstVoices);
         }
 
+        // Same judge order and palette as the full Court. Net contribution
+        // compares the actual two alternatives; equal opposing votes cancel.
+        internal static bool TryCompactVotes(Decision d, IReadOnlyList<Vote> ballot,
+            out float lean, out int[] lights)
+        {
+            lean = 0f;
+            lights = null;
+            if (ballot == null || ballot.Count == 0) return false;
+            ActionType rival = Rival(d);
+            if (rival == ActionType.ObeyCommand) return false;
+            var net = new float[Voices.Length];
+            var forSeen = new bool[Voices.Length];
+            var againstSeen = new bool[Voices.Length];
+            foreach (var vote in ballot)
+            {
+                if (vote.Action != ActionType.ObeyCommand && vote.Action != rival) continue;
+                int i = System.Array.IndexOf(Voices, vote.Module);
+                if (i < 0 || float.IsNaN(vote.Voice) || float.IsInfinity(vote.Voice)) return false;
+                if (vote.Action == ActionType.ObeyCommand)
+                {
+                    if (forSeen[i]) return false;
+                    forSeen[i] = true;
+                    net[i] -= vote.Voice;
+                }
+                else
+                {
+                    if (againstSeen[i]) return false;
+                    againstSeen[i] = true;
+                    net[i] += vote.Voice;
+                }
+            }
+            float strongest = 0f, total = 0f, reach = 1f;
+            for (int i = 0; i < net.Length; i++)
+            {
+                if (!forSeen[i] || !againstSeen[i]) return false;
+                float magnitude = Mathf.Abs(net[i]);
+                strongest = Mathf.Max(strongest, magnitude);
+                total += net[i];
+                reach += magnitude;
+            }
+            lights = new int[Voices.Length];
+            for (int i = 0; i < lights.Length; i++)
+                lights[i] = CompactCourtMath.Brightness(net[i], strongest);
+            // Do not force the beam to the verdict: items, perks and
+            // strategy can change the result after the thirteen votes.
+            lean = Tilt(total, reach);
+            return true;
+        }
+
+        internal static string CompactJudge(int index) => Voices[index];
+
         /// <summary>Голос каждого модуля: минус — за приказ, плюс — против (как Net судьи).</summary>
         private static Dictionary<string, float> Sums(Warrior w, Decision d, DecisionContext c,
             IReadOnlyList<Vote> originalVotes = null)
@@ -1396,7 +1447,7 @@ namespace Sinbinder.Gameplay
         }
 
         /// <summary>Что душа выбрала вместо приказа — или что тянуло её прочь.</summary>
-        private static ActionType Rival(Decision d)
+        internal static ActionType Rival(Decision d)
         {
             if (!d.Hesitated && d.Action != ActionType.ObeyCommand) return d.Action;
             if (d.TopContender != ActionType.ObeyCommand) return d.TopContender;
@@ -1507,7 +1558,7 @@ namespace Sinbinder.Gameplay
                 Loc.T("Почему она послушалась? Решала не она одна — решала её душа. Вот её суд: судьи — тринадцать её голосов, перед ними — она сама."));
         }
 
-        private static string OrderWords(CommandKind kind)
+        internal static string OrderWords(CommandKind kind)
         {
             switch (kind)
             {
@@ -2844,7 +2895,7 @@ namespace Sinbinder.Gameplay
         }
 
         /// <summary>Цвет голоса: у греха — его цвет, у прочих — свой.</summary>
-        private static Color Glow(string module)
+        internal static Color Glow(string module)
         {
             switch (module)
             {

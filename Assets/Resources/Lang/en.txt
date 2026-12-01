@@ -17772,3 +17772,27 @@ msgstr "{0}: feels more negatively toward {1}."
 #: Core/RelationshipSystem.cs, AOS Engine/AOSEventHub.cs
 msgid "{0}: помнит предательство воина {1}. Это может повлиять на решение помочь ему в будущем."
 msgstr "{0}: remembers being betrayed by {1}. This may influence a future decision to help that warrior."
+
+#: UI/ScalesOverhead.cs
+msgid "Приказ: {0}. Выбор: {1}."
+msgstr "Order: {0}. Choice: {1}."
+
+#: UI/ScalesOverhead.cs
+msgid "Причина не установлена."
+msgstr "Cause not established."
+
+#: UI/ScalesOverhead.cs
+msgid "Причина: {0}"
+msgstr "Cause: {0}"
+
+#: UI/ScalesOverhead.cs
+msgid "Решающий голос: {0}"
+msgstr "Decisive voice: {0}"
+
+#: UI/ScalesOverhead.cs
+msgid "{0} — Суд души"
+msgstr "{0} — Soul Court"
+
+#: UI/ScalesOverhead.cs
+msgid "Свой выбор"
+msgstr "Own choice"
