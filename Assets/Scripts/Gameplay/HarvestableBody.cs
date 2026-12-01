@@ -133,11 +133,11 @@ namespace Sinbinder.Gameplay
 
             int toPurse = gold - kept;
             if ((kept > 0 && (long)collector.PocketGold + kept > int.MaxValue) ||
-                (toPurse > 0 && (long)store.Gold + toPurse > int.MaxValue)) return 0;
+                (toPurse > 0 && !store.TryCreditGold(toPurse))) return 0;
 
             _goldValue = 0;
             if (kept > 0) collector.Pocket(kept);
-            if (toPurse > 0) store.AddGold(toPurse);
+            if (toPurse > 0) store.NotifyInventoryChanged();
             keptGold = kept;
             return gold;
         }

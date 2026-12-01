@@ -17,7 +17,10 @@ assert 'CampFocus.GroundDistance(SinbinderPlayer.Where, transform.position) < 10
 assert 'if (who == null)' in b and 'Time.time < _nextNpcCheck' in b
 assert 'choice == FallenBagIntent.RespectDead' in b
 assert 'UI.SpeechBubbles.Say(who' in b
-assert "if (_items.Count > 0 || _memento != null)" in b
+assert "bool hasItems = _items.Count > 0 || _memento != null;" in b
+assert "if (hasItems || _gold > 0) return;" in b
+assert "FallenBagTransfer.MoveGold(ref _gold, inventory)" in b
+assert "FallenBagTransfer.MoveGold(ref _gold, pack)" in b
 assert "if (inventory == null)" in b
 assert "public bool TrySpendPocket(int gold)" in warrior
 assert "public static void SyncPocket(Warrior warrior)" in roster
@@ -36,6 +39,8 @@ assert 'if (!b._retention.OnHomeMap && left <= 0f)' in b
 assert 'if (b != null && b._onMap && !b._retired' in b
 assert 'FallenBag.Restore(save.FallenBags' in save
 assert 'FallenBag.Snapshot()' in save
+assert "Inventory.PlayerInventory.Instance?.SetGold(save.Gold);" in save
+assert "? Inventory.PlayerInventory.Instance.Gold : 0" in save
 assert "Gameplay.FallenBag.OnMapLoaded(scene.name)" in save
 assert "public static void OnMapLoaded(string sceneName)" in b
 assert 'public List<SavedFallenBag> FallenBags' in save_type

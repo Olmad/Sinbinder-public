@@ -1,15 +1,23 @@
 using System;
 using System.Collections.Generic;
+using Sinbinder.Inventory;
 
 namespace Sinbinder.Gameplay
 {
     /// <summary>
-    /// Transfers only accepted inventory items. Items rejected because the
-    /// receiving inventory is full must stay in the corpse bag.
-    /// Pure C# shared between Unity and .NET regression tests.
+    /// Transfers accepted equipment and gold. Rejected loot stays in the corpse bag.
     /// </summary>
     public static class FallenBagTransfer
     {
+        internal static int MoveGold(ref int source, PlayerInventory purse)
+        {
+            if (purse == null || !purse.TryCreditGold(source)) return 0;
+            int moved = source;
+            source = 0;
+            purse.NotifyInventoryChanged();
+            return moved;
+        }
+
         public static int Move<T>(List<T> source, Func<T, bool> receive)
         {
             if (source == null || receive == null) return 0;

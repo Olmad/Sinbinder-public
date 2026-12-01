@@ -874,6 +874,8 @@ namespace Sinbinder.Gameplay
         private void LetCaravanGo(int coins)
         {
             if(_state.CaravanPassed || _state.CargoTaken) return;
+            Inventory.PlayerInventory purse=null;
+            if(coins>0 && !TryAcceptCaravanSilver(coins,out purse)) return;
             _state.CaravanPassed=true;
             _state.CargoTaken=true;
             _state.Tolled=coins>0;
@@ -900,13 +902,25 @@ namespace Sinbinder.Gameplay
                 }
             if(coins>0)
             {
-                var purse=Inventory.PlayerInventory.Instance;
-                if(purse!=null) purse.AddGold(coins);
+                purse.NotifyInventoryChanged();
                 Announce(Loc.F("Обоз отдал долю — {0} — и ушёл по дороге.",Grammar.Coins(coins)));
             }
             else Announce(Loc.T("Обоз ушёл по дороге. Добычи не будет."));
             // Задание звало «до цели и обратно»; цель уехала — остаётся обратно.
             Announce(Loc.T("Здесь больше нечего делать — вернитесь к бирюзовому знаку."));
+        }
+
+        private bool TryAcceptCaravanSilver(int coins, out Inventory.PlayerInventory purse)
+        {
+            purse=Inventory.PlayerInventory.Instance;
+            if(purse==null)
+            {
+                Announce(Loc.T("Ваш кошель недоступен. Добыча остаётся на месте."));
+                return false;
+            }
+            if(purse.TryCreditGold(coins)) return true;
+            Announce(Loc.T("Серебро остаётся в обозе. В кошеле нет места для этой суммы."));
+            return false;
         }
 
         /// <summary>Проверке: что сейчас в разговоре у обоза — состояние, реплика старшего, ответы.</summary>
@@ -1011,12 +1025,10 @@ namespace Sinbinder.Gameplay
                 { Announce(Loc.T("Обоз ушёл по дороге. Серебро больше недоступно.")); return; }
                 if(_state.CargoTaken)
                 { Announce(Loc.T("Обоз уже разгружен.")); return; }
-                var inventory=Inventory.PlayerInventory.Instance;
-                if(inventory==null)
-                { Announce(Loc.T("Ваш кошель недоступен. Добыча остаётся на месте.")); return; }
                 int coins=MissionCatalog.Coin(_mission.Prize);
-                inventory.AddGold(coins);
+                if(!TryAcceptCaravanSilver(coins,out var inventory)) return;
                 _state.CargoTaken=true;
+                inventory.NotifyInventoryChanged();
                 Announce(Loc.F("Вы забрали серебро обоза: {0} монет.",coins));
             }
             else

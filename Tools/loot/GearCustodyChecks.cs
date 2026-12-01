@@ -20,6 +20,7 @@ internal static class GearCustodyChecks
             RollBackRefusedSwap(check);
             KeepDistinctItemIds(check);
             NotifyAfterTransfer(check);
+            TransferPocket(check);
         }
         finally
         {
@@ -182,6 +183,32 @@ internal static class GearCustodyChecks
 
     private static InventoryItem Weapon(string name, float attack)
         => new InventoryItem(name, "", ItemType.Equipment, attack: attack);
+
+    private static void TransferPocket(Action<bool, string> check)
+    {
+        var purse = new PlayerInventory();
+        var warrior = new Warrior();
+        warrior.Pocket(7);
+        purse.SetGold(int.MaxValue - 3);
+        var memories = MemoryProcessor.Instance.Interactions;
+        memories.Clear();
+        int changes = 0;
+        purse.OnInventoryChanged = () => changes++;
+        check(!SquadGear.AskPocket(warrior, purse, out _) && warrior.PocketGold == 7 &&
+              purse.Gold == int.MaxValue - 3 && memories.Count == 0 && changes == 0,
+            "a full wallet refuses the coins without emptying the warrior's pocket or recording a memory");
+
+        purse.SpendGold(4);
+        bool sawCommittedTransfer = false;
+        purse.OnInventoryChanged = () =>
+        {
+            sawCommittedTransfer = warrior.PocketGold == 0 && purse.Gold == int.MaxValue &&
+                memories.SequenceEqual(new[] { (warrior, "SinbinderTookFromMe") }) &&
+                !SquadGear.AskPocket(warrior, purse, out _);
+        };
+        check(SquadGear.AskPocket(warrior, purse, out _) && sawCommittedTransfer,
+            "the wallet can receive a retained pocket after spending and a callback sees one completed transfer");
+    }
 
     private static void SetId(InventoryItem item, string id)
         => typeof(InventoryItem).GetField("_id", BindingFlags.Instance | BindingFlags.NonPublic).SetValue(item, id);

@@ -43,12 +43,7 @@ namespace Sinbinder.Inventory
         public bool AddItem(InventoryItem newItem)
         {
             if (newItem == null) return false;
-            if (newItem.Type == ItemType.Gold)
-            {
-                _gold += newItem.Quantity;
-                NotifyInventoryChanged();
-                return true;
-            }
+            if (newItem.Type == ItemType.Gold) return AddGold(newItem.Quantity);
 
             if (HasMatchingItem(newItem)) return false;
             if (_items.Count >= _maxSlots)
@@ -136,15 +131,26 @@ namespace Sinbinder.Inventory
             NotifyInventoryChanged();
         }
 
-        public void AddGold(int amount)
+        /// <summary>Начисляет положительную сумму, если она помещается в кошель.</summary>
+        public bool AddGold(int amount)
         {
-            _gold += amount;
+            if (!TryCreditGold(amount)) return false;
             NotifyInventoryChanged();
+            return true;
+        }
+
+        /// <summary>Вносит монеты без уведомления, пока перенос со стороны источника ещё не завершён.</summary>
+        internal bool TryCreditGold(int amount)
+        {
+            if (amount <= 0 || (long)_gold + amount > int.MaxValue) return false;
+            _gold += amount;
+            return true;
         }
 
         public bool SpendGold(int amount)
         {
-            if (_gold < amount) return false;
+            if (amount < 0 || _gold < amount) return false;
+            if (amount == 0) return true;
             _gold -= amount;
             NotifyInventoryChanged();
             return true;

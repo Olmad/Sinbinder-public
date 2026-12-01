@@ -140,7 +140,10 @@ namespace Sinbinder.AOS
                 player.Reputation.Fear += chosenOption.fearChange;
                 // Золото живёт в инвентаре — второго счёта на игроке заводить
                 // нельзя, иначе про одни и те же монеты будет две правды.
-                Inventory.PlayerInventory.Instance?.AddGold(chosenOption.goldChange);
+                var purse = Inventory.PlayerInventory.Instance;
+                int change = chosenOption.goldChange;
+                if (change > 0) purse?.AddGold(change);
+                else if (change < 0 && change != int.MinValue) purse?.SpendGold(-change);
                 // Мораль намеренно не меняется. Она — постоянная черта души,
                 // а не шкала, которую двигает исход задания: добрый может
                 // пойти на злое дело по весомой причине (верность, прошлое),

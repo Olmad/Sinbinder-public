@@ -245,9 +245,10 @@ namespace Sinbinder.Gameplay
             bag._memento = keepsake;
             if (collectCorpseLoot)
             {
-                // Both Collect methods zero the generated body payload
-                // to prevent a second reward from Remains / LootChain.
-                bag._gold = checked(bag._gold + bodyLoot.CollectGold());
+                // If the pocket already fills the bag, its coins and the
+                // corpse's generated gold remain separate and collectible.
+                if (extraGold > 0 && (long)bag._gold + extraGold <= int.MaxValue)
+                    bag._gold += bodyLoot.CollectGold();
                 string acquired = bodyLoot.CollectEquipment();
                 if (!string.IsNullOrEmpty(acquired) && !ownedEquipment)
                     bag._items.Add(LootChain.Trophy(acquired));
@@ -301,24 +302,19 @@ namespace Sinbinder.Gameplay
 
             // An unaccepted item stays in the physical bag; a full
             // inventory is not an excuse to delete someone's equipment.
-            int received = FallenBagTransfer.Move(_items, inventory.AddItem);
+            FallenBagTransfer.Move(_items, inventory.AddItem);
             if (_memento != null && inventory.AddItem(_memento))
-            {
-                received++;
                 _memento = null;
-            }
-            if (_gold > 0)
-            {
-                inventory.AddGold(_gold);
-                _gold = 0;
-            }
+            FallenBagTransfer.MoveGold(ref _gold, inventory);
 
-            if (_items.Count > 0 || _memento != null)
-            {
+            bool hasItems = _items.Count > 0 || _memento != null;
+            if (hasItems)
                 Log(Loc.F("Мешок {0}: места не хватило, оставшиеся вещи на земле.",
                     Loc.Name(_owner)));
-                return;
-            }
+            if (_gold > 0)
+                Log(Loc.F("Монеты из мешка {0} остались на земле. В кошеле нет места.",
+                    Loc.Name(_owner)));
+            if (hasItems || _gold > 0) return;
             Log(Loc.F("Мешок {0} собран.", Loc.Name(_owner)));
             Retire();
         }
@@ -390,8 +386,7 @@ namespace Sinbinder.Gameplay
                 var pack = PlayerInventory.Instance;
                 if (pack == null) return; // retry rather than lose goods
                 int moved = FallenBagTransfer.Move(_items, pack.AddItem);
-                int coins = _gold;
-                if (coins > 0) { pack.AddGold(coins); _gold = 0; }
+                int coins = FallenBagTransfer.MoveGold(ref _gold, pack);
                 if (moved == 0 && coins == 0) return;
                 _decided = true;
                 Log(Loc.F("{0} несёт вам вещи {1}.",
@@ -400,8 +395,13 @@ namespace Sinbinder.Gameplay
             }
             else if (intent == FallenBagIntent.Steal)
             {
-                int coins = _gold;
-                if (coins > 0) { who.Pocket(coins); _gold = 0; }
+                int coins = 0;
+                if (_gold > 0 && (long)who.PocketGold + _gold <= int.MaxValue)
+                {
+                    coins = _gold;
+                    who.Pocket(coins);
+                    _gold = 0;
+                }
                 int moved = FallenBagTransfer.Move(_items, who.Give);
                 if (coins == 0 && moved == 0) return;
                 _decided = true;

@@ -8796,6 +8796,10 @@ msgid "Мешок {0}: места не хватило, оставшиеся ве
 msgstr "There was not enough space in your inventory. The remaining items are still in {0}'s bag."
 
 #: Gameplay/FallenBag.cs
+msgid "Монеты из мешка {0} остались на земле. В кошеле нет места."
+msgstr "The coins are still in {0}'s bag on the ground. Your purse cannot hold them."
+
+#: Gameplay/FallenBag.cs
 msgid "Мешок {0} собран."
 msgstr "You collected everything from {0}'s bag."
 
@@ -11012,6 +11016,10 @@ msgid "Ваш кошель недоступен. Добыча остаётся �
 msgstr "Your purse is unavailable. The loot stays where it is."
 
 #: Gameplay/PersonalExpedition.cs
+msgid "Серебро остаётся в обозе. В кошеле нет места для этой суммы."
+msgstr "The silver stays with the caravan. Your purse cannot hold that amount."
+
+#: Gameplay/PersonalExpedition.cs
 msgid "Вы забрали серебро обоза: {0} монет."
 msgstr "You took the convoy's silver: {0} coins."
 
@@ -12962,6 +12970,10 @@ msgstr "it's no longer in the bag"
 #: Gameplay/SquadGear.cs
 msgid "уже без этой вещи"
 msgstr "no longer has this item"
+
+#: Gameplay/SquadGear.cs
+msgid "не может передать монеты в кошель"
+msgstr "cannot transfer the coins to your purse"
 
 #: Gameplay/SquadGear.cs
 msgid "эта вещь уже в мешке"

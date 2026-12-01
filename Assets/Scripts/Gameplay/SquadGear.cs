@@ -254,9 +254,15 @@ namespace Sinbinder.Gameplay
             if (w.PocketGold <= 0) { word = Loc.T("карман пуст"); return false; }
 
             if (!WillGivePocket(w, out word)) return false;
+            if (store == null || !store.TryCreditGold(w.PocketGold))
+            {
+                word = Loc.T("не может передать монеты в кошель");
+                return false;
+            }
 
-            store.AddGold(w.EmptyPocket());
+            w.EmptyPocket();
             Remember(w, "SinbinderTookFromMe");
+            store.NotifyInventoryChanged();
             return true;
         }
 

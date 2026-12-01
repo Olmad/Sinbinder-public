@@ -14,6 +14,7 @@ static class LootTests
 
     public static void Main()
     {
+        WalletChecks.Run(Check);
         HarvestableBodyChecks.Run(Check);
         GearCustodyChecks.Run(Check);
         SoulPurseChecks.Run(Check);

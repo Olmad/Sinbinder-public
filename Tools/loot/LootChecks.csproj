@@ -12,6 +12,7 @@
 <Compile Include="HarvestableBodyChecks.cs"/>
 <Compile Include="GearCustodyChecks.cs"/>
 <Compile Include="SoulPurseChecks.cs"/>
+<Compile Include="WalletChecks.cs"/>
 <Compile Include="../../Assets/Scripts/Gameplay/FallenBagTransfer.cs" Link="FallenBagTransfer.cs"/>
 <Compile Include="../../Assets/Scripts/Gameplay/FallenBagChoice.cs" Link="FallenBagChoice.cs"/>
 <Compile Include="../../Assets/Scripts/Gameplay/HarvestableBody.cs" Link="HarvestableBody.cs"/>

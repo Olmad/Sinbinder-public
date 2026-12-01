@@ -37,6 +37,18 @@ assert "private void OpenCaravanChoice()" in p
 # разговором со старшим охраны (CaravanStories): решение — ответом, исход — когда разговор закрыт.
 assert "private void EndTalk()" in p and "private void LetCaravanGo(int coins)" in p
 assert "UI.TalkView.Show(" in p and "CaravanStories.Get(" in p
+depart = p.split("private void LetCaravanGo(int coins)", 1)[1].split("private bool TryAcceptCaravanSilver", 1)[0]
+collect = p.split("private void CollectObjective()", 1)[1].split("private void Announce", 1)[0]
+assert (
+    depart.index("!TryAcceptCaravanSilver(coins,out purse)) return;")
+    < depart.index("_state.CaravanPassed=true;")
+    < depart.index("purse.NotifyInventoryChanged();")
+)
+assert (
+    collect.index("!TryAcceptCaravanSilver(coins,out var inventory)) return;")
+    < collect.index("_state.CargoTaken=true;")
+    < collect.index("inventory.NotifyInventoryChanged();")
+)
 # The caravan is a PLAYABLE choice, not a fake two-button dialogue
 # while hostile guards are already attacking the player. A returning hunter
 # has a separate reason to be hostile, even on a peaceful caravan route.
