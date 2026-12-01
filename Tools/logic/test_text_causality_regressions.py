@@ -41,7 +41,7 @@ class CorrectedTextRegressions(unittest.TestCase):
                          "GetPreferredHeight(body", "Grow(y, height)",
                          "Mathf.Max(1f, (_rows != null ? _rows.rect.width : 900f) - 36f)"):
             self.assertIn(contract, block)
-        self.assertIn('msgid "Последний отчёт"\\nmsgstr "Latest report"', self.locale)
+        self.assertIn('msgid "Последний отчёт"\nmsgstr "Latest report"', self.locale)
 
     def test_whisper_all_seven_pairs_source_reviewed_and_translated(self):
         result = scan(self.whisper, self.locale, self.approvals)
