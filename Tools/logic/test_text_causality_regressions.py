@@ -29,13 +29,16 @@ class CorrectedTextRegressions(unittest.TestCase):
     def test_expedition_report_is_in_scroll_content_not_map_title(self):
         ui = read("Assets/Scripts/UI/MissionMapUI.cs")
         show = ui.split("private void ShowMissions()", 1)[1].split(
-            "foreach (var journey in MissionBoard.Journeys)", 1)[0]
+            "private bool CanGo(", 1)[0]
         self.assertIn('_title.text = Loc.T("Куда послать отряд?");', show)
         self.assertNotRegex(show, r"_title\\.text\\s*=[^;]*LastReport")
         self.assertIn('if (!string.IsNullOrEmpty(_board.LastReport))', show)
         self.assertIn('y -= TextBlock(y, Loc.T("Последний отчёт"), _board.LastReport) + 8f;', show)
         self.assertLess(show.index("Rows(out float y)"), show.index("MapBlock(y)"))
-        self.assertLess(show.index("MapBlock(y)"), show.index("TextBlock(y"))
+        self.assertLess(show.index("MapBlock(y)"), show.index("foreach (var journey in MissionBoard.Journeys)"))
+        self.assertLess(show.index("foreach (var journey in MissionBoard.Journeys)"), show.index("TextBlock(y"))
+        self.assertLess(show.index("foreach(var member in SquadRoster.Members)"), show.index("TextBlock(y"))
+        self.assertLess(show.index("TextBlock(y"), show.index("var history = ExpeditionReplayArchive.History"))
         block = ui.split("private float TextBlock(", 1)[1].split("private void Buttons(", 1)[0]
         for contract in ("SetParent(_rows, false)", "HorizontalWrapMode.Wrap",
                          "GetPreferredHeight(body", "Grow(y, height)",

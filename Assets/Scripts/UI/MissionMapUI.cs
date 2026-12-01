@@ -201,10 +201,6 @@ namespace Sinbinder.UI
             // the Police»). До 23.11 здесь был список строк в конце прокрутки.
             y -= MapBlock(y) + 8f;
 
-            // Keep the map header fixed; the complete report belongs to the scroll content.
-            if (!string.IsNullOrEmpty(_board.LastReport))
-                y -= TextBlock(y, Loc.T("Последний отчёт"), _board.LastReport) + 8f;
-
             // Ongoing operations take precedence over archived reports.
             // A commander remains away until the real resolver finishes on return.
             foreach (var journey in MissionBoard.Journeys)
@@ -269,6 +265,10 @@ namespace Sinbinder.UI
                                : null,118f));
                 y-=126f;
             }
+
+            // Current decisions and treatment must remain above an arbitrarily long past report.
+            if (!string.IsNullOrEmpty(_board.LastReport))
+                y -= TextBlock(y, Loc.T("Последний отчёт"), _board.LastReport) + 8f;
 
             // The summary is in the scroll content; the complete
             // auto-battle log is now a separate user-controlled viewer.
