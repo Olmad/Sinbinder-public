@@ -102,6 +102,11 @@ internal static class CombatIntegrationChecks
         var last = battle.Spawn(Team.Enemy, "last enemy");
         var published = new List<BattleResult>();
         battle.Manager.OnBattleResolved += result => published.Add(result);
+        HarvestableBody publishedBody = null;
+        battle.Manager.OnAnyDeath += (victim, _) =>
+        {
+            if (victim == first) publishedBody = victim.DeathLoot;
+        };
 
         int changes = 0;
         battle.Manager.OnUnitsChanged += () => changes++;
@@ -117,6 +122,8 @@ internal static class CombatIntegrationChecks
         battle.Manager.OnUnitKilled(first, survivor.gameObject);
         check(changes == 2 && battle.Deaths.SequenceEqual(new[] { first }) && battle.Manager.BodiesOnField.Count == 1,
             "a lethal hit changes the roster and creates a body once despite false and repeated death reports");
+        check(publishedBody != null && publishedBody == battle.Manager.BodiesOnField[0] && publishedBody.Foe,
+            "death listeners receive the exact loot body before they register a fading soul");
 
         Kill(ally, second);
         Kill(second, survivor);

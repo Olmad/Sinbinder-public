@@ -301,7 +301,7 @@ internal static class HarvestableBodyChecks
     private static InventoryItem Weapon(string name, float attack)
         => new InventoryItem(name, "", ItemType.Equipment, attack: attack);
 
-    private static void FillPack(PlayerInventory store)
+    internal static void FillPack(PlayerInventory store)
     {
         for (int i = 0; i < store.MaxSlots; i++)
             if (!store.AddItem(new InventoryItem("Stored gear " + i, "", ItemType.Equipment)))
@@ -315,7 +315,7 @@ internal static class HarvestableBodyChecks
         return body;
     }
 
-    private static PlayerInventory OpenInventory()
+    internal static PlayerInventory OpenInventory()
     {
         ResetInventory();
         var store = new PlayerInventory();
@@ -323,7 +323,7 @@ internal static class HarvestableBodyChecks
         return store;
     }
 
-    private static void ResetInventory()
+    internal static void ResetInventory()
         => typeof(PlayerInventory).GetProperty(nameof(PlayerInventory.Instance)).SetValue(null, null);
 }
 
@@ -341,17 +341,29 @@ namespace UnityEngine
     {
         public static T FindFirstObjectByType<T>() where T : class => Sinbinder.UI.BattleLogUI.Active as T;
     }
-    public class MonoBehaviour
+    public class Component
+    {
+        internal object TestComponent { get; set; }
+        internal Transform transform { get; } = new();
+        public T GetComponent<T>() where T : class => TestComponent as T;
+        public T GetComponentInChildren<T>() where T : class => null;
+        public T[] GetComponents<T>() => Array.Empty<T>();
+    }
+
+    public class MonoBehaviour : Component
     {
         protected object gameObject { get; } = new();
         protected void DontDestroyOnLoad(object value) { }
         protected void Destroy(object value) { }
+        public bool isActiveAndEnabled => true;
+        public void StartCoroutine(System.Collections.IEnumerator routine) { }
     }
 
-    internal sealed class Transform { public object position => null; }
+    internal sealed class Transform { public Vector3 position { get; set; } }
     internal static class Debug
     {
         public static void Log(string text) { }
+        public static void LogWarning(string text) { }
         public static void LogException(Exception exception) { }
     }
     internal static class Mathf
@@ -406,6 +418,7 @@ namespace Sinbinder.Gameplay
         public SoulData Soul = new();
         public int PocketGold { get; private set; }
         public int UnpaidMissions => 0;
+        internal TestReputation Reputation { get; } = new();
         public IEnumerable<InventoryItem> Carried => _worn.Where(item => item != null);
         internal UnityEngine.Transform transform { get; } = new();
         internal bool RejectNextGear { get; set; }

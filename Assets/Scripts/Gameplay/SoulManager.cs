@@ -140,7 +140,7 @@ namespace Sinbinder.Gameplay
             // «Греховод» (14-HANDOFF §109).
             if (killed.Warrior is SinbinderPlayer) return;
 
-            StartSoulFade(killed.Warrior, killed.transform.position);
+            StartSoulFade(killed.Warrior, killed.transform.position, killed.DeathLoot);
         }
 
         void Awake()
@@ -201,7 +201,7 @@ namespace Sinbinder.Gameplay
             }
         }
 
-        public void StartSoulFade(Warrior warrior, Vector3 position)
+        public void StartSoulFade(Warrior warrior, Vector3 position, HarvestableBody bodyLoot = null)
         {
             // A repeated death event must not duplicate the harvestable soul.
             // Reject missing souls before creating an invalid FadingSoul.
@@ -218,6 +218,7 @@ namespace Sinbinder.Gameplay
             var fadingSoul = new FadingSoul
             {
                 Warrior = warrior,
+                BodyLoot = bodyLoot,
                 DeathSnapshot = Core.SoulData.CaptureDeath(warrior.Soul, warrior.Soul.EarnedTitle),
                 Position = position,
                 RemainingTime = FadeTime,
@@ -347,6 +348,7 @@ namespace Sinbinder.Gameplay
     public class FadingSoul
     {
         public Warrior Warrior;
+        internal HarvestableBody BodyLoot { get; set; }
         // Only used as a historical source for decay, not as a new owner.
         internal Core.SoulData DeathSnapshot { get; set; }
         public string NameAtDeath => DeathSnapshot != null ? DeathSnapshot.Name : "";

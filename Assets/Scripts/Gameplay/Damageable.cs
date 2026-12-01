@@ -16,6 +16,7 @@ namespace Sinbinder.Gameplay
         public float MaxHP => _maxHP;
         public bool IsDead => _hp <= 0f;
         internal bool HasRetreated { get; private set; }
+        internal HarvestableBody DeathLoot { get; set; }
         public Warrior Warrior => _warrior;
 
         void Awake()
@@ -265,6 +266,7 @@ namespace Sinbinder.Gameplay
             _hp = maxHP;
             _deathReported = false;
             HasRetreated = false;
+            DeathLoot = null;
         }
     }
 }

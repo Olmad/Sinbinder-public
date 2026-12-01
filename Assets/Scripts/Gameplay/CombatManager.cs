@@ -217,6 +217,7 @@ namespace Sinbinder.Gameplay
                 // Resolve card escrow before the fallen wallet becomes loot.
                 CardTable.Instance?.CancelForDeath(victim);
                 var bodyLoot = CreateLootOnField(killed);
+                killed.DeathLoot = bodyLoot;
                 if (enemy && battleActive) _battleBodies.Add(bodyLoot);
                 // Direct death path: independent of watcher Update timing.
                 // The bag takes tangible belongings. If LootChain is off,

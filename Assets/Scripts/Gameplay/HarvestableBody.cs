@@ -86,6 +86,10 @@ namespace Sinbinder.Gameplay
         internal (int gold, string equipment) GatherLoot(Warrior collector)
             => GatherSelectedLoot(collector, true, true, out _, out _, out _);
 
+        /// <summary>Греховод забирает монеты целиком в кошель.</summary>
+        internal int GatherPurse(PlayerInventory store)
+            => Foe && CanClaimRemains ? TransferGold(null, sharesWithPlayer: true, store, out _) : 0;
+
         // Both live AOS and post-battle distribution use the same custody boundary.
         // The latter selects only its assigned resource, preserving sin-specific choices.
         internal (int gold, string equipment) GatherSelectedLoot(Warrior collector,
@@ -128,11 +132,11 @@ namespace Sinbinder.Gameplay
             if (kept < 0 || kept > gold) return 0;
 
             int toPurse = gold - kept;
-            if ((long)collector.PocketGold + kept > int.MaxValue ||
+            if ((kept > 0 && (long)collector.PocketGold + kept > int.MaxValue) ||
                 (toPurse > 0 && (long)store.Gold + toPurse > int.MaxValue)) return 0;
 
             _goldValue = 0;
-            collector.Pocket(kept);
+            if (kept > 0) collector.Pocket(kept);
             if (toPurse > 0) store.AddGold(toPurse);
             keptGold = kept;
             return gold;

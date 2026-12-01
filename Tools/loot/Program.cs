@@ -16,6 +16,7 @@ static class LootTests
     {
         HarvestableBodyChecks.Run(Check);
         GearCustodyChecks.Run(Check);
+        SoulPurseChecks.Run(Check);
         var items = new List<string> { "Sword", "Helmet", "Belt" };
         var capacity = new List<string>();
         int n = FallenBagTransfer.Move(items, x =>

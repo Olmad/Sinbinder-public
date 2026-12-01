@@ -72,3 +72,11 @@ assert "!b.TryClaimRemains()) return;" in remains
 assert gluttony.index("body.TryClaimRemains()") < gluttony.index("_warrior.Heal(")
 assert "!best.TryClaimRemains()) return false;" in rival
 print("PASS: AOS shares loot eligibility and records only an accepted transfer; remains are independent")
+
+souls = (gameplay / "SoulManager.cs").read_text(encoding="utf-8")
+harvester = (gameplay / "SoulHarvester.cs").read_text(encoding="utf-8")
+assert combat.index("killed.DeathLoot = bodyLoot;") < combat.index("if (OnAnyDeath != null)")
+assert "StartSoulFade(killed.Warrior, killed.transform.position, killed.DeathLoot);" in souls
+assert "BodyLoot = bodyLoot" in souls
+assert "TakePurse(soul);" in harvester and "soul.BodyLoot" in harvester
+print("PASS: the hero receives coins only from the body associated with the harvested soul")

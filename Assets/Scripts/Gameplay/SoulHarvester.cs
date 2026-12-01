@@ -22,7 +22,6 @@ namespace Sinbinder.Gameplay
     /// </summary>
     public class SoulHarvester : MonoBehaviour
     {
-        [SerializeField] private KeyCode _harvestKey = KeyCode.E;
         [SerializeField] private float _harvestCooldown = 2f;
 
         private float _cooldownTimer;
@@ -118,7 +117,7 @@ namespace Sinbinder.Gameplay
             // Тем же наклоном — кошель убитого (автор, 26.10: «я не могу собрать деньги, которые
             // собирают воины с трупов»; решение 27.10: «одним наклоном с душой, без новой кнопки»).
             // Кто быстрее — того и монеты: обобранный воинами труп пуст.
-            if (GetComponent<SinbinderPlayer>() != null) TakePurse();
+            TakePurse(soul);
 
             // Вот и весь урок: одно и то же действие названо по-разному
             // в зависимости от того, насколько игрок промедлил.
@@ -171,23 +170,13 @@ namespace Sinbinder.Gameplay
             if (legs != null && legs.enabled && legs.isOnNavMesh) legs.isStopped = false;
         }
 
-        /// <summary>Кошель ближайшего убитого врага (в двух метрах) — в кошель Греховода.</summary>
-        private void TakePurse()
+        /// <summary>Кошель павшего, чью душу только что собрали.</summary>
+        private static void TakePurse(FadingSoul soul)
         {
-            if (CombatManager.Instance == null || Inventory.PlayerInventory.Instance == null) return;
-            HarvestableBody near = null;
-            float best = 2f;
-            foreach (var body in CombatManager.Instance.BodiesOnField)
-            {
-                if (body == null || body.IsCollected || !body.Foe || body.GoldValue <= 0) continue;
-                float d = CampFocus.GroundDistance(transform.position, body.transform.position);
-                if (d < best) { best = d; near = body; }
-            }
-            if (near == null) return;
-
-            int gold = near.CollectGold();
+            var body = soul.BodyLoot;
+            if (body == null) return;
+            int gold = body.GatherPurse(Inventory.PlayerInventory.Instance);
             if (gold <= 0) return;
-            Inventory.PlayerInventory.Instance.AddGold(gold);
             Log(Loc.F("Кошель убитого — в ваш: +{0}.", gold));
         }
     }
