@@ -151,6 +151,17 @@ namespace Sinbinder.Gameplay
                 float dy = Mathf.Max(0f, Mathf.Max(min.y - aim.y, aim.y - max.y));
                 float miss = Mathf.Sqrt(dx * dx + dy * dy) / h;
                 if (miss > Slack || !Visible(cam, b.center, thing, 0.02f)) continue;
+                // A broad projected bound may overlap the crosshair while
+                // the actual foreground is a different opaque prop.
+                bool blocked = false;
+                float depth = Vector3.Dot(b.center - cam.transform.position, cam.transform.forward);
+                foreach (var hit in Reticle(cam))
+                {
+                    if (hit.collider == null || HeroCollider(hit.collider) || hit.collider.isTrigger) continue;
+                    if (!Owns(thing, hit.collider) && hit.distance < depth - 0.02f) blocked = true;
+                    break;
+                }
+                if (blocked) continue;
                 float middle = Vector2.Distance((min + max) * 0.5f, aim) / h;
                 best = Mathf.Min(best, 0.01f + miss + middle * 0.01f +
                     Vector3.Distance(cam.transform.position, b.center) * 1e-5f);

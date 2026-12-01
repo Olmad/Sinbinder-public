@@ -316,7 +316,7 @@ namespace Sinbinder.UI
             if (!InteractionAllowed()) { _prompt.text = ""; _nextLook = 0f; return; }
             bool pressed = Controls.Down(Act.Interact);
             if (!pressed && Time.unscaledTime < _nextLook) return;
-            _nextLook = Time.unscaledTime + 0.05f;
+            _nextLook = Time.unscaledTime + 0.1f;
             Rise();
             bool found = Best(out var target);
             _prompt.text = found ? Controls.Relabel(target.Prompt) : "";

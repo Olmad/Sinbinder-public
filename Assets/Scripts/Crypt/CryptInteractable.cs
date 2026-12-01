@@ -54,7 +54,10 @@ namespace Sinbinder.Crypt
             foreach (var item in FindObjectsByType<CryptInteractable>(FindObjectsSortMode.None))
             {
                 if (item == null || !item.isActiveAndEnabled || !item.Ready || !item.Near()) continue;
-                float score = Mathf.Min(Gaze.Miss(item.transform), Gaze.Miss(item.InteractionVisual));
+                var visual = item.InteractionVisual;
+                float score = Gaze.Miss(item.transform);
+                if (visual != item.transform && Gaze.Eyes)
+                    score = Mathf.Min(score, Gaze.Miss(visual));
                 if (score >= Gaze.Away) continue;
                 offer(score, item.Hint, () =>
                 {

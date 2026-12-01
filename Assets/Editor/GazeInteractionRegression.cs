@@ -51,6 +51,9 @@ public static class GazeInteractionRegression
             Refresh();
             Check(Score(foreground) < Gaze.Away && Score(aimed) == Gaze.Away,
                 "opaque foreground blocks the target behind it");
+            foreground.GetComponent<Collider>().isTrigger = true;
+            Refresh();
+            Check(Score(aimed) < Gaze.Away, "unrelated trigger does not hide target");
             foreground.SetActive(false);
             Refresh();
             Check(Score(aimed) < Gaze.Away, "target selectable again after obstruction removed");
