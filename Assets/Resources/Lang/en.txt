@@ -17816,3 +17816,71 @@ msgstr "{0}: no passage. The warrior accepted the order but cannot reach the des
 #: AOS Engine/AOSWarriorWrapper.cs, Gameplay/DreamTutorialDirector.cs, UI/SelectedUnitPanelUI.cs
 msgid "Выделите воина {0} и нажмите {1}, чтобы узнать, почему душа так решила."
 msgstr "Select {0} and press {1} to learn why the soul made that choice."
+
+#: Dialogue/TalkLines.cs, AOS Engine/MemoryRecord.cs, UI/GearPanel.cs
+msgid "Помню, кто мне помог: {0}."
+msgstr "I remember who helped me: {0}."
+
+#: Dialogue/TalkLines.cs, AOS Engine/MemoryRecord.cs, UI/GearPanel.cs
+msgid "Помню, как мне помогли."
+msgstr "I remember being helped."
+
+#: Dialogue/TalkLines.cs, AOS Engine/MemoryRecord.cs, UI/GearPanel.cs
+msgid "Помню, кому довелось помочь: {0}."
+msgstr "I remember whom I helped: {0}."
+
+#: Dialogue/TalkLines.cs, AOS Engine/MemoryRecord.cs, UI/GearPanel.cs
+msgid "Помню, как довелось помочь товарищу."
+msgstr "I remember helping a comrade."
+
+#: Dialogue/TalkLines.cs, AOS Engine/MemoryRecord.cs, UI/GearPanel.cs
+msgid "Помню, кто меня предал: {0}."
+msgstr "I remember who betrayed me: {0}."
+
+#: Dialogue/TalkLines.cs, AOS Engine/MemoryRecord.cs, UI/GearPanel.cs
+msgid "Помню, как меня предали."
+msgstr "I remember being betrayed."
+
+#: Dialogue/TalkLines.cs, AOS Engine/MemoryRecord.cs, UI/GearPanel.cs
+msgid "Помню предательство. Имя помню: {0}."
+msgstr "I remember the betrayal. I remember the name: {0}."
+
+#: Dialogue/TalkLines.cs, AOS Engine/MemoryRecord.cs, UI/GearPanel.cs
+msgid "Помню предательство."
+msgstr "I remember the betrayal."
+
+#: Dialogue/TalkLines.cs, AOS Engine/MemoryRecord.cs, UI/GearPanel.cs
+msgid "Помню гибель товарища: {0}."
+msgstr "I remember the death of a comrade: {0}."
+
+#: Dialogue/TalkLines.cs, AOS Engine/MemoryRecord.cs, UI/GearPanel.cs
+msgid "Помню гибель товарища."
+msgstr "I remember the death of a comrade."
+
+#: Dialogue/TalkLines.cs, AOS Engine/MemoryRecord.cs, UI/GearPanel.cs
+msgid "Помню, кто убил моего товарища: {0}."
+msgstr "I remember who killed my comrade: {0}."
+
+#: Dialogue/TalkLines.cs, AOS Engine/MemoryRecord.cs, UI/GearPanel.cs
+msgid "Помню, как убили моего товарища."
+msgstr "I remember my comrade being killed."
+
+#: Dialogue/TalkLines.cs, AOS Engine/MemoryRecord.cs, UI/GearPanel.cs
+msgid "Помню своего убийцу: {0}."
+msgstr "I remember my killer: {0}."
+
+#: Dialogue/TalkLines.cs, AOS Engine/MemoryRecord.cs, UI/GearPanel.cs
+msgid "Помню свою смерть."
+msgstr "I remember my death."
+
+#: Dialogue/TalkLines.cs, AOS Engine/MemoryRecord.cs, UI/GearPanel.cs
+msgid "Мне нечего рассказать."
+msgstr "I have nothing to tell."
+
+#: Dialogue/TalkLines.cs, AOS Engine/MemoryRecord.cs, UI/GearPanel.cs
+msgid "3 · Что ты помнишь о товарищах?"
+msgstr "3 · What do you remember about your comrades?"
+
+#: Dialogue/TalkLines.cs, AOS Engine/MemoryRecord.cs, UI/GearPanel.cs
+msgid "4 · Что ты помнишь о товарищах?"
+msgstr "4 · What do you remember about your comrades?"

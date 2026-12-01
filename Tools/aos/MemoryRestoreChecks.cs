@@ -192,6 +192,30 @@ internal static class MemoryRestoreChecks
                 "Ivar: feels more negatively toward Kargan.",
                 "actual English catalog explains both directions without numbers");
 
+            // Real memory ledger, real dialogue formatter: no extra story
+            // state or synthetic memory. Strongest means absolute strength.
+            Loc.Use("ru", null);
+            system.CreateMemoryById("talk-owner", "AllySavedMe", "rescuer", EmotionType.Joy, 0.7f);
+            system.CreateMemoryById("talk-owner", "UnknownEvent", "stranger", EmotionType.Anger, 1f);
+            var social = system.GetMemoriesById("talk-owner");
+            check(MemoryRecord.DescribeStrongestSocial(social, Time.time, _ => "Карган") ==
+                "Помню, кто мне помог: Карган.", "dialogue exposes actual strongest supported memory");
+            check(MemoryRecord.DescribeStrongestSocial(social, Time.time, _ => null) ==
+                "Помню, как мне помогли.", "unresolved person is not misnamed");
+            system.CreateMemoryById("talk-owner", "AllyBetrayedMe", "traitor", EmotionType.Anger, 0.9f);
+            social = system.GetMemoriesById("talk-owner");
+            check(MemoryRecord.DescribeStrongestSocial(social, Time.time, row => row.TargetID) ==
+                "Помню, кто меня предал: traitor.", "negative memory competes by magnitude");
+            check(MemoryRecord.DescribeStrongestSocial(social, Time.time + 100000f, _ => "wrong") == "" &&
+                MemoryRecord.DescribeStrongestSocial(null, Time.time, _ => "wrong") == "",
+                "forgotten or absent memories never generate a story");
+            var untouched = MemoryProcessor.Snapshot(null).Count;
+            MemoryRecord.DescribeStrongestSocial(social, Time.time, _ => "Карган");
+            check(MemoryProcessor.Snapshot(null).Count == untouched, "repeated questions do not create memories");
+            Loc.Use("en", File.ReadAllText(Path.Combine(root, "Assets/Resources/Lang/en.txt")));
+            check(MemoryRecord.DescribeStrongestSocial(social, Time.time, _ => "Kargan") ==
+                "I remember who betrayed me: Kargan.", "social memory dialogue translates through actual catalog");
+
             MemoryProcessor.ForgetAll();
             check(MemoryProcessor.Snapshot(null).Count == 0, "new game discards every accumulated memory");
         }

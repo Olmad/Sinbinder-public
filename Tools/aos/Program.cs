@@ -185,6 +185,16 @@ internal static class Program
         SoulPastMemoryChecks.Run(Check, adviceRoot);
         LivePersonalitySaveChecks.Run(Check, adviceRoot);
         MemoryRestoreChecks.Run(Check, adviceRoot);
+        string talkMemorySource = File.ReadAllText(Path.Combine(adviceRoot, "Assets/Scripts/Dialogue/TalkLines.cs"));
+        string talkMenuSource = File.ReadAllText(Path.Combine(adviceRoot, "Assets/Scripts/UI/GearPanel.cs"));
+        Check(talkMemorySource.Contains("DescribeStrongestSocial(memory.GetMemories(w),") &&
+              talkMemorySource.Contains("!sameBody || !samePerson || match != null") &&
+              talkMemorySource.Contains("!FogOfWar.Hides(match)") &&
+              talkMenuSource.Contains("Dialogue.TalkLines.SocialMemory(_warrior)") &&
+              talkMenuSource.Contains("else if (!Dialogue.CampLines.Mute(_warrior)) Choose(4);") &&
+              talkMenuSource.Contains("KeyCode.Keypad4") &&
+              talkMenuSource.Contains("Act = () => Choose(4)"),
+            "social memories are accessible via existing conversation and cannot misname hidden or ambiguous people");
 
         Check(OrderIntegrity.SameKnownTarget("brother-a", "brother-a"), "known rescue target matches");
         Check(!OrderIntegrity.SameKnownTarget("brother-a", "stranger") &&

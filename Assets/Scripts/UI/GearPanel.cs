@@ -143,7 +143,7 @@ namespace Sinbinder.UI
 
         /// <summary>
         /// Пункт меню разговора — то же, что цифра или щелчок. Автопрогону:
-        /// 1 — отношение, 2 — отдать долг, 3 — снаряжение. Ложь — меню не открыто.
+        /// 1 — отношение, 2 — отдать долг, 3 — снаряжение, 4 — воспоминание. Ложь — меню не открыто.
         /// </summary>
         public static bool Say(int option)
         {
@@ -193,7 +193,13 @@ namespace Sinbinder.UI
                 bool owes = _warrior != null && (SalaryPanelUI.Owes(_warrior) || _warrior.UnpaidMissions > 0);
                 if (Input.GetKeyDown(KeyCode.Alpha1) || Input.GetKeyDown(KeyCode.Keypad1)) Choose(1);
                 else if (Input.GetKeyDown(KeyCode.Alpha2) || Input.GetKeyDown(KeyCode.Keypad2)) Choose(owes ? 2 : 3);
-                else if (owes && (Input.GetKeyDown(KeyCode.Alpha3) || Input.GetKeyDown(KeyCode.Keypad3))) Choose(3);
+                else if (Input.GetKeyDown(KeyCode.Alpha3) || Input.GetKeyDown(KeyCode.Keypad3))
+                {
+                    if (owes) Choose(3);
+                    else if (!Dialogue.CampLines.Mute(_warrior)) Choose(4);
+                }
+                else if (owes && !Dialogue.CampLines.Mute(_warrior) &&
+                    (Input.GetKeyDown(KeyCode.Alpha4) || Input.GetKeyDown(KeyCode.Keypad4))) Choose(4);
             }
 
             if (Sinbinder.Core.Controls.Down(Sinbinder.Core.Act.Inventory) || Sinbinder.Core.Controls.Down(Sinbinder.Core.Act.Interact) || Input.GetKeyDown(KeyCode.Escape))
@@ -295,6 +301,11 @@ namespace Sinbinder.UI
                 case 3:
                     _menu = false;
                     _answer = "";
+                    break;
+
+                case 4:
+                    if (Dialogue.CampLines.Mute(_warrior)) return;
+                    _answer = Loc.F("{0}: «{1}»", name, Dialogue.TalkLines.SocialMemory(_warrior));
                     break;
 
                 default:
@@ -759,6 +770,12 @@ namespace Sinbinder.UI
                 Sub = Loc.T("вещи на воине и в мешке — обмен из рук в руки"),
                 Act = () => Choose(3),
             });
+            if (!Dialogue.CampLines.Mute(_warrior))
+                options.Add(new TalkView.Option
+                {
+                    Text = owes ? Loc.T("4 · Что ты помнишь о товарищах?") : Loc.T("3 · Что ты помнишь о товарищах?"),
+                    Act = () => Choose(4),
+                });
             options.Add(new TalkView.Option { Text = Loc.T("F · Уйти"), Act = Close });
 
             string footer = Loc.F("Долг: {0}", Debt(_warrior.UnpaidMissions))

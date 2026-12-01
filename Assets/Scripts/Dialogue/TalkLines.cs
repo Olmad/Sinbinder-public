@@ -46,6 +46,38 @@ namespace Sinbinder.Dialogue
                 : Grammar.Pick(w.Gender, Loc.T("Ты дал мне — я не забыл."), Loc.T("Ты дал мне — я не забыла."));
         }
 
+        /// <summary>Ask explicitly about a real surviving social memory.
+        /// Resolve a name only for one unambiguous living, visible person;
+        /// absence or an old body address must not misidentify a character.</summary>
+        public static string SocialMemory(Warrior w)
+        {
+            if (w == null || CampLines.Mute(w)) return CampLines.Gesture(w);
+            var memory = AOS.MemoryProcessor.Instance;
+            if (memory == null) return Loc.T("Мне нечего рассказать.");
+            var warriors = CombatManager.Instance?.GetAllWarriors();
+            string NameOf(AOS.MemoryRecord record)
+            {
+                if (warriors == null || string.IsNullOrEmpty(record.TargetID)) return null;
+                Warrior match = null;
+                foreach (var candidate in warriors)
+                {
+                    if (candidate == null || candidate.IsDead || !candidate.gameObject.activeInHierarchy
+                        || candidate == w || candidate.Soul == null) continue;
+                    bool sameBody = candidate.Id == record.TargetID;
+                    bool samePerson = !string.IsNullOrEmpty(record.TargetPersonId)
+                        && candidate.Soul.PersonId == record.TargetPersonId;
+                    if (!sameBody && !samePerson) continue;
+                    if (!sameBody || !samePerson || match != null) return null;
+                    match = candidate;
+                }
+                return match != null && !FogOfWar.Hides(match) ? Loc.Name(match.DisplayName) : null;
+            }
+
+            string line = AOS.MemoryRecord.DescribeStrongestSocial(memory.GetMemories(w),
+                UnityEngine.Time.time, NameOf);
+            return string.IsNullOrEmpty(line) ? Loc.T("Мне нечего рассказать.") : line;
+        }
+
         /// <summary>
         /// Первая строка разговора — пока игрок выбирает, что сказать (меню
         /// разговора, решение автора 30 сентября: «как в Skyrim или Fallout 4»).

@@ -102,6 +102,54 @@ namespace Sinbinder.AOS
             };
         }
 
+        /// <summary>A brief, read-only account of the strongest surviving
+        /// social memory. Unknown events are not translated into invented
+        /// stories. A missing or ambiguous name still permits the true
+        /// remembered event to be described, without identifying anyone.</summary>
+        public static string DescribeStrongestSocial(IEnumerable<MemoryRecord> memories,
+            float now, Func<MemoryRecord, string> visibleName)
+        {
+            MemoryRecord best = null;
+            float strength = 0.05f;
+            if (memories != null)
+                foreach (var memory in memories)
+                {
+                    if (memory == null) continue;
+                    switch (memory.EventType)
+                    {
+                        case "AllySavedMe": case "SavedAlly": case "AllyBetrayedMe":
+                        case "WitnessedBetrayal": case "AllyDied": case "EnemyKilledAlly":
+                        case "MurderedMe": break;
+                        default: continue;
+                    }
+                    float vivid = Math.Abs(memory.GetCurrentStrength(now));
+                    if (float.IsNaN(vivid) || float.IsInfinity(vivid) || vivid <= strength) continue;
+                    best = memory;
+                    strength = vivid;
+                }
+            if (best == null) return "";
+            string name = visibleName?.Invoke(best);
+            bool known = !string.IsNullOrEmpty(name);
+            switch (best.EventType)
+            {
+                case "AllySavedMe": return known ? Core.Loc.F("Помню, кто мне помог: {0}.", name)
+                    : Core.Loc.T("Помню, как мне помогли.");
+                case "SavedAlly": return known ? Core.Loc.F("Помню, кому довелось помочь: {0}.", name)
+                    : Core.Loc.T("Помню, как довелось помочь товарищу.");
+                case "AllyBetrayedMe": return known ? Core.Loc.F("Помню, кто меня предал: {0}.", name)
+                    : Core.Loc.T("Помню, как меня предали.");
+                case "WitnessedBetrayal": return known ? Core.Loc.F("Помню предательство. Имя помню: {0}.", name)
+                    : Core.Loc.T("Помню предательство.");
+                case "AllyDied": return known ? Core.Loc.F("Помню гибель товарища: {0}.", name)
+                    : Core.Loc.T("Помню гибель товарища.");
+                case "EnemyKilledAlly": return known ? Core.Loc.F("Помню, кто убил моего товарища: {0}.", name)
+                    : Core.Loc.T("Помню, как убили моего товарища.");
+                case "MurderedMe": return known ? Core.Loc.F("Помню своего убийцу: {0}.", name)
+                    : Core.Loc.T("Помню свою смерть.");
+                default: return "";
+            }
+        }
+
         // Для обратной совместимости — вычисляемое свойство
         public float Strength => GetCurrentStrength(Time.time);
 
