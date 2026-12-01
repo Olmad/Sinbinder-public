@@ -3914,6 +3914,70 @@ static class Bench
                       $"spectrum matrix {primary}:{p}, {secondary}:{q}");
             }
         }
+        // Binding prediction must report an actual change even if the dominant axis stays.
+        var before = new SoulData("Preview", SinType.Greed, MoralType.Neutral, 1, 80f);
+        var after = new SoulData(before);
+        after.Set(SinType.Greed, 74f);
+        string prediction = ShellChoice.DescribePreview(before, after);
+        Check(prediction.Contains("Щедрость") && prediction.Contains("Жадность") &&
+              !prediction.Contains("не меняет") && before.Get(SinType.Greed) == 80f,
+              "binding weakens greed without changing dominant axis; preview is honest and read-only");
+
+        after = new SoulData(before);
+        after.Set(SinType.Wrath, -12f);
+        prediction = ShellChoice.DescribePreview(before, after);
+        Check(prediction.Contains("Терпение") && prediction.Contains("Жадность"),
+              "binding describes changed secondary spectrum");
+
+        before.Set(SinType.Greed, 4f);
+        after = new SoulData(before);
+        after.Set(SinType.Greed, -4f);
+        prediction = ShellChoice.DescribePreview(before, after);
+        Check(prediction.Contains("Щедрость") && !prediction.Contains("Жадность"),
+              "same-axis sign crossing is described as virtue");
+
+        before.Set(SinType.Greed, -80f);
+        after = new SoulData(before);
+        Check(ShellChoice.DescribePreview(before, after).Contains("не меняет") &&
+              ShellChoice.DescribePreview(before, after).Contains("Щедрость"),
+              "unchanged virtue is not named a sin");
+        after.Set(SinType.Greed, 0f);
+        Check(ShellChoice.DescribePreview(before, after).Contains("Выраженной склонности не останется."),
+              "zero result is not given an invented dominant inclination");
+
+        after.Set(SinType.Wrath, -90f);
+        Check(ShellChoice.DescribePreview(before, after).Contains("Терпение"),
+              "changed dominant axis uses its actual pole");
+        Check(ShellChoice.DescribePreview(null, after) == "" &&
+              ShellChoice.DescribePreview(before, null) == "", "missing preview has no forecast");
+
+        string catalog = null;
+        for (var up = new DirectoryInfo(AppContext.BaseDirectory); up != null; up = up.Parent)
+        {
+            string path = Path.Combine(up.FullName, "Assets", "Resources", "Lang", "en.txt");
+            if (File.Exists(path)) { catalog = File.ReadAllText(path); break; }
+        }
+        Check(catalog != null, "binding forecast translation catalog is available");
+        if (catalog != null)
+        {
+            try
+            {
+                Loc.Use("en", catalog);
+                after = new SoulData(before);
+                after.Set(SinType.Greed, -70f);
+                prediction = ShellChoice.DescribePreview(before, after);
+                Check(prediction.Contains("Greed") && prediction.Contains("Generosity") &&
+                      !new Regex("[А-Яа-яЁё]").IsMatch(prediction),
+                      "English forecast translates direction and actual dominant virtue");
+                Check(!new Regex("[А-Яа-яЁё]").IsMatch(ShellChoice.DescribePreview(before, before)),
+                      "English unchanged forecast is translated");
+                after.Set(SinType.Greed, 0f);
+                Check(!new Regex("[А-Яа-яЁё]").IsMatch(ShellChoice.DescribePreview(before, after)),
+                      "English neutral result is translated");
+            }
+            finally { Loc.Use(Loc.Source, null); }
+        }
+
         Console.WriteLine($"Trait spectrum checks: {checks - bad}/{checks} PASS");
         return bad;
     }

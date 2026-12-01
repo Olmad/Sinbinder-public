@@ -17692,3 +17692,19 @@ msgstr "Your staff is always in your hand. There is a practice dummy by the road
 #. нет в коде
 msgid "Впереди у дороги — чучело: подойдите к нему."
 msgstr "There is a practice dummy by the road ahead: approach it."
+
+#: Core/Soul/ShellChoice.cs
+msgid "Выраженной склонности не останется."
+msgstr "No dominant inclination will remain."
+
+#: Core/Soul/ShellChoice.cs
+msgid "Главная склонность после связывания: {0}."
+msgstr "Dominant inclination after binding: {0}."
+
+#: Core/Soul/ShellChoice.cs
+msgid "Оболочка не меняет склонности души."
+msgstr "The shell does not change the soul's inclinations."
+
+#: Core/Soul/ShellChoice.cs
+msgid "Самый сильный сдвиг — в сторону добродетели или греха: {0}."
+msgstr "Greatest shift toward virtue or sin: {0}."
