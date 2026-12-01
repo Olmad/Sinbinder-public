@@ -17748,3 +17748,15 @@ msgstr "Soul's choice: {0}"
 #: UI/SelectedUnitPanelUI.cs
 msgid "Сильнейший голос: {0}"
 msgstr "Strongest voice: {0}"
+
+#: Gameplay/Bodyguard.cs, AOS Engine/AOSEventHub.cs
+msgid "{0}: помнит помощь воина {1}. Это может повлиять на решение прийти ему на помощь."
+msgstr "{0}: remembers being helped by {1}. This may influence a future decision to help that warrior."
+
+#: Gameplay/Bodyguard.cs, AOS Engine/AOSEventHub.cs
+msgid "{0} принял удар вместо воина {1}."
+msgstr "{0} intercepted a blow meant for {1}."
+
+#: Gameplay/Bodyguard.cs, AOS Engine/AOSEventHub.cs
+msgid "{0} приняла удар вместо воина {1}."
+msgstr "{0} intercepted a blow meant for {1}."

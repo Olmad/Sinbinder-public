@@ -65,6 +65,16 @@ internal static class Program
               panelReview.Contains("decision.Action == ActionType.Idle ? Loc.T(\"Нет боевого намерения\")"),
             "selected warrior shows actual autonomous choice rather than stale order or claimed execution");
 
+        string rescueHub = File.ReadAllText(Path.Combine(reviewRoot, "Assets/Scripts/AOS Engine/AOSEventHub.cs"));
+        string rescueBody = File.ReadAllText(Path.Combine(reviewRoot, "Assets/Scripts/Gameplay/Bodyguard.cs"));
+        Check(rescueBody.Contains("Loc.Name(target.Warrior.DisplayName)") &&
+              rescueBody.Contains("!FogOfWar.Hides(target.Warrior)") &&
+              rescueBody.IndexOf("guardBody.TakeInterceptedDamage", StringComparison.Ordinal) <
+              rescueBody.IndexOf("OnAllySaved(w.Guard, target.Warrior)", StringComparison.Ordinal) &&
+              rescueHub.Contains("memory.HasVividMemoryOf(saved.Id, \"AllySavedMe\", savior.Id)") &&
+              rescueHub.Contains("saved.Team == Team.Player && !FogOfWar.Hides(savior)"),
+            "rescue visibility follows actual interception and real remembered consequence, not intention");
+
         // Exercise actual advice formatting and the production localization parser.
         string adviceRoot = args.Length > 0 ? args[0] : ".";
         string adviceSource = File.ReadAllText(Path.Combine(adviceRoot, "Assets/Scripts/UI/AOSDecisionAdvice.cs"));

@@ -122,6 +122,16 @@ namespace Sinbinder.AOS
 
             MemoryProcessor.Instance?.CreateMemory(saved, "AllySavedMe", savior.Id, EmotionType.Joy, 0.9f);
             MemoryProcessor.Instance?.CreateMemory(savior, "SavedAlly", saved.Id, EmotionType.Joy, 0.7f);
+
+            // Consequence, not intention: this runs after a credited rescue
+            // and only speaks of memory which really exists. No promise of a
+            // future rescue: memory is one voice in the next vote.
+            var memory = MemoryProcessor.Instance;
+            if (saved.Team == Team.Player && !FogOfWar.Hides(savior)
+                && memory != null && memory.HasVividMemoryOf(saved.Id, "AllySavedMe", savior.Id))
+                Object.FindFirstObjectByType<UI.BattleLogUI>()?.Write(
+                    Loc.F("{0}: помнит помощь воина {1}. Это может повлиять на решение прийти ему на помощь.",
+                        Loc.Name(saved.DisplayName), Loc.Name(savior.DisplayName)));
         }
 
         /// <summary>Отказ подчиниться. Раз в бою на воина — событие, а не шум.</summary>

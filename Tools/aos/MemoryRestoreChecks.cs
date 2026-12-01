@@ -100,6 +100,23 @@ internal static class MemoryRestoreChecks
                   MemoryProcessor.Snapshot(allowed).Single(m => m.TargetPersonId == "person-b").Importance == 0.7f,
                 "known person cannot inherit a legacy memory merely by sharing its body address");
 
+            check(!system.HasVividMemoryOf("incoming", historical.EventType, "missing") &&
+                  !system.HasVividMemoryOf("incoming", historical.EventType, "") &&
+                  !system.HasVividMemoryOf("missing", historical.EventType, "collision") &&
+                  !system.HasVividMemoryOf("incoming", "WrongEvent", "collision"),
+                "consequence notice cannot invent a memory or confuse its participant or event");
+            check(system.HasVividMemoryOf("incoming", historical.EventType, "collision"),
+                "known matching vivid memory permits a consequence notice");
+            MemoryProcessor.RegisterBodyIdentity("collision", "third-person");
+            check(!system.HasVividMemoryOf("incoming", historical.EventType, "collision"),
+                "ambiguous body never permits a consequence notice");
+            system.CreateMemoryById("incoming", "Faded", "faded-target", EmotionType.Joy, 0f);
+            check(!system.HasVividMemoryOf("incoming", "Faded", "faded-target"),
+                "faded memory is not described as active");
+            system.CreateMemoryById("incoming", "AllySavedMe", "legacy-rescuer", EmotionType.Joy, 0.9f);
+            check(system.HasVividMemoryOf("incoming", "AllySavedMe", "legacy-rescuer"),
+                "real legacy rescue memory is visible");
+
             // Positive controls: legacy repetition remains valid, and known
             // identity is recognized across bodies, with normal recency update.
             system.CreateMemoryById("incoming", "LegacyRepeat", "legacy-only", EmotionType.Joy, 0.6f);
