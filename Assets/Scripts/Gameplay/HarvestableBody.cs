@@ -80,9 +80,19 @@ namespace Sinbinder.Gameplay
             return _equipmentName;
         }
 
-        internal bool CanLoot(Warrior collector) => HasLoot && collector != null &&
-            collector.Soul != null && !collector.IsDead &&
-            (collector.Team != Team.Player || (Foe && (HasLootEquipment || PlayerInventory.Instance != null)));
+        internal bool CanLoot(Warrior collector)
+        {
+            if (!HasLoot || collector == null || collector.Soul == null || collector.IsDead ||
+                (collector.Team == Team.Player && !Foe)) return false;
+
+            // A resource can remain on a corpse without being receivable right now.
+            // Keep equipment eligibility unchanged here; the equipment admission
+            // gate is a separate R04 task. Gold-only targets must have a valid split.
+            if (HasLootEquipment) return true;
+            bool sharesWithPlayer = collector.Team == Team.Player;
+            var store = sharesWithPlayer ? PlayerInventory.Instance : null;
+            return TryGoldSplit(collector, sharesWithPlayer, store, out _, out _);
+        }
 
         /// <summary>Переносит имущество. Само тело остаётся доступно для других действий.</summary>
         internal (int gold, string equipment) GatherLoot(Warrior collector)
@@ -120,19 +130,31 @@ namespace Sinbinder.Gameplay
             }
         }
 
+        // Shared, read-only feasibility check: selection and commit agree
+        // on the same split, without reserving money or changing ownership.
+        private bool TryGoldSplit(Warrior collector, bool sharesWithPlayer, PlayerInventory store,
+            out int kept, out int toPurse)
+        {
+            kept = 0;
+            toPurse = 0;
+            int gold = _goldValue;
+            if (gold <= 0 || (sharesWithPlayer && store == null)) return false;
+
+            kept = sharesWithPlayer ? SquadGear.Kept(collector, gold) : gold;
+            if (kept < 0 || kept > gold) return false;
+
+            toPurse = gold - kept;
+            return (long)collector.PocketGold + kept <= int.MaxValue &&
+                (toPurse == 0 || (long)store.Gold + toPurse <= int.MaxValue);
+        }
+
         private int TransferGold(Warrior collector, bool sharesWithPlayer, PlayerInventory store, out int keptGold)
         {
             keptGold = 0;
+            if (!TryGoldSplit(collector, sharesWithPlayer, store, out int kept, out int toPurse))
+                return 0;
+
             int gold = _goldValue;
-            if (gold <= 0 || (sharesWithPlayer && store == null)) return 0;
-
-            int kept = sharesWithPlayer ? SquadGear.Kept(collector, gold) : gold;
-            if (kept < 0 || kept > gold) return 0;
-
-            int toPurse = gold - kept;
-            if ((long)collector.PocketGold + kept > int.MaxValue ||
-                (toPurse > 0 && (long)store.Gold + toPurse > int.MaxValue)) return 0;
-
             _goldValue = 0;
             collector.Pocket(kept);
             if (toPurse > 0) store.AddGold(toPurse);
