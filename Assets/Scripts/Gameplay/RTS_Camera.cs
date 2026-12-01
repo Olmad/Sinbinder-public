@@ -48,6 +48,13 @@ namespace Sinbinder.Gameplay
         private bool _hasFocus = true;
         private int _lastChangeFrame = -1;
         private int _lastReleasedFrame = -1;
+        /// <summary>Ignore world interaction on the same frame as Tab/V
+        /// or while a scripted camera transition owns the view.</summary>
+        public bool WorldInteractionReady => isActiveAndEnabled && _hasFocus && !_craning &&
+            Time.frameCount != _lastChangeFrame &&
+            !Sinbinder.Core.Controls.Down(Sinbinder.Core.Act.View) &&
+            !(FirstPersonNow && Sinbinder.Core.Controls.Down(Sinbinder.Core.Act.Role));
+
         public bool MouseActionsReady
         {
             get

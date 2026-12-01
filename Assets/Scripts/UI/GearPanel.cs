@@ -300,7 +300,10 @@ namespace Sinbinder.UI
         {
             var pause = GamePauseController.Instance;
             var dialogue = Sinbinder.Dialogue.DialogueCameraController.Instance;
+            var cam = Camera.main;
+            var view = cam != null ? cam.GetComponent<RTS_Camera>() : null;
             return SinbinderPlayer.Exists && !SinbinderPlayer.Instance.IsDead &&
+                   (view == null || view.WorldInteractionReady) &&
                    (pause == null || !pause.IsPaused) && !Modal.Any &&
                    !Dev.CheatConsole.Open && !Sinbinder.Dev.PhotoMode.Active &&
                    !DreamTutorialDirector.InputLocked && !OpeningReveal.Busy &&
@@ -376,9 +379,7 @@ namespace Sinbinder.UI
             var chest = TrophyChest.Reachable();
             if (chest != null) Offer(Gaze.Miss(chest.transform), Loc.T("F — сундук Марги"), () => OpenChest(chest));
             foreach (var sack in FallenBag.InReach())
-                Offer(Mathf.Min(Gaze.Miss(sack.transform),
-                    Gaze.Miss(sack.transform.position + Vector3.up * 0.5f, 0.75f)),
-                    sack.Prompt, sack.Take);
+                Offer(Gaze.Miss(sack.transform), sack.Prompt, sack.Take);
             // Expedition gate/objective must compete fairly with nearby
             // bags and conversations; a single F press selects one action.
             PersonalExpedition.OfferInteractions(Offer);
@@ -387,22 +388,22 @@ namespace Sinbinder.UI
             var pot = Cauldron.Nearest();
             if (pot != null) Offer(Gaze.Miss(pot.transform), pot.Prompt, pot.Taste);
             var well = CampWell.Nearest();
-            if (well != null) Offer(Gaze.Miss(well.Centre, 0.9f), well.Prompt, well.Wash);
+            if (well != null) Offer(Gaze.Miss(well.transform), well.Prompt, well.Wash);
             var fire = CampfireStoke.Nearest();
-            if (fire != null) Offer(Gaze.Miss(fire.Centre, 0.9f), fire.Prompt, fire.Feed);
+            if (fire != null) Offer(Gaze.Miss(fire.FireVisual, fire.Centre, 0.9f), fire.Prompt, fire.Feed);
             var pile = CampfireStoke.PileInReach();
-            if (pile != null) Offer(Gaze.Miss(pile.PileCentre, 0.7f), pile.PilePrompt, pile.TakeLog);
+            if (pile != null) Offer(Gaze.Miss(pile.PileVisual), pile.PilePrompt, pile.TakeLog);
             foreach (var weapon in WeaponPickup.InReach()) Offer(Gaze.Miss(weapon.transform), weapon.Prompt, weapon.Take);
             foreach (var disc in HiddenRecord.InReach()) Offer(Gaze.Miss(disc.transform), disc.Prompt, disc.Take);
             foreach (var gramophone in Gramophone.InReach())
                 Offer(Gaze.Miss(gramophone.transform), gramophone.Prompt, gramophone.Use);
             foreach (var shelf in RecordShelf.InReach()) shelf.Offer(Offer);
-            foreach (var seat in LogSeat.InReach()) Offer(Gaze.Miss(seat.Centre, 0.7f), seat.Prompt, seat.Sit);
+            foreach (var seat in LogSeat.InReach()) Offer(Gaze.Miss(seat.transform), seat.Prompt, seat.Sit);
             // Убранство избы (IzbaThing): печь, стол, крынки, сундук, банка…
-            foreach (var t in IzbaThing.InReach()) { var thing = t; Offer(Gaze.Miss(thing.transform.position + Vector3.up * 0.5f, 0.8f), thing.Prompt, thing.Use); }
+            foreach (var t in IzbaThing.InReach()) { var thing = t; Offer(Gaze.Miss(thing.transform), thing.Prompt, thing.Use); }
             foreach (var door in CryptDoor.InReach()) Offer(Gaze.Miss(door.Leaf), door.Prompt, door.Toggle);
             // «Перетягивание»: место постройки перед своим склепом — заложить (BuildSite).
-            foreach (var s in BuildSite.InReach()) { var site = s; Offer(Gaze.Miss(site.transform.position + Vector3.up * 0.5f, 1.4f), site.Prompt, site.Lay); }
+            foreach (var s in BuildSite.InReach()) { var site = s; Offer(Gaze.Miss(site.transform), site.Prompt, site.Lay); }
             // «Перетягивание»: тело павшего — взвалить на плечи и нести к алтарю (Remains).
             foreach (var b in Remains.Bodies()) { var body = b; Offer(Gaze.Miss(body.transform.position + Vector3.up * 0.3f, 0.7f), Remains.TakePrompt(body), () => Remains.Take(body)); }
             // «Перетягивание»: кошель павшего Греховода — поднять (LordPurse).
@@ -410,10 +411,10 @@ namespace Sinbinder.UI
             // «Перетягивание»: монета ничьему, на которого смотришь (Favor).
             foreach (var taker in Favor.Takers()) { var w = taker; Offer(Gaze.Miss(w.transform), Favor.GiftPrompt(w), () => Favor.Give(w)); }
             foreach (var thing in Inspectable.InReach())
-                Offer(Mathf.Min(Gaze.Miss(thing.transform), Gaze.Miss(thing.Focus, 0.6f)), thing.Prompt, thing.Inspect);
+                Offer(Mathf.Min(Gaze.Miss(thing.transform), Gaze.Miss(thing.transform, thing.Focus, 0.35f)), thing.Prompt, thing.Inspect);
             // Крысиное семейство (v306): общий F, кто ближе к взгляду — тот и ответит.
             foreach (var rat in RatFamilyActor.InReach())
-                Offer(Gaze.Miss(rat.Focus, 0.32f), rat.Prompt, rat.Interact);
+                Offer(Gaze.Miss(rat.transform), rat.Prompt, rat.Interact);
 
             best = default;
             if (Targets.Count == 0)

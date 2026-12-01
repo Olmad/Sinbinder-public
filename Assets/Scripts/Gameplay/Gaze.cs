@@ -93,7 +93,25 @@ namespace Sinbinder.Gameplay
             return cam == null ? Away : SphereMiss(cam, centre, radius, null);
         }
 
-        private static float SphereMiss(Camera cam, Vector3 centre, float radius, Transform owner)
+        /// <summary>A precise point on a known object's geometry, without a
+        /// radius-sized permission to look through nearby unrelated walls.
+        /// Unlike a whole-object score this distinguishes multiple shelf slots.</summary>
+        public static float Miss(Transform owner, Vector3 centre, float radius)
+        {
+            if (!SinbinderPlayer.Exists) return Away;
+            return ScorePoint(Camera.main, Eyes, SinbinderPlayer.Where, owner, centre, radius);
+        }
+
+        public static float ScorePoint(Camera cam, bool eyes, Vector3 hero,
+            Transform owner, Vector3 centre, float radius)
+        {
+            if (!eyes) return CampFocus.GroundDistance(hero, centre);
+            if (cam == null) return Away;
+            return SphereMiss(cam, centre, radius, owner, true);
+        }
+
+        private static float SphereMiss(Camera cam, Vector3 centre, float radius, Transform owner,
+            bool precise = false)
         {
             var s = cam.WorldToScreenPoint(centre);
             if (s.z <= 0.05f) return Away;
@@ -102,8 +120,19 @@ namespace Sinbinder.Gameplay
             float h = Mathf.Max(1, cam.pixelHeight);
             float d = Vector2.Distance(s, cam.pixelRect.center);
             float miss = Mathf.Max(0f, d - r) / h;
-            if (miss > Slack || !Visible(cam, centre, owner, owner != null ? 0.02f : radius)) return Away;
+            if (miss > Slack || !Visible(cam, centre, owner, precise || owner != null ? 0.02f : radius)) return Away;
+            if (precise && ReticleBlocked(cam, owner, s.z)) return Away;
             return 0.01f + miss + Mathf.Min(d, r) / h * 0.01f + s.z * 1e-5f;
+        }
+
+        private static bool ReticleBlocked(Camera cam, Transform owner, float depth)
+        {
+            foreach (var hit in Reticle(cam))
+            {
+                if (hit.collider == null || HeroCollider(hit.collider) || hit.collider.isTrigger) continue;
+                return !Owns(owner, hit.collider) && hit.distance < depth - 0.02f;
+            }
+            return false;
         }
 
         public static float Miss(Transform thing)
@@ -153,15 +182,8 @@ namespace Sinbinder.Gameplay
                 if (miss > Slack || !Visible(cam, b.center, thing, 0.02f)) continue;
                 // A broad projected bound may overlap the crosshair while
                 // the actual foreground is a different opaque prop.
-                bool blocked = false;
                 float depth = Vector3.Dot(b.center - cam.transform.position, cam.transform.forward);
-                foreach (var hit in Reticle(cam))
-                {
-                    if (hit.collider == null || HeroCollider(hit.collider) || hit.collider.isTrigger) continue;
-                    if (!Owns(thing, hit.collider) && hit.distance < depth - 0.02f) blocked = true;
-                    break;
-                }
-                if (blocked) continue;
+                if (ReticleBlocked(cam, thing, depth)) continue;
                 float middle = Vector2.Distance((min + max) * 0.5f, aim) / h;
                 best = Mathf.Min(best, 0.01f + miss + middle * 0.01f +
                     Vector3.Distance(cam.transform.position, b.center) * 1e-5f);

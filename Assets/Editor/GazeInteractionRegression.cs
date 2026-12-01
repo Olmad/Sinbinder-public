@@ -63,6 +63,23 @@ public static class GazeInteractionRegression
             aimed.transform.position = eye + new Vector3(0f, 0f, -2f);
             Refresh();
             Check(Score(aimed) == Gaze.Away, "behind camera is never selected");
+            aimed.transform.position = eye + new Vector3(0f, 0f, 3f);
+            foreground.SetActive(true);
+            foreground.GetComponent<Collider>().isTrigger = false;
+            foreground.transform.position = eye + new Vector3(0f, 0f, 2.8f);
+            foreground.transform.localScale = new Vector3(0.7f, 0.7f, 0.08f);
+            Refresh();
+            Check(Gaze.ScorePoint(cam, true, eye, aimed.transform, aimed.transform.position, 0.75f) == Gaze.Away,
+                "large target tolerance never licenses interaction through a thin wall");
+            foreground.SetActive(false);
+            aimed.GetComponent<Collider>().enabled = true;
+            Refresh();
+            Check(Gaze.ScorePoint(cam, true, eye, aimed.transform, aimed.transform.position, 0.75f) < Gaze.Away,
+                "the target's own collider is not an obstacle to its interaction point");
+            near.transform.position = eye + new Vector3(0.7f, 0f, 3f);
+            Refresh();
+            Check(Score(near) == Gaze.Away,
+                "small object off the reticle cannot steal a press");
             Debug.Log($"GAZE {checks}/{checks} PASS (Edit Mode; not gameplay)");
         }
         finally
