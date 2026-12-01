@@ -72,6 +72,7 @@ namespace Sinbinder.UI
             }
         }
         private static readonly Dictionary<Warrior, float> NextFor = new();
+        private static readonly Dictionary<Warrior, uint> LastCompactRevision = new();
         private static Sprite _disc, _bowl;
         // Коромысло ходит на ту же долю наклона, что в зале (SoulCourt: 22° из 70°).
         private const float BeamGain = 22f / 70f;
@@ -80,7 +81,7 @@ namespace Sinbinder.UI
         private Canvas _canvas;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        private static void Rearm() { _instance = null; NextFor.Clear(); }
+        private static void Rearm() { _instance = null; NextFor.Clear(); LastCompactRevision.Clear(); }
 
         /// <summary>
         /// Показать весы этого решения над воином, если ему сейчас можно. <paramref name="force"/> —
@@ -93,7 +94,8 @@ namespace Sinbinder.UI
             if (w == null || w.IsDead || SoulCourt.Sitting) return;
             if (!force && !Transparency.Shows(Detail.Moments)) return;
             float now = Time.unscaledTime;
-            if (!force && NextFor.TryGetValue(w, out float next) && now < next) return;
+            if (!force && LastCompactRevision.TryGetValue(w, out uint previousRevision) &&
+                previousRevision == w.CommandRevision && NextFor.TryGetValue(w, out float next) && now < next) return;
             // The wrapper already captured the exact thirteen-voice ballot.
             // Only reuse it when BOTH the decision and context match:
             // an old verdict must never borrow a newer order's votes.
@@ -115,6 +117,7 @@ namespace Sinbinder.UI
                         out float actualLean, out int[] lights)) return;
                 if (!mind.PrepareDisplayedReview(review)) return;
                 Get().AddCompact(w, mind, review, actualLean, lights);
+                LastCompactRevision[w] = w.CommandRevision;
                 NextFor[w] = now + Cooldown;
                 return;
             }
@@ -314,7 +317,8 @@ namespace Sinbinder.UI
             if (d.Weighed && d.Decisive != Counterfactual.Factor.None)
                 reason = Loc.F("Причина: {0}", PhraseGenerator.Reason(w, review.Context, d));
             else if (d.Weighed && !string.IsNullOrEmpty(d.DecisiveTrait))
-                reason = Loc.F("Особенность: {0}", Traits.Title(d.DecisiveTrait, w.Gender));
+                reason = Loc.F("{0}: {1}", Traits.Title(d.DecisiveTrait, w.Gender),
+                    Grammar.For(w.Gender, Traits.Reason(d.DecisiveTrait)));
             else if (d.Weighed && !string.IsNullOrEmpty(d.DecisiveVoice))
                 reason = Paint(SoulCourt.Glow(d.DecisiveVoice),
                     Loc.F("Решающий голос: {0}", SelectedUnitPanelUI.VoiceName(d.DecisiveVoice, w.Soul)));

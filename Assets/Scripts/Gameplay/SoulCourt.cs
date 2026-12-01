@@ -1181,42 +1181,18 @@ namespace Sinbinder.Gameplay
             if (ballot == null || ballot.Count == 0) return false;
             ActionType rival = Rival(d);
             if (rival == ActionType.ObeyCommand) return false;
-            var net = new float[Voices.Length];
-            var forSeen = new bool[Voices.Length];
-            var againstSeen = new bool[Voices.Length];
+            if (Voices.Length != CompactCourtBallot.JudgeCount) return false;
+            var recorded = new CompactCourtBallot();
             foreach (var vote in ballot)
             {
                 if (vote.Action != ActionType.ObeyCommand && vote.Action != rival) continue;
-                int i = System.Array.IndexOf(Voices, vote.Module);
-                if (i < 0 || float.IsNaN(vote.Voice) || float.IsInfinity(vote.Voice)) return false;
-                if (vote.Action == ActionType.ObeyCommand)
-                {
-                    if (forSeen[i]) return false;
-                    forSeen[i] = true;
-                    net[i] -= vote.Voice;
-                }
-                else
-                {
-                    if (againstSeen[i]) return false;
-                    againstSeen[i] = true;
-                    net[i] += vote.Voice;
-                }
+                int judge = System.Array.IndexOf(Voices, vote.Module);
+                if (!recorded.Add(judge, vote.Action == rival, vote.Voice)) return false;
             }
-            float strongest = 0f, total = 0f, reach = 1f;
-            for (int i = 0; i < net.Length; i++)
-            {
-                if (!forSeen[i] || !againstSeen[i]) return false;
-                float magnitude = Mathf.Abs(net[i]);
-                strongest = Mathf.Max(strongest, magnitude);
-                total += net[i];
-                reach += magnitude;
-            }
-            lights = new int[Voices.Length];
-            for (int i = 0; i < lights.Length; i++)
-                lights[i] = CompactCourtMath.Brightness(net[i], strongest);
-            // Do not force the beam to the verdict: items, perks and
-            // strategy can change the result after the thirteen votes.
-            lean = Tilt(total, reach);
+            if (!recorded.TryRead(out float balance, out lights)) return false;
+            // The beam is the judges' actual net vote, not the final
+            // verdict imposed by items, perks or squad strategy.
+            lean = -MaxTilt * Mathf.Clamp(balance, -1f, 1f);
             return true;
         }
 

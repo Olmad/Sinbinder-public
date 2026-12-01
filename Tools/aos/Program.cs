@@ -60,6 +60,24 @@ internal static class Program
               CompactCourtMath.Brightness(-50f, 100f) == 2 &&
               CompactCourtMath.Brightness(float.NaN, 100f) == 0,
             "three levels of actual signed net contribution, no live mood");
+        var realBallot = new CompactCourtBallot();
+        for (int judge = 0; judge < CompactCourtBallot.JudgeCount; judge++)
+        {
+            realBallot.Add(judge, false, judge == 0 ? 100f : judge == 2 ? 30f : 0f);
+            realBallot.Add(judge, true, judge == 1 ? 40f : judge == 2 ? 30f : 0f);
+        }
+        Check(realBallot.TryRead(out float actualBalance, out var actualLights) &&
+              actualLights.Length == 13 && actualLights[0] == 2 && actualLights[1] == 1 &&
+              actualLights[2] == 0 && actualBalance < 0f,
+            "all thirteen recorded judges, equal contributions cancel and raw balance is preserved");
+        var incompleteBallot = new CompactCourtBallot();
+        incompleteBallot.Add(0, false, 1f);
+        Check(!incompleteBallot.TryRead(out _, out _), "missing recorded voices never become fabricated lights");
+        Check(!realBallot.Add(0, false, 2f) && !realBallot.TryRead(out _, out _),
+            "duplicate votes cannot distort the compact Court");
+        var invalidBallot = new CompactCourtBallot();
+        Check(!invalidBallot.Add(0, true, float.NaN) && !invalidBallot.TryRead(out _, out _),
+            "nonfinite data does not render weights");
         var offscreen = new OrderReviewHistory<object>();
         offscreen.Record(true, 20u, shownVote);
         Check(offscreen.PrepareDisplay(shownVote), "reserve actual vote before first visible frame");
@@ -367,7 +385,7 @@ WitnessGriefChecks.Run(Check);
               groupSource.Contains("ожидают решения") && groupSource.Contains("в строю") &&
               groupSource.Contains("int calm = unordered + decided;"),
             "group feedback never presents missing orders as accepted or executed");
-        Contains(tooltip, "if (hasDecision && !waitingForCommand)", "tooltip hides old decision while order pending");
+        Contains(tooltip, "if (hasDecision && !waitingForCommand && !blocked)", "tooltip hides old decision while order pending or path failure is shown");
         Contains(tooltip, "Новый приказ отдан. Ожидаем решения воина.", "tooltip explains pending status without promising obedience");
         // Neutral match warriors have an attitude prefix. It must not hide
         // the first pending AOS verdict when no LastContext exists yet.

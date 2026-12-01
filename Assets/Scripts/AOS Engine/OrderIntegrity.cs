@@ -95,6 +95,51 @@ namespace Sinbinder.AOS
     }
 
     // Pure presentation math: never reads live soul, mood or equipment.
+    public sealed class CompactCourtBallot
+    {
+        public const int JudgeCount = 13;
+        private readonly float[] _net = new float[JudgeCount];
+        private readonly bool[,] _seen = new bool[JudgeCount, 2];
+        private bool _invalid;
+
+        public bool Add(int judge, bool alternate, float voice)
+        {
+            int side = alternate ? 1 : 0;
+            if (judge < 0 || judge >= JudgeCount || float.IsNaN(voice) ||
+                float.IsInfinity(voice) || _seen[judge, side])
+            {
+                _invalid = true;
+                return false;
+            }
+            _seen[judge, side] = true;
+            _net[judge] += alternate ? voice : -voice;
+            return true;
+        }
+
+        public bool TryRead(out float balance, out int[] lights)
+        {
+            balance = 0f;
+            lights = null;
+            if (_invalid) return false;
+            float strongest = 0f, total = 0f, reach = 1f;
+            for (int i = 0; i < JudgeCount; i++)
+            {
+                if (!_seen[i, 0] || !_seen[i, 1] || float.IsNaN(_net[i]) ||
+                    float.IsInfinity(_net[i])) return false;
+                float magnitude = System.Math.Abs(_net[i]);
+                strongest = System.Math.Max(strongest, magnitude);
+                total += _net[i];
+                reach += magnitude;
+            }
+            if (float.IsNaN(total) || float.IsInfinity(total) || float.IsInfinity(reach)) return false;
+            lights = new int[JudgeCount];
+            for (int i = 0; i < JudgeCount; i++)
+                lights[i] = CompactCourtMath.Brightness(_net[i], strongest);
+            balance = total / reach;
+            return true;
+        }
+    }
+
     public static class CompactCourtMath
     {
         public static int Brightness(float net, float strongest)
