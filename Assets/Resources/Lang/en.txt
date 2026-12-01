@@ -17692,3 +17692,35 @@ msgstr "Your staff is always in your hand. There is a practice dummy by the road
 #. нет в коде
 msgid "Впереди у дороги — чучело: подойдите к нему."
 msgstr "There is a practice dummy by the road ahead: approach it."
+
+#: Gameplay/SelectionManager.cs, Gameplay/SoulCourt.cs, UI/SelectedUnitPanelUI.cs
+msgid "У выбранного воина ещё нет записанного решения по приказу."
+msgstr "The selected warrior has no recorded order decision yet."
+
+#: Gameplay/SelectionManager.cs, Gameplay/SoulCourt.cs, UI/SelectedUnitPanelUI.cs
+msgid "Суд души: прошлый приказ воина {0}."
+msgstr "Soul Court: {0}'s previous order."
+
+#: Gameplay/SelectionManager.cs, Gameplay/SoulCourt.cs, UI/SelectedUnitPanelUI.cs
+msgid "Прошлый приказ"
+msgstr "Previous order"
+
+#: Gameplay/SelectionManager.cs, Gameplay/SoulCourt.cs, UI/SelectedUnitPanelUI.cs
+msgid "{0} — прошлый Суд"
+msgstr "{0} — previous Court"
+
+#: Gameplay/SelectionManager.cs, Gameplay/SoulCourt.cs, UI/SelectedUnitPanelUI.cs
+msgid "{0} — Суд решения"
+msgstr "{0} — review decision"
+
+#: Gameplay/SelectionManager.cs, Gameplay/SoulCourt.cs, UI/SelectedUnitPanelUI.cs
+msgid "Согласился исполнить приказ"
+msgstr "Agreed to follow the order"
+
+#: Gameplay/SelectionManager.cs, Gameplay/SoulCourt.cs, UI/SelectedUnitPanelUI.cs
+msgid "В голосовании победило подчинение."
+msgstr "Obedience won the vote."
+
+#: Gameplay/SelectionManager.cs, Gameplay/SoulCourt.cs, UI/SelectedUnitPanelUI.cs
+msgid "Выбрано подчинение"
+msgstr "Obedience chosen"

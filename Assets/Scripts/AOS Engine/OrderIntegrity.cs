@@ -46,6 +46,29 @@ namespace Sinbinder.AOS
         public void Clear() => _last.Clear();
     }
 
+    /// <summary>One bounded review record per runtime warrior. Autonomous
+    /// votes must never erase an already recorded order decision. The
+    /// caller explicitly distinguishes a previous order from the active one.</summary>
+    public sealed class OrderReviewHistory<T> where T : class
+    {
+        private T _last;
+        private uint _revision;
+
+        public void Record(bool hasOrder, uint revision, T snapshot)
+        {
+            if (!hasOrder || snapshot == null) return;
+            _last = snapshot;
+            _revision = revision;
+        }
+
+        public bool TryGet(bool hasOrder, uint revision, out T snapshot, out bool historical)
+        {
+            snapshot = _last;
+            historical = _last != null && (!hasOrder || revision != _revision);
+            return _last != null;
+        }
+    }
+
     public static class OrderIntegrity
     {
         /// <summary>Unknown identity is never evidence of a personal relationship.</summary>

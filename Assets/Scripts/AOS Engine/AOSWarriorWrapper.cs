@@ -40,6 +40,38 @@ namespace Sinbinder.AOS
         /// <summary>Контекст последнего решения. Нужен генератору фраз.</summary>
         public DecisionContext LastContext { get; private set; }
 
+        // A review is not the live decision. Keep one actual ordered vote
+        // even after the command finishes and ordinary camp ticks resume.
+        public sealed class OrderReview
+        {
+            public readonly Decision Natural;
+            public readonly DecisionContext Context;
+            public readonly IReadOnlyList<Vote> Ballot;
+            public readonly CommandKind Kind;
+            public readonly bool Compelled;
+
+            internal OrderReview(Decision natural, DecisionContext context,
+                IReadOnlyList<Vote> ballot, CommandKind kind, bool compelled)
+            {
+                Natural = natural;
+                Context = context;
+                Ballot = ballot;
+                Kind = kind;
+                Compelled = compelled;
+            }
+        }
+
+        private readonly OrderReviewHistory<OrderReview> _orderReview = new();
+
+        public bool TryGetOrderReview(out OrderReview review, out bool historical)
+        {
+            review = null;
+            historical = false;
+            return _warrior != null && !_warrior.IsDead && _warrior.Team == Team.Player &&
+                _orderReview.TryGet(_warrior.HasCommand, _warrior.CommandRevision,
+                    out review, out historical);
+        }
+
         // Identity of the exact context used by the last AOS evaluation.
         // The UI-facing LastContext above is a copy, never an event identity.
         private DecisionContext _lastDecisionSourceContext;
@@ -123,6 +155,13 @@ namespace Sinbinder.AOS
             LastDecisionCommandRevision = _warrior.CommandRevision;
             LastDecisionDetail = decision;
             LastDecision = decision.Action;
+
+            // The per-tick list and context copy above are replaced, not
+            // reused. Keep their original references as a single record.
+            if (context.HasCommand && ballot != null && ballot.Count > 0)
+                _orderReview.Record(true, LastDecisionCommandRevision,
+                    new OrderReview(NaturalDecisionDetail, LastContext,
+                        ballot.AsReadOnly(), LastDecisionOrderKind, LastWhisperCompelled));
 
             // Зовут на себя, а решено бить — кого? Решают те же голоса
             // (BehaviourResolver.TakesBait): ведётся — бьёт зовущего.

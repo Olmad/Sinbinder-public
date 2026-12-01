@@ -673,7 +673,8 @@ namespace Sinbinder.Gameplay
             CommandKind? given = null, bool? brief = null,
             IReadOnlyList<Vote> originalVotes = null,
             bool compelledByWhisper = false,
-            bool force = false)
+            bool force = false,
+            bool historicalOrder = false)
         {
             // Player choice controls only AUTOMATIC court calls. The first
             // instructional trial and intentional U / Shift+U review still work.
@@ -755,7 +756,9 @@ namespace Sinbinder.Gameplay
             // 1. Отказ — на поле, лицом к воину.
             camera.SaveCameraPosition();
             yield return camera.FocusOn(w.transform);
-            box.Say(null, Headline(w, verdict));
+            box.Say(null, historicalOrder
+                ? Loc.T("Прошлый приказ") + "\n" + Headline(w, verdict)
+                : Headline(w, verdict));
             Spoken++;
             yield return UI.Letterbox.Hold(2.8f);
 

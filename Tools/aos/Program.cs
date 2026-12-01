@@ -21,6 +21,44 @@ internal static class Program
 
     private static int Main(string[] args)
     {
+        // Exercise the same bounded order review history used by the live wrapper.
+        var history = new OrderReviewHistory<string>();
+        Check(!history.TryGet(false, 0u, out _, out _), "no invented historical order");
+        history.Record(false, 0u, "idle");
+        Check(!history.TryGet(false, 0u, out _, out _), "autonomous vote cannot create order review");
+        history.Record(true, 3u, "refused");
+        Check(history.TryGet(true, 3u, out var review, out bool historical) &&
+              review == "refused" && !historical, "active order uses recorded vote");
+        history.Record(false, 4u, "idle after order");
+        Check(history.TryGet(false, 4u, out review, out historical) &&
+              review == "refused" && historical, "autonomous tick preserves previous order");
+        Check(history.TryGet(true, 5u, out review, out historical) &&
+              review == "refused" && historical, "pending new order cannot masquerade as previous verdict");
+        history.Record(true, 5u, null);
+        Check(history.TryGet(true, 5u, out review, out historical) &&
+              review == "refused" && historical, "missing ballot does not erase last real order");
+        history.Record(true, 5u, "obeyed");
+        Check(history.TryGet(true, 5u, out review, out historical) &&
+              review == "obeyed" && !historical, "new actual vote replaces previous record");
+        history.Record(true, 5u, "hesitated");
+        Check(history.TryGet(true, 5u, out review, out historical) &&
+              review == "hesitated" && !historical, "reconsideration of same order updates review");
+        string reviewRoot = args.Length > 0 ? args[0] : ".";
+        string wrapperReview = File.ReadAllText(Path.Combine(reviewRoot, "Assets/Scripts/AOS Engine/AOSWarriorWrapper.cs"));
+        string selectionReview = File.ReadAllText(Path.Combine(reviewRoot, "Assets/Scripts/Gameplay/SelectionManager.cs"));
+        string panelReview = File.ReadAllText(Path.Combine(reviewRoot, "Assets/Scripts/UI/SelectedUnitPanelUI.cs"));
+        string courtReview = File.ReadAllText(Path.Combine(reviewRoot, "Assets/Scripts/Gameplay/SoulCourt.cs"));
+        Check(wrapperReview.Contains("new OrderReview(NaturalDecisionDetail, LastContext,") &&
+              wrapperReview.Contains("ballot.AsReadOnly(), LastDecisionOrderKind, LastWhisperCompelled)") &&
+              selectionReview.Contains("review.Context, review.Kind") &&
+              selectionReview.Contains("originalVotes: review.Ballot") &&
+              selectionReview.Contains("force: true, historicalOrder: historical"),
+            "manual Court reads original ordered snapshot including natural vote and whisper");
+        Check(panelReview.Contains("wrapper.TryGetOrderReview(out _, out historical)") &&
+              panelReview.Contains("Controls.Name(Act.Review)") &&
+              courtReview.Contains("Loc.T(\"Прошлый приказ\") + \"\\n\" + Headline(w, verdict)"),
+            "UI exposes remapped key and distinguishes historical review from active order");
+
         // Exercise actual advice formatting and the production localization parser.
         string adviceRoot = args.Length > 0 ? args[0] : ".";
         string adviceSource = File.ReadAllText(Path.Combine(adviceRoot, "Assets/Scripts/UI/AOSDecisionAdvice.cs"));
@@ -227,8 +265,8 @@ WitnessGriefChecks.Run(Check);
         Contains(tick, "yield break;", "stale decision can be discarded without executing");
         Contains(tick, "OrderIntegrity.ShouldPresentRefusal(", "production tick uses single-refusal-pause rule");
         string whisper = Path.Combine(root, "Assets/Scripts/Gameplay/Whisper.cs");
-        string aosWrapper = Path.Combine(root, "Assets/Scripts/AOS Engine/AOSWarriorWrapper.cs");
-        string ui = Path.Combine(root, "Assets/Scripts/UI/SelectedUnitPanelUI.cs");
+        string aosWrapper = Path.Combine(reviewRoot, "Assets/Scripts/AOS Engine/AOSWarriorWrapper.cs");
+        string ui = Path.Combine(reviewRoot, "Assets/Scripts/UI/SelectedUnitPanelUI.cs");
         Contains(whisper, "OrderIntegrity.WhisperApplies(", "whisper checks the production per-order guard");
         Contains(whisper, "OrderRevision = agreedOrder", "accepted whisper records exact order identity");
         Contains(aosWrapper, "NaturalDecisionDetail = decision;", "true 13-voice vote is preserved");

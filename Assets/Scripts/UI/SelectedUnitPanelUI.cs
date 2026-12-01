@@ -448,13 +448,16 @@ namespace Sinbinder.UI
             Flame(soul);
 
             var wrapper = who.GetComponent<AOSWarriorWrapper>();
-            bool canReviewOrder = wrapper != null && wrapper.LastContext != null &&
-                (!who.HasCommand || wrapper.HasCurrentCommandDecision) &&
-                wrapper.LastContext.HasCommand && wrapper.LastDecisionBallot != null &&
-                wrapper.LastDecisionBallot.Count > 0;
+            bool historical = false;
+            bool canReviewOrder = wrapper != null &&
+                wrapper.TryGetOrderReview(out _, out historical);
             Set(_voicesTitle,
                 Grammar.For(who.Gender, Loc.T("Что тянет его сейчас")) +
-                (canReviewOrder ? Loc.T(" · U — Суд решения") : ""), Bone);
+                (canReviewOrder
+                    ? " · " + (historical
+                        ? Loc.F("{0} — прошлый Суд", Controls.Name(Act.Review))
+                        : Loc.F("{0} — Суд решения", Controls.Name(Act.Review)))
+                    : ""), Bone);
             if (wrapper == null || wrapper.LastContext == null)
             {
                 Voice(null, Loc.T("Пока молчит"), "", Faint, 22);
@@ -483,7 +486,7 @@ namespace Sinbinder.UI
             {
                 Voice(null, Loc.T("Поддался шёпоту"),
                     Loc.T("Голоса души спорили, но уговор изменил поступок."), Bone, 27);
-                Order(Loc.T("Исполняет уговорённый приказ"),
+                Order(Loc.T("Согласился исполнить приказ"),
                     Loc.T("Шёпот действует только на этот приказ."), true);
                 return;
             }
@@ -497,8 +500,8 @@ namespace Sinbinder.UI
                 // что он делает, тише — что в нём сейчас никто не спорит.
                 string doing = PhraseGenerator.Doing(decision.Action);
                 Voice(null, string.IsNullOrEmpty(doing) ? "" : char.ToUpper(doing[0]) + doing.Substring(1),
-                      Grammar.For(who.Gender, Loc.T("ничто в нём сейчас не спорит с приказом")), Muted, 30);
-                Order(Loc.T("Исполняет приказ"),
+                      Loc.T("В голосовании победило подчинение."), Muted, 30);
+                Order(Loc.T("Выбрано подчинение"),
                       Grammar.For(who.Gender, Loc.T("решил послушаться")), true);
                 return;
             }
