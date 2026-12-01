@@ -26,6 +26,70 @@ internal static class CombatIntegrationChecks
         SceneChange(check);
         PersonalVisit(check);
         TugKnockdown(check);
+        Fright(check);
+        HitTimestamp(check);
+    }
+
+    // Drive the existing Unity time shim, rather than suppressing CS0649.
+    // AOS uses this exact timestamp to recognize recently wounded allies.
+    private static void HitTimestamp(Action<bool, string> check)
+    {
+        using var battle = new Fixture();
+        var ally = battle.Spawn(Team.Player, "timestamp ally");
+        var enemy = battle.Spawn(Team.Enemy, "timestamp enemy");
+        float before = ally.LastHitAt;
+        float previousTime = UnityEngine.Time.time;
+        check(before == -999f, "unhit warrior has no recent wound");
+        try
+        {
+            UnityEngine.Time.time = 12.5f;
+            ally.TakeDamage(0f, enemy.gameObject);
+            check(ally.LastHitAt == before, "zero damage does not create a recent wound");
+            ally.TakeDamage(1f, enemy.gameObject);
+            check(ally.LastHitAt == 12.5f, "actual damage records the current combat clock");
+            UnityEngine.Time.time = 19f;
+            ally.TakeDamage(float.NaN, enemy.gameObject);
+            ally.Heal(1f);
+            check(ally.LastHitAt == 12.5f, "invalid damage and healing cannot refresh a recent wound");
+            ally.TakeArrow(1f, enemy.gameObject);
+            check(ally.LastHitAt == 19f, "later arrow impact updates the same wound timestamp");
+            UnityEngine.Time.time = 25f;
+            Kill(ally, enemy);
+            UnityEngine.Time.time = 26f;
+            ally.TakeDamage(1f, enemy.gameObject);
+            check(ally.IsDead && ally.LastHitAt == 25f, "a dead unit cannot refresh the last wound with a late hit");
+        }
+        finally { UnityEngine.Time.time = previousTime; }
+    }
+
+    // 26.11: the fear emotion promised by the emotion weights now actually happens.
+    private static void Fright(Action<bool, string> check)
+    {
+        using var battle = new Fixture();
+        var feel = new EmotionSystem();
+        EmotionSystem.Instance = feel;
+        try
+        {
+            var warrior = battle.Spawn(Team.Player, "wounded");
+            var enemy = battle.Spawn(Team.Enemy, "striker");
+            float max = warrior.MaxHP;
+
+            warrior.TakeDamage(max * 0.5f, enemy.gameObject);
+            check(feel.Triggered.Count == 0, "a hit that leaves half of health does not frighten");
+
+            warrior.TakeDamage(max * 0.25f, enemy.gameObject);
+            check(feel.Triggered.Count == 1 && feel.Triggered[0].Type == EmotionType.Fear &&
+                  feel.Triggered[0].Who == warrior.Warrior,
+                "the hit that drops a warrior below a third of health frightens him once");
+
+            warrior.TakeDamage(max * 0.05f, enemy.gameObject);
+            check(feel.Triggered.Count == 1, "further hits below a third do not stack the fright");
+
+            var doomed = battle.Spawn(Team.Player, "doomed");
+            Kill(doomed, enemy);
+            check(feel.Triggered.All(t => t.Who != doomed.Warrior), "a killing blow is death, not fright");
+        }
+        finally { EmotionSystem.Instance = null; }
     }
 
     private static void Victory(Action<bool, string> check)

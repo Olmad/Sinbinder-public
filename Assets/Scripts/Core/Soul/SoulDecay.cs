@@ -101,7 +101,7 @@ namespace Sinbinder.Core
             MemorySeed memory = null;
             if (KeepsMemory(quality) && source.Memory != null)
             {
-                memory = source.Memory;
+                memory = MemorySeed.Copy(source.Memory);
             }
             else if (KeepsPerks(quality) && source.Memory != null)
             {
@@ -110,12 +110,12 @@ namespace Sinbinder.Core
                 memory = new MemorySeed
                 {
                     Story = "",
-                    NarrativePerks = source.Memory.NarrativePerks
+                    NarrativePerks = MemorySeed.Copy(source.Memory).NarrativePerks
                 };
             }
 
             var taken = new SoulData(source.Name, source.Moral, source.Level,
-                                     spectra, memory, source.Gender);
+                                     spectra, memory, source.Gender, personId: source.PersonId);
 
             // Пол и ремесло жатва теряла: конструктор их не берёт, пол
             // по умолчанию мужской, ремесло — никакое. Поднятая заново
@@ -129,7 +129,11 @@ namespace Sinbinder.Core
             // ушло вместе со всем остальным. Отдельного правила заводить
             // не стали, чтобы у «успей» не было двух разных цен.
             if (KeepsMemory(quality))
+            {
+                taken.SetKin(source.Kin);
                 taken.Remember(source.EarnedTitle);
+                taken.SetPastMemories(source.PastMemoriesAt(Time.time), Time.time);
+            }
 
             return taken;
         }

@@ -1088,7 +1088,10 @@ namespace Sinbinder.Tests
             try
             {
                 const string name = "Проверка переноса";
-                var her = MakeWarrior(name, SinType.Greed, 40f, ShellType.Ghost);
+                // Живая душа и запись отряда согласованы: CaptureSoul берёт
+                // пол и ремесло с души, а не из прежней записи (f03).
+                var her = MakeWarrior(name, SinType.Greed, 40f, ShellType.Ghost, Gender.Female);
+                her.Soul.SetTrade(Trade.Archer);
                 SquadRoster.Set(new[]
                 {
                     new SquadRoster.Member
@@ -1998,7 +2001,21 @@ namespace Sinbinder.Tests
                     "старый список надевает меч и оставляет единственный щит в мешке");
 
                 UnityEngine.Object.DestroyImmediate(body);
-                Check(SaveSystem.Restore(after), "снаряжение восстанавливается при отсутствии прежнего тела");
+                // Запись со снимком души не ставит её на месте пропавшего тела:
+                // такую запись ReturnTo открывает пересборкой сцены (f03).
+                int bagBefore = bag.Count;
+                Check(!SaveSystem.Restore(after) && bag.Count == bagBefore,
+                    "запись с душой без прежнего тела не грузится на месте и ничего не трогает");
+                // Старая запись без снимка души по-прежнему грузится на месте.
+                var noSoul = JsonUtility.FromJson<SaveGame>(JsonUtility.ToJson(after));
+                foreach (var member in noSoul.Squad)
+                {
+                    member.HasSoulSpectra = false;
+                    member.SoulSpectra = null;
+                    member.SoulId = null;
+                    member.SoulPersonId = null;
+                }
+                Check(SaveSystem.Restore(noSoul), "снаряжение восстанавливается при отсутствии прежнего тела");
                 var restoredHolder = NewObject("Тело из записи");
                 restoredHolder.SetActive(false);
                 var restored = Expedition.Summon(restoredHolder, SquadRoster.Members[0], new RelationshipSystem(null));
@@ -2400,7 +2417,7 @@ namespace Sinbinder.Tests
                        "Crypt.MissionBoard.ActiveJourneys Gameplay.ExpeditionMemoryLedger.Entries Gameplay.ExpeditionReplayArchive.Entries " +
                        "Gameplay.PersonalExpedition.Progress Gameplay.SquadRoster._members Gameplay.Survivors._all Gameplay.Lesson._given " +
                        "Gameplay.TrophyChest._restoreContents Gameplay.FallenBag.Live Core.Satchel._jars " +
-                       "Core.Records._have"),   // пластинки — PlayerPrefs, навсегда; тайники забываются новой игрой
+                       "Core.Records._have Core.Controls.Keys Core.Prefs._map"),   // пластинки, клавиши, настройки — Core.Prefs (файл на флешке), навсегда; тайники забываются новой игрой
             // сцена: живые объекты, бой, разговор — строятся заново
             ("сцена", "AOS.AOSStats._actions AOS.AOSStats._voices AOS.RumourManager._rumours Core.LocationManager._offscreenTags " +
                       "Dev.InputHush.Holders Dev.InputHush.Was Gameplay.AltarVisualEnhancer.Decorated Gameplay.Bodyguard.Watched " +
@@ -2415,7 +2432,8 @@ namespace Sinbinder.Tests
                       "Gameplay.TentInterior.Live Gameplay.TowerPost.Live Gameplay.WarriorAnimation._everyone Gameplay.WeaponPickup.Live " +
                       "Gameplay.WeaponPickup._worn Gameplay.Whisper.Last Gameplay.Whisper.Until UI.CommandPanel.Picked UI.GearPanel.Targets " +
                       "UI.Letterbox._hits UI.Modal.Dimmed UI.OverheadWord.Lit UI.ScalesOverhead.NextFor UI.SpeechBubbles.Hits " +
-                      "UI.SalaryPanelUI.Owed UI.OverheadUIPool._pool"),
+                      "UI.SalaryPanelUI.Owed UI.OverheadUIPool._pool Core.Controls.Pretend UI.MiniMap.Marks " +
+                      "AOS.MemoryProcessor._bodyPeople"),
             // партия «Перетягивание»: до конца партии, партия в запись не идёт
             ("партия", "Core.Allegiance.Toward Core.MapSession.<Seats>k__BackingField Gameplay.Favor.GiftedAt Gameplay.Favor.Gifts " +
                        "Gameplay.Favor.Groups Gameplay.Favor.Purses Gameplay.Favor.SaidAt Gameplay.Remains.Stock Gameplay.Trophies.Got " +
@@ -2427,6 +2445,7 @@ namespace Sinbinder.Tests
             ("кэш", "Gameplay.AutoAttack._shaftMat Gameplay.AutoAttack._featherMat Gameplay.AutoAttack._tipMat Gameplay.AutoAttack._trailMat AOS.AOSWarriorWrapper._iconCache AOS.Counterfactual.Order AOS.Counterfactual.VoiceOrder AOS.PerkResolver._warned " +
                     "AOS.SkillCatalog.Diligence AOS.SkillCatalog.Gluttony AOS.SkillCatalog.Lust AOS.SkillCatalog.None " +
                     "AOS.SkillCatalog.Patience AOS.SkillCatalog.Sloth AOS.SkillCatalog.Wrath AOS.TemptationResolver.Pull " +
+                    "AOS.Traits.All AOS.Traits._byName Core.Controls.Defaults Core.Controls.Shared Gameplay.CaravanStories.All " +
                     "AOS.TitleDatabase.Granted AOS.TitleDatabase.Rules Audio.DeathVoice.VowelFormants Audio.Music.Clips Audio.Music.Told " +
                     "Audio.Sfx.Calls Audio.Sfx.Clips Audio.Sfx.Told Audio.VoiceGenerator.Formants Audio.VoiceGenerator._clips " +
                     "Core.Cost.Spent Core.Grammar.HerEn Core.Grammar.Preposition Core.Loc.LatinOf Core.Loc.Table Core.LocSetup.Languages " +
@@ -2455,6 +2474,7 @@ namespace Sinbinder.Tests
                     "Gameplay.Wardrobe.SoftMeshes Gameplay.Wardrobe.Worn Gameplay.CrystalBall.CampSquads UI.ReliefMap.Places " +
                     "UI.ReliefMap.RoadPairs UI.ReliefMap.River UI.ReliefMap.Art UI.ReliefMap._colors UI.ReliefMap._heights " +
                     "UI.ScalesOverhead.Corners UI.SpeechBubbles.Corners " +
+                    "Gameplay.ExpeditionMapBuilder._worn Gameplay.ExpeditionMapBuilder.Pines Gameplay.ExpeditionMapBuilder.DeadTrees " +
                     "UI.SquadStrategyUI.Keys"));
 
         private static Dictionary<string, string> Kinds(params (string kind, string keys)[] groups)
@@ -2842,11 +2862,12 @@ namespace Sinbinder.Tests
         }
 
         private static Warrior MakeWarrior(string name, SinType sin, float intensity,
-                                           ShellType shell = ShellType.Skeleton)
+                                           ShellType shell = ShellType.Skeleton,
+                                           Gender gender = Gender.Male)
         {
             var go = NewObject(name);
             var warrior = go.AddComponent<Warrior>();
-            warrior.Initialize(new SoulData(name, sin, MoralType.Neutral, 1, intensity),
+            warrior.Initialize(new SoulData(name, sin, MoralType.Neutral, 1, intensity, null, gender),
                 shell, new RelationshipSystem(null));
             return warrior;
         }

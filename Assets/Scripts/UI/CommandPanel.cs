@@ -297,7 +297,8 @@ namespace Sinbinder.UI
             {
                 var d = new AOS.Decision { RefusedCommand = true };
                 Value.Weigh(w, ctx, ref d);
-                if (d.Decisive == AOS.Counterfactual.Factor.None && string.IsNullOrEmpty(d.DecisiveVoice)) return "";
+                if (d.Decisive == AOS.Counterfactual.Factor.None && string.IsNullOrEmpty(d.DecisiveVoice)
+                    && string.IsNullOrEmpty(d.DecisiveTrait)) return "";
                 return AOS.PhraseGenerator.Reason(w, ctx, d);
             }
         }
@@ -524,7 +525,7 @@ namespace Sinbinder.UI
             _skillFace.color = !ready ? Dim : _skillHover ? Lit : Plain;
             _skillCell.GetComponent<Button>().interactable = ready;
 
-            if (Input.GetKeyDown(KeyCode.Q) && ready) _skill.Ask();
+            if (Sinbinder.Core.Controls.Down(Sinbinder.Core.Act.Skill) && ready) _skill.Ask();
 
             if (!_skillHover) return "";
             string tip = $"{_skill.Word} · Q\n{_skill.Tip}";

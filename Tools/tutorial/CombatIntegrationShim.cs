@@ -8,11 +8,16 @@ using UnityEngine.SceneManagement;
 namespace UnityEngine
 {
     internal sealed class SerializeField : Attribute { }
-    internal sealed class RuntimeInitializeOnLoadMethodAttribute(RuntimeInitializeLoadType mode) : Attribute
+    internal sealed class RuntimeInitializeOnLoadMethodAttribute : Attribute
     {
-        public RuntimeInitializeLoadType Mode { get; } = mode;
+        // Без первичного конструктора (C# 12): местный Roslyn Unity 6 его не знает (Tools/ci/unity-dotnet.ps1).
+        public RuntimeInitializeOnLoadMethodAttribute(RuntimeInitializeLoadType mode) { Mode = mode; }
+        public RuntimeInitializeLoadType Mode { get; }
     }
     internal enum RuntimeInitializeLoadType { SubsystemRegistration }
+
+    // Damageable remembers when it was last hit (allies "just wounded", 26.11).
+    internal static class Time { public static float time; }
 
     public class Object
     {
@@ -201,6 +206,17 @@ namespace Sinbinder.AOS
     }
 
     internal sealed class AOSWarriorWrapper : MonoBehaviour { public void MarkStruck() { } }
+
+    internal enum EmotionType { Calm, Joy, Fear, Anger, Sadness, Disgust, Surprise, Hope }
+
+    // Records the feelings a hit produces (26.11: the fright below a third of health).
+    internal sealed class EmotionSystem
+    {
+        public static EmotionSystem Instance { get; set; }
+        public List<(Warrior Who, EmotionType Type, float Intensity)> Triggered { get; } = new();
+        public void TriggerEmotion(Warrior warrior, EmotionType type, float intensity) =>
+            Triggered.Add((warrior, type, intensity));
+    }
 }
 
 namespace Sinbinder.Audio

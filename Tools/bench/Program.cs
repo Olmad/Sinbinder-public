@@ -111,6 +111,9 @@ static class Bench
     /// </summary>
     static bool _skillsOnBallot = false;
 
+    /// <summary>Множитель силы особенностей — только для подбора в TraitsCheck.</summary>
+    static float _traitScale = 1f;
+
     static Dictionary<ActionType, float> Candidates(DecisionContext c, Soul soul = null)
     {
         var s = new Dictionary<ActionType, float> { { ActionType.Idle, 0f } };
@@ -137,7 +140,7 @@ static class Bench
     }
 
     static Outcome Vote(List<IPersonalityModule> modules, Warrior w, DecisionContext c,
-                        AOSConfig cfg, SquadStrategy strategy)
+                        AOSConfig cfg, SquadStrategy strategy, List<NarrativePerk> traits = null)
     {
         var soul = Soul.FromWarrior(w);
         var scores = Candidates(c, soul);
@@ -154,6 +157,14 @@ static class Bench
             }
 
         TemptationResolver.Apply(scores, c, cfg.TemptationScale);
+
+        // Особенности — тем же местом, что в резолвере: после снаряжения, до установки отряда.
+        // Масштаб — только для подбора силы (TraitsCheck); при единице — ровно Traits.Apply игры.
+        if (traits != null && _traitScale == 1f) Traits.Apply(scores, traits, c);
+        else if (traits != null)
+            foreach (var p in traits)
+                foreach (var v in Traits.Find(p.PerkName)?.Votes ?? Array.Empty<TraitVote>())
+                    if (scores.ContainsKey(v.Action) && v.When(c)) scores[v.Action] += v.Bonus * _traitScale;
 
         if (cfg.StrategyScale > 0f)
             foreach (var mod in StrategyDatabase.GetModifiers(strategy))
@@ -962,9 +973,16 @@ static class Bench
         // что кто-то начал заводить анимацию на каждое умение, а их полсотни.
         // До 16 октября рамка стояла на шести и падала с 1 октября молча:
         // вывод стенда никто не читал целиком.
-        Check(contract.Length <= 8,
-              $"состояний стало {contract.Length}: рамка «пять анимаций, "
+        //
+        // 26.11: рамка мерила весь договор, а с 22.10 по 29.10 в него легли пять клипов сцен — сесть
+        // за карты, копать, вызов арьергарда, сбор души, балалайка (коммиты 11337db5…19dbab32). Это
+        // не «анимация на умение», а сцены, и с ними рамка падала месяц молча — вторично. Мерим то,
+        // ради чего она стоит: во сколько состояний сводятся решения AOS; клипы сцен — списком.
+        Check(used.Count <= 8,
+              $"решения разошлись на {used.Count} состояний: рамка «пять анимаций, "
             + "не пятьдесят» поехала");
+        var scenic = contract.Where(s => !used.ContainsKey(s)).ToArray();
+        Console.WriteLine($"  клипы вне решений (сцены, движение, смерть): {string.Join(", ", scenic)}");
 
         Console.WriteLine(bad == 0 ? "  Тело: чисто." : $"  Тело: провалов {bad}.");
     }
@@ -1066,6 +1084,27 @@ static class Bench
 
         Check(PhraseGenerator.Did(ActionType.Flee, ctxNone, Gender.Female) == "сбежала",
               "побег в женском роде назван неверно");
+
+        // ── 3. Отказ женщины целиком: имя, причина, поступок ──
+        // План 69 §7 (20.11): в личной вылазке отказ женщины звучал
+        // «ему… остался». Каждая часть строки по отдельности проверена
+        // выше; здесь — что они сходятся в одной строке журнала.
+        var woman = new Warrior
+        {
+            Soul = new SoulData("Лиска", MoralType.Neutral, 1, new float[7], null, Gender.Female),
+            Loyalty = 50f
+        };
+        foreach (var (voice, act) in new[] { ("Sloth", ActionType.Idle), ("Fear", ActionType.Flee),
+                                             ("Greed", ActionType.Loot), ("Wrath", ActionType.Attack) })
+        {
+            var refusal = new Decision { Action = act, TopModule = voice, RefusedCommand = true };
+            string refusalLine = PhraseGenerator.LogLine(woman, TypicalContext(), refusal);
+            Console.WriteLine($"  отказ женщины ({voice}): «{refusalLine}»");
+            Check(refusalLine.Contains("не выполнила")
+                  && !System.Text.RegularExpressions.Regex.IsMatch(refusalLine,
+                         @"\b([Оо]н|его|ему|нём|него|остался|устал|сбежал|пошёл|бросился|выполнил)\b"),
+                  $"отказ женщины в мужском роде ({voice}): «{refusalLine}»");
+        }
 
         Console.WriteLine(bad == 0 ? "  Род: чисто." : $"  Род: провалов {bad}.");
     }
@@ -2575,7 +2614,14 @@ static class Bench
     {
         Console.WriteLine("\n=== АНГЛИЙСКИЙ: генератор фраз без русских букв ===");
 
+        // Вверх от сборки до корня проекта: стенд собирают и в bin/, и в Tools/ci/.work/bench (unity-dotnet.ps1),
+        // и путь «пять ступеней вверх» верен только для первого — во втором таблица «пропадала» (до 26.11).
         string path = Path.Combine(AppContext.BaseDirectory, "../../../../../Assets/Resources/Lang/en.txt");
+        for (var up = new DirectoryInfo(AppContext.BaseDirectory); up != null; up = up.Parent)
+        {
+            string probe = Path.Combine(up.FullName, "Assets", "Resources", "Lang", "en.txt");
+            if (File.Exists(probe)) { path = probe; break; }
+        }
         if (!File.Exists(path))
         {
             Console.WriteLine($"  ПРОВАЛ: нет таблицы {path}");
@@ -3806,6 +3852,366 @@ static class Bench
     /// Мёртвая зона — участок, где ни один шаг ничего не меняет. Её видно
     /// сразу: там, где голос упёрся в потолок, шкала перестаёт быть шкалой.
     /// </summary>
+    /// <summary>
+    /// Особенности (AOS.Traits, 26.11). Автор: генератор выдавал «пустых» воинов — с одним грехом, —
+    /// «что абсолютно противоречит AOS и идее игры». Три вопроса: есть ли пустые (на карте «Перетягивания»
+    /// жителей больше, чем примет); меняет ли каждая особенность решение (иначе это декоративное обещание,
+    /// 69-PLAN Э1.07); у каждого ли греха и добродетели есть свои.
+    /// </summary>
+    // A deterministic production-linked regression gate, independent of balance sweeps.
+    static int TraitSpectrumChecks()
+    {
+        int bad = 0, checks = 0;
+        void Check(bool ok, string what)
+        {
+            checks++;
+            if (!ok) { bad++; Console.WriteLine($"  FAIL: {what}"); }
+        }
+
+        // 0. Знаки двух спектров независимы; ноль не даёт греховных особенностей.
+        var signedSoul = new SoulData("Знаки", SinType.Wrath, MoralType.Neutral, 1, 80f);
+        signedSoul.Set(SinType.Greed, -60f);
+        var signed = TraitSoul.Of(signedSoul, ShellType.Ghost);
+        Check(signed.Is(SinType.Wrath) && !signed.Has(SinType.Greed),
+              "щедрость ошибочно считается вторичной жадностью");
+        Check(!Traits.Fitting(signed).Exists(t => t.Name == "Падок на добро"),
+              "щедрая душа получает особенность жадности");
+
+        signedSoul.Set(SinType.Wrath, -80f);
+        signedSoul.Set(SinType.Greed, 60f);
+        signed = TraitSoul.Of(signedSoul, ShellType.Ghost);
+        Check(signed.Virtue && !signed.Is(SinType.Wrath) && signed.Has(SinType.Greed),
+              "главная добродетель скрывает настоящий вторичный грех");
+        Check(Traits.Fitting(signed).Exists(t => t.Name == "Падок на добро"),
+              "вторичная жадность не учитывается при подборе особенностей");
+
+        signedSoul.Set(SinType.Greed, 0f);
+        signed = TraitSoul.Of(signedSoul, ShellType.Ghost);
+        Check(!signed.Has(signed.Second), "нулевой второй спектр считается грехом");
+        signedSoul.Set(SinType.Wrath, 0f);
+        signed = TraitSoul.Of(signedSoul, ShellType.Ghost);
+        Check(!Enum.GetValues(typeof(SinType)).Cast<SinType>().Any(signed.Has),
+              "нулевая душа имеет вымышленный грех");
+        var sketchSigns = TraitSoul.Of(new Sketch { Sin = SinType.Wrath, Second = SinType.Greed, Strength = 80f });
+        Check(sketchSigns.Is(SinType.Wrath) && sketchSigns.Has(SinType.Greed),
+              "генератор положительных грехов потерял вторичный грех");
+
+        // Exhaust every ordered pair of distinct axes and both independent signs.
+        foreach (SinType primary in Enum.GetValues(typeof(SinType)))
+        foreach (SinType secondary in Enum.GetValues(typeof(SinType)))
+        {
+            if (primary == secondary) continue;
+            foreach (int p in new[] { -1, 1 })
+            foreach (int q in new[] { -1, 0, 1 })
+            {
+                var soul = new SoulData("Matrix", primary, MoralType.Neutral, 1, p * 80f);
+                soul.Set(secondary, q * 60f);
+                var t = TraitSoul.Of(soul, ShellType.Ghost);
+                Check(t.Is(primary) == (p > 0) && t.Has(primary) == (p > 0)
+                      && t.Has(secondary) == (q > 0)
+                      && !Enum.GetValues(typeof(SinType)).Cast<SinType>()
+                          .Any(axis => axis != primary && axis != secondary && t.Has(axis)),
+                      $"spectrum matrix {primary}:{p}, {secondary}:{q}");
+            }
+        }
+        Console.WriteLine($"Trait spectrum checks: {checks - bad}/{checks} PASS");
+        return bad;
+    }
+
+    static void TraitsCheck(AOSConfig cfg)
+    {
+        Console.WriteLine("\n=== ОСОБЕННОСТИ: пустых нет, каждая меняет решение ===");
+        int bad = 0;
+        void Check(bool ok, string what) { if (!ok) { bad++; Console.WriteLine($"  ПРОВАЛ: {what}"); } }
+
+        bad += TraitSpectrumChecks();
+
+        // 1. Карта, где людей больше, чем примет: 8 очагов по 12 жителей, все происхождения.
+        int people = 0, noTrait = 0, noLines = 0, noNick = 0, two = 0;
+        var seen = new Dictionary<string, int>();
+        for (int map = 0; map < 20; map++)
+        {
+            var present = new List<string>();
+            for (int i = 0; i < 96; i++)
+            {
+                var k = WarriorGenerator.Make(map * 1000 + i, (SoulOrigin)(i % 4), present);
+                present.Add(k.Name);
+                people++;
+                var mine = k.Seed?.NarrativePerks?.FindAll(p => Traits.Find(p.PerkName) != null) ?? new List<NarrativePerk>();
+                if (mine.Count == 0) noTrait++;
+                if (mine.Count >= 2) two++;
+                if (string.IsNullOrEmpty(k.Why)) noLines++;
+                if (string.IsNullOrEmpty(k.Nickname)) noNick++;
+                foreach (var p in mine) seen[p.PerkName] = seen.GetValueOrDefault(p.PerkName) + 1;
+            }
+        }
+        Console.WriteLine($"  людей {people}: без особенностей {noTrait}, с двумя {two * 100f / people:F0}%, "
+                        + $"без строк привычки {noLines}, без прозвища {noNick * 100f / people:F0}% (прозвища кончаются — это можно)");
+        Check(noTrait == 0, $"пустые воины: {noTrait} без единой особенности");
+        Check(noLines == 0, $"воины без строк привычки: {noLines}");
+        foreach (var t in Traits.All)
+            Check(seen.ContainsKey(t.Name), $"особенность «{t.Name}» генератор не выдаёт никому");
+
+        // 2. Каждая особенность меняет решение: одни и те же души и положения — с ней и без неё.
+        var modules = Modules();
+        var r = new Random(4242);
+        // Сколько людей носит каждую: одна на всех — снова однообразие, только другое.
+        Console.WriteLine("\n  раздача (из " + people + "): " + string.Join(", ",
+            seen.OrderByDescending(x => x.Value).Select(x => $"{x.Key} {x.Value * 100f / people:F0}%")));
+        int top = seen.Count > 0 ? seen.Values.Max() : 0;
+        Check(top * 100f / people <= 20f, $"одна особенность у {top * 100f / people:F0}% людей — больше пятой части");
+
+        // Могла ли особенность здесь что-то решить: её положение, и она тянет к действию, которое пока
+        // не победило, или отталкивает от победившего. Где душа и так поступает по особенности, мерить
+        // нечего — там она ничего не меняет и не должна.
+        bool Matters(Trait t, DecisionContext c, ActionType before)
+        {
+            var cand = Candidates(c);
+            return t.Votes.Any(v => v.When(c) && cand.ContainsKey(v.Action)
+                                    && (v.Bonus > 0f ? before != v.Action : before == v.Action));
+        }
+
+        // Положение для особенности: обычное случайное, плюс признаки, которых MakeContext не ставит.
+        (Warrior w, DecisionContext c, bool crypt) Situation(Random rnd)
+        {
+            var w = new Warrior { Soul = MakeSoul(rnd, "В"), Loyalty = (float)(rnd.NextDouble() * 100) };
+            var c = MakeContext(rnd, w, rnd.NextDouble() < 0.5);
+            c.EnemyIsHunter = c.NearbyEnemies > 0 && rnd.NextDouble() < 0.3;
+            c.EnemyIsUndead = c.NearbyEnemies > 0 && rnd.NextDouble() < 0.3;
+            c.AllyDamagedRecently = c.NearbyAllies > 0 && rnd.NextDouble() < 0.3;
+            c.LastAlive = c.NearbyAllies == 0 && c.NearbyEnemies > 0;
+            if (c.HasCommand)
+            {
+                c.CommandVolume = (float)(0.3 + rnd.NextDouble() * 0.7);
+                if (rnd.NextDouble() < 0.3) c.CommandType = rnd.NextDouble() < 0.5 ? "Hold" : "Defend";
+                c.CommandLeavesFight = c.IsEngaged && rnd.NextDouble() < 0.4;
+                c.CommandRepeated = rnd.NextDouble() < 0.3;
+                c.CommandNagged = c.CommandRepeated && rnd.NextDouble() < 0.4;
+            }
+            w.UnpaidMissions = c.UnpaidMissions;
+            return (w, c, rnd.NextDouble() < 0.3);
+        }
+
+        // Подбор силы: как часто особенность меняет поступок в своём положении при силе ×k.
+        if (Environment.GetEnvironmentVariable("SINBINDER_TRAIT_TUNE") == "1")
+        {
+            Console.WriteLine($"\n  подбор силы — «там меняет» при ×1 / ×1,5 / ×2 / ×3 / ×4");
+            foreach (var t in Traits.All)
+            {
+                var one = new List<NarrativePerk> { new NarrativePerk { PerkName = t.Name } };
+                var row = new List<string>();
+                foreach (float k in new[] { 1f, 1.5f, 2f, 3f, 4f })
+                {
+                    var rt = new Random(4242);
+                    int fired = 0, changed = 0;
+                    _traitScale = k;
+                    for (int i = 0; i < 1500; i++)
+                    {
+                        var (w, c, crypt) = Situation(rt);
+                        Traits.PlaceHas = tag => crypt && tag == "Crypt";
+                        var before = Vote(modules, w, c, cfg, SquadStrategy.Balanced).Action;
+                        if (!Matters(t, c, before)) continue;
+                        fired++;
+                        if (before != Vote(modules, w, c, cfg, SquadStrategy.Balanced, one).Action) changed++;
+                    }
+                    row.Add($"{changed * 100f / Math.Max(fired, 1),3:F0}%");
+                }
+                _traitScale = 1f;
+                Console.WriteLine($"  {t.Name,-20} {string.Join("  ", row)}");
+            }
+            Traits.PlaceHas = null;
+        }
+
+        Console.WriteLine($"\n  {"особенность",-20} {"срабатывает",12} {"там меняет",11}  куда");
+        foreach (var t in Traits.All)
+        {
+            int changed = 0, n = 0, fired = 0;
+            var towards = new Dictionary<ActionType, int>();
+            var one = new List<NarrativePerk> { new NarrativePerk { PerkName = t.Name } };
+            for (int i = 0; i < 1500; i++)
+            {
+                var (w, c, crypt) = Situation(r);
+                Traits.PlaceHas = tag => crypt && tag == "Crypt";
+
+                n++;
+                var plain = Vote(modules, w, c, cfg, SquadStrategy.Balanced);
+                if (!Matters(t, c, plain.Action)) continue;   // не его положение — или душа и так поступает по нему
+                fired++;
+                var with = Vote(modules, w, c, cfg, SquadStrategy.Balanced, one);
+                if (plain.Action != with.Action)
+                {
+                    changed++;
+                    towards[with.Action] = towards.GetValueOrDefault(with.Action) + 1;
+                }
+            }
+            Traits.PlaceHas = null;
+            string where = string.Join(", ", towards.OrderByDescending(x => x.Value).Take(2)
+                                                    .Select(x => $"{x.Key} {x.Value * 100f / Math.Max(changed, 1):F0}%"));
+            float there = changed * 100f / Math.Max(fired, 1);
+            Console.WriteLine($"  {t.Name,-20} {fired * 100f / n,11:F0}% {there,10:F0}%  {where}");
+            Check(changed > 0, $"«{t.Name}» не меняет ни одного решения — декоративная");
+            // В своём положении особенность обязана быть заметна игроку, но не отменять душу.
+            // «Своё положение» — где особенность может что-то решить (Matters), а не просто где её условие верно.
+            Check(there >= 25f, $"«{t.Name}» в своём положении меняет {there:F0}% решений — игрок её не заметит");
+            Check(there <= 75f, $"«{t.Name}» в своём положении меняет {there:F0}% — это уже не душа, а правило");
+        }
+
+        // 3. Симметрия: у каждого греха и каждой добродетели — не меньше двух своих.
+        Console.WriteLine();
+        foreach (SinType sin in Enum.GetValues(typeof(SinType)))
+            foreach (bool virtue in new[] { false, true })
+            {
+                var s = new TraitSoul { Sin = sin, Second = sin == SinType.Greed ? SinType.Pride : SinType.Greed,
+                                        Virtue = virtue, SecondIsVice = !virtue, Moral = virtue ? MoralType.Pious : MoralType.Neutral,
+                                        Trade = Trade.Hunter, Shell = ShellType.Ghost };
+                int fits = Traits.Fitting(s).Count;
+                string label = (virtue ? "добродетель " : "") + sin;
+                if (fits < 2) Check(false, $"{label}: подходит особенностей {fits} — меньше двух");
+            }
+
+        // 4. Двое одного греха — решают ли теперь по-разному.
+        int pairs = 0, differPlain = 0, differWith = 0;
+        var rr = new Random(77);
+        for (int i = 0; i < 400; i++)
+        {
+            var a = WarriorGenerator.Make(5000 + i * 2, SoulOrigin.Pact, new List<string>());
+            var b = WarriorGenerator.Make(5001 + i * 2, SoulOrigin.Pact, new List<string>());
+            if (a.Sin != b.Sin) continue;
+            pairs++;
+            var spectra = new float[7]; spectra[(int)a.Sin] = 60f;
+            var wa = new Warrior { Soul = new SoulData("А", MoralType.Neutral, 1, spectra), Loyalty = 60f };
+            var wb = new Warrior { Soul = new SoulData("Б", MoralType.Neutral, 1, (float[])spectra.Clone()), Loyalty = 60f };
+            for (int j = 0; j < 20; j++)
+            {
+                var c = MakeContext(rr, wa, rr.NextDouble() < 0.5);
+                c.EnemyIsHunter = c.NearbyEnemies > 0 && rr.NextDouble() < 0.3;
+                c.AllyDamagedRecently = c.NearbyAllies > 0 && rr.NextDouble() < 0.3;
+                if (Vote(modules, wa, c, cfg, SquadStrategy.Balanced).Action != Vote(modules, wb, c, cfg, SquadStrategy.Balanced).Action) differPlain++;
+                if (Vote(modules, wa, c, cfg, SquadStrategy.Balanced, a.Seed.NarrativePerks).Action
+                    != Vote(modules, wb, c, cfg, SquadStrategy.Balanced, b.Seed.NarrativePerks).Action) differWith++;
+            }
+        }
+        Console.WriteLine($"  двое одного греха с одной силой, {pairs} пар × 20 положений: решают по-разному "
+                        + $"{differPlain * 100f / Math.Max(pairs * 20, 1):F1}% без особенностей → {differWith * 100f / Math.Max(pairs * 20, 1):F1}% с ними");
+        Check(differWith > differPlain, "особенности не делают одногрешных разными");
+
+        // 5. Честное объяснение (69-PLAN, требование 2): отказ, который держится на особенности, называет её —
+        //    тем же порядком, что BehaviourResolver.Weigh: причины положения, пара, особенность, голос.
+        //    Слова причины — из PhraseGenerator игры.
+        var none = new List<NarrativePerk>();
+        var probe = new Dictionary<ActionType, float> { { ActionType.ObeyCommand, 0f }, { ActionType.Idle, 0f } };
+        var probeCtx = new DecisionContext { HasCommand = true, CommandVolume = 1f };
+        Traits.Apply(probe, new List<NarrativePerk> { new NarrativePerk { PerkName = "Клятва" } }, probeCtx, "Клятва");
+        Check(probe[ActionType.ObeyCommand] == 0f, "приглушённая особенность всё равно голосует (Traits.Apply, muted)");
+
+        int balks = 0, byTrait = 0, wasVoice = 0, wrongWords = 0, fake = 0;
+        var namedBy = new Dictionary<string, int>();
+        var rh = new Random(9090);
+        for (int i = 0; i < 12000; i++)
+        {
+            var (w, c, crypt) = Situation(rh);
+            if (!c.HasCommand) continue;
+            Traits.PlaceHas = tag => crypt && tag == "Crypt";
+            var t = Traits.All[rh.Next(Traits.All.Length)];
+            var mine = new List<NarrativePerk> { new NarrativePerk { PerkName = t.Name } };
+
+            bool ObeysWith(DecisionContext x, List<NarrativePerk> perks)
+            {
+                var v = Vote(modules, w, x, cfg, SquadStrategy.Balanced, perks);
+                return !v.Hesitated && x.SatisfiedBy(v.Action);
+            }
+
+            var o = Vote(modules, w, c, cfg, SquadStrategy.Balanced, mine);
+            if (!o.Hesitated && c.SatisfiedBy(o.Action)) continue;
+            balks++;
+
+            var d = new Decision { Action = o.Action, TopModule = o.Module, TopContender = o.Leader,
+                                   Hesitated = o.Hesitated, RefusedCommand = !o.Hesitated, Weighed = true };
+            d.Decisive = Counterfactual.Decisive(c, x => ObeysWith(x, mine));
+            if (d.Decisive == Counterfactual.Factor.None
+                && Counterfactual.DecisivePair(c, x => ObeysWith(x, mine), out var f1, out var f2))
+            { d.Decisive = f1; d.DecisiveAlso = f2; }
+            if (d.Decisive != Counterfactual.Factor.None) continue;
+
+            d.DecisiveTrait = Traits.Decisive(new MemorySeed { NarrativePerks = mine },
+                                              name => ObeysWith(c, mine.FindAll(p => p.PerkName != name)));
+            if (d.DecisiveTrait == null) continue;
+
+            byTrait++;
+            namedBy[d.DecisiveTrait] = namedBy.GetValueOrDefault(d.DecisiveTrait) + 1;
+            // Названа — значит, без неё он послушался бы, а с ней нет.
+            if (!ObeysWith(c, none) || ObeysWith(c, mine)) fake++;
+            // Прежде здесь назывался бы голос души.
+            if (Counterfactual.DecisiveVoice(Counterfactual.Voices(w.Soul.Sin),
+                    id => { var v = Vote(modules.Where(m => m.ModuleID != id).ToList(), w, c, cfg, SquadStrategy.Balanced, mine);
+                            return !v.Hesitated && c.SatisfiedBy(v.Action); }) != null) wasVoice++;
+            string reason = PhraseGenerator.Reason(w, c, d);
+            if (!reason.Contains(Traits.Reason(d.DecisiveTrait).Split(' ')[0])) wrongWords++;
+        }
+        Traits.PlaceHas = null;
+        Console.WriteLine($"\n  объяснение: неисполненных приказов {balks}, решила особенность {byTrait} "
+                        + $"({byTrait * 100f / Math.Max(balks, 1):F0}%); прежде в {wasVoice} из них назывался голос души");
+        Console.WriteLine("  названы: " + string.Join(", ", namedBy.OrderByDescending(x => x.Value).Select(x => $"{x.Key} {x.Value}")));
+        Check(byTrait > 0, "особенность не названа ни разу — объяснение её не видит");
+        Check(fake == 0, $"названа особенность, без которой исход тот же: {fake}");
+        Check(wrongWords == 0, $"причина звучит не словами особенности: {wrongWords}");
+
+        // 6. Спокойное положение: голоса там дают по 2–3 очка, и плоская прибавка особенности решает всё.
+        //    Сон 26.11: брату со «Свободным» (приказ −20 всегда) мирный приказ не доходил никогда — печать
+        //    не горела. Требование: у каждой особенности есть рычаг игрока (повтор/не повтор, подойти,
+        //    передышка), при котором слушаются не хуже, чем без неё.
+        Console.WriteLine($"\n  спокойно, мирный приказ: {"особенность",-20} {"сразу",7} {"с рычагом",10}  (без неё — сразу)");
+        var levers = new (bool repeat, float volume, bool rested, string name)[]
+        {
+            (false, 1f, false, "как есть"), (true, 1f, false, "повтор"), (false, 1f, true, "передышка"),
+            (true, 1f, true, "повтор+передышка"),
+        };
+        var calmSouls = new List<(Warrior w, DecisionContext c)>();
+        var rc = new Random(5151);
+        while (calmSouls.Count < 400)
+        {
+            var (w, c, _) = Situation(rc);
+            c.NearbyEnemies = 0; c.EnemiesInSight = 0; c.DangerLevel = 0f; c.AllyInDanger = false; c.NearbyLoot = 0;
+            c.IsEngaged = false; c.EngagedWith = 0; c.Surrounded = false; c.LastAlive = false; c.TargetBackExposed = false;
+            c.EnemyIsHunter = false; c.EnemyIsUndead = false; c.AllyDamagedRecently = false; c.KnownMurdererInSight = false;
+            c.Provoked = false; c.HasCommand = true; c.CommandType = "Move"; c.CommandLeavesFight = false;
+            c.CommandIntoFight = false; c.CommandIsPatrol = false; c.CommandIsFallBack = false;
+            c.CommandVolume = 1f; c.UnpaidMissions = 0; c.PocketGold = 0; w.UnpaidMissions = 0;
+            calmSouls.Add((w, c));
+        }
+        float Rate(List<NarrativePerk> perks, (bool repeat, float volume, bool rested, string name) l)
+        {
+            int ok = 0;
+            foreach (var (w, c0) in calmSouls)
+            {
+                var c = c0.Copy();
+                // Щелчков подряд игрок может не делать — окрик не рычаг, а ошибка (CommandNagged = false).
+                c.CommandRepeated = l.repeat; c.CommandNagged = false; c.CommandVolume = l.volume;
+                if (l.rested) { c.Fatigue = 0f; c.IsExhausted = false; }
+                var v = Vote(modules, w, c, cfg, SquadStrategy.Balanced, perks);
+                if (!v.Hesitated && c.SatisfiedBy(v.Action)) ok++;
+            }
+            return ok * 100f / calmSouls.Count;
+        }
+        float plainRate = Rate(none, levers[0]);
+        foreach (var t in Traits.All)
+        {
+            var one = new List<NarrativePerk> { new NarrativePerk { PerkName = t.Name } };
+            float first = Rate(one, levers[0]);
+            float best = float.MinValue; string how = "";
+            foreach (var l in levers)
+            {
+                float gap = Rate(one, l) - Rate(none, l);
+                if (gap > best) { best = gap; how = l.name; }
+            }
+            Console.WriteLine($"  {"",26}{t.Name,-20} {first,6:F0}% {best,+9:+0;-0;0}п.п. ({how})");
+            Check(best >= -5f, $"«{t.Name}»: в спокойном положении нет рычага — слушается на {-best:F0} п.п. хуже при любом");
+        }
+        Console.WriteLine($"  {"",26}{"(без особенностей)",-20} {plainRate,6:F0}%");
+
+        Console.WriteLine(bad == 0 ? "  Особенности: чисто." : $"  Особенности: провалов {bad}.");
+    }
+
     static void SensitivityCheck(AOSConfig cfg)
     {
         Console.WriteLine("\n=== ЧУВСТВИТЕЛЬНОСТЬ: значит ли одна единица ===");
@@ -5123,6 +5529,57 @@ static class Bench
     //  то есть это ровно тот случай, ради которого Moment заведён.
     // ──────────────────────────────────────────────────────────────
 
+    // Production-linked regression: concise summaries do not replace the full replay.
+    static int RetellingOutcomeChecks()
+    {
+        int bad = 0, count = 0;
+        void Check(bool ok, string message)
+        {
+            count++;
+            if (!ok) { bad++; Console.WriteLine("FAIL: " + message); }
+        }
+        BattleEvent Event(string id, string name, ActionType action, bool resolved = false)
+            => new BattleEvent { ActorId = id, ActorName = name, Action = action, Resolved = resolved };
+        var fail = Event("A", "Мясник", ActionType.Flee);
+        var success = Event("A", "Мясник", ActionType.Flee, true);
+        var namesake = Event("B", "Мясник", ActionType.Flee);
+        var record = new BattleRecord();
+        record.AddEvent(fail);
+        record.AddEvent(namesake);
+        record.AddEvent(Event("C", "Ловчий", ActionType.Loot));
+        record.AddEvent(success);
+        var picked = Sinbinder.Crypt.Retelling.Pick(record);
+        Check(picked.Count == 3 && picked[0] == success && picked[1] == namesake,
+            "confirmed outcome replaces failed attempt even after summary cap; namesakes remain distinct");
+        Check(record.Events.Count == 4 && record.Events[0] == fail && !fail.Resolved,
+            "selection must not rewrite full event history");
+        Check(Sinbinder.Crypt.Retelling.Describe(fail).Contains("пытался сбежать, но не вырвался"),
+            "failed escape must be described as failed");
+        Check(Sinbinder.Crypt.Retelling.Describe(success).Contains("сбежал с поля боя"),
+            "confirmed escape must be described as completed");
+        var legacy = new BattleRecord();
+        legacy.AddEvent(Event(null, "Кир", ActionType.Flee));
+        legacy.AddEvent(Event(null, "Кир", ActionType.Flee, true));
+        Check(Sinbinder.Crypt.Retelling.Pick(legacy).Count == 1 &&
+              Sinbinder.Crypt.Retelling.Pick(legacy)[0].Resolved,
+            "legacy records deduplicate by name and keep confirmed result");
+        var mixed = new BattleRecord();
+        mixed.AddEvent(Event(null, "Кир", ActionType.Flee));
+        mixed.AddEvent(Event("known", "Кир", ActionType.Flee, true));
+        Check(Sinbinder.Crypt.Retelling.Pick(mixed).Count == 2,
+            "unknown legacy identity must not be attributed to known actor by name");
+        var order = new BattleRecord();
+        order.AddEvent(Event("D", "D", ActionType.Berserk));
+        order.AddEvent(Event("A", "A", ActionType.Flee, true));
+        order.AddEvent(Event("A", "A", ActionType.Flee));
+        Check(Sinbinder.Crypt.Retelling.Pick(order).Select(e => e.Action)
+                .SequenceEqual(new[] { ActionType.Flee, ActionType.Berserk }) &&
+              Sinbinder.Crypt.Retelling.Pick(order)[0].Resolved,
+            "louder actions first; later failed event cannot erase success");
+        Console.WriteLine($"Retelling outcomes: {count - bad}/{count} PASS");
+        return bad;
+    }
+
     static void MomentsCheck(AOSConfig cfg)
     {
         Console.WriteLine("\n=== МОМЕНТЫ: сколько их за бой ===");
@@ -5336,8 +5793,22 @@ static class Bench
                                        && e.ActorName == "Мясник");
         Check(fleeTimes <= 1, "один и тот же побег пересказан дважды");
 
-        Check(story.Contains("сбежал"),
+        // Приказов на вылазке не отдают: побег — «сбежать», не «отступить».
+        // А удался он или нет — разные строки: попытку не выдать за побег.
+        Check(story.Contains("сбеж") && !story.Contains("отступ"),
               "побег на вылазке назван отходом — а приказов там не отдают");
+        string Escape(bool done)
+        {
+            var one = new BattleRecord();
+            one.AddEvent(new BattleEvent { ActorName = "Мясник", Action = ActionType.Flee, Resolved = done });
+            return Sinbinder.Crypt.Retelling.Tell(one);
+        }
+        string escaped = Escape(true), tried = Escape(false);
+        Console.WriteLine($"  побег удался: «{escaped}»; не удался: «{tried}»");
+        Check(escaped.Contains("сбежал") && !escaped.Contains("пытал"),
+              "удавшийся побег пересказан как попытка");
+        Check(tried.Contains("пытал") && !tried.Contains("сбежал"),
+              "неудавшийся побег выдан за удавшийся");
 
         Check(Sinbinder.Crypt.Retelling.Tell(null) == "",
               "пересказ пустой записи что-то выдумал");
@@ -5347,6 +5818,7 @@ static class Bench
         Check(Sinbinder.Crypt.Retelling.Tell(dull) == "",
               "из боя, где все просто дрались, выжат рассказ");
 
+        bad += RetellingOutcomeChecks();
         Console.WriteLine(bad == 0 ? "  Моменты: чисто." : $"  Моменты: провалов {bad}.");
     }
 
@@ -5401,11 +5873,174 @@ static class Bench
         Console.WriteLine($"В одном отряде повторилось имя: {dupName}; прозвище: {dupNick}");
     }
 
+    /// <summary>
+    /// Автор, 27.11: «через сколько сгенерированных воинов появится похожий?» Воины рождаются тем же
+    /// порядком, что на карте (WarriorGenerator.Make по номеру, все происхождения), душа — тем же
+    /// конструктором, что в игре (грех, мораль, сила, история). Каждый проходит одни и те же 60 положений.
+    /// Двойник «на панели» — тот же грех и тот же набор особенностей; «в поступках» — то же действие
+    /// в 57 из 60 положений (95 %) и во всех 60.
+    /// </summary>
+    static void TwinsCheck(AOSConfig cfg)
+    {
+        var modules = Modules();
+        var r = new Random(31337);
+        var dummy = new Warrior { Soul = new SoulData("x", MoralType.Neutral, 1, new float[7]), Loyalty = 60f };
+        var ctx = new List<DecisionContext>();
+        for (int j = 0; j < 60; j++)
+        {
+            var c = MakeContext(r, dummy, r.NextDouble() < 0.5);
+            c.EnemyIsHunter = c.NearbyEnemies > 0 && r.NextDouble() < 0.3;
+            c.AllyDamagedRecently = c.NearbyAllies > 0 && r.NextDouble() < 0.3;
+            ctx.Add(c);
+        }
+
+        const int maps = 100, size = 96;
+        List<ActionType[]> lastActs = null, lastSeven = null;
+        var first = new Dictionary<string, List<int>>();
+        var share56 = new Dictionary<string, List<float>>();
+        string[] kinds = { "на панели", "в поступках 95%", "в поступках 100%", "без особенностей 95%", "жители поля 95%", "все семь 95%", "все семь 100%" };
+        foreach (var kk in kinds) { first[kk] = new List<int>(); share56[kk] = new List<float>(); }
+
+        for (int m = 0; m < maps; m++)
+        {
+            var present = new List<string>();
+            var panel = new List<string>();
+            var acts = new List<ActionType[]>();
+            var plain = new List<ActionType[]>();
+            var field = new List<ActionType[]>();
+            var seven = new List<ActionType[]>();
+            var found = new Dictionary<string, int>();
+            var twin56 = new Dictionary<string, bool[]>();
+            foreach (var kk in kinds) twin56[kk] = new bool[56];
+            for (int i = 0; i < size; i++)
+            {
+                var k = WarriorGenerator.Make(m * 1000 + i, (SoulOrigin)(i % 4), present);
+                present.Add(k.Name);
+                var traits = k.Seed?.NarrativePerks?.FindAll(p => Traits.Find(p.PerkName) != null) ?? new List<NarrativePerk>();
+                panel.Add(k.Sin + ":" + string.Join("+", traits.Select(p => p.PerkName).OrderBy(x => x)));
+                var w = new Warrior { Soul = new SoulData(k.Name, k.Sin, k.Moral, 1, k.Strength, k.Seed), Loyalty = 60f };
+                var a = new ActionType[ctx.Count];
+                var b = new ActionType[ctx.Count];
+                var f = new ActionType[ctx.Count];
+                // Жители поля (Residents.cs:226) и кузня склепа добавляют второй грех ×0,6 — сон и вылазки нет.
+                var wf = new Warrior { Soul = new SoulData(k.Name, k.Sin, k.Moral, 1, k.Strength, k.Seed), Loyalty = 60f };
+                wf.Soul.Set(k.Second, k.Strength * 0.6f);
+                // Замысел автора: влияют все семь, главный сильнее всех. Остальные шесть — по номеру, до половины главного.
+                var sr = new Random(k.Number * 7919 + 17);
+                var sp = new float[7];
+                for (int q = 0; q < 7; q++) sp[q] = (float)(sr.NextDouble() * k.Strength * 0.5);
+                sp[(int)k.Sin] = k.Strength;
+                var ws = new Warrior { Soul = new SoulData(k.Name, k.Moral, 1, sp, k.Seed), Loyalty = 60f };
+                var g = new ActionType[ctx.Count];
+                for (int j = 0; j < ctx.Count; j++)
+                {
+                    a[j] = Vote(modules, w, ctx[j], cfg, SquadStrategy.Balanced, traits).Action;
+                    b[j] = Vote(modules, w, ctx[j], cfg, SquadStrategy.Balanced).Action;
+                    f[j] = Vote(modules, wf, ctx[j], cfg, SquadStrategy.Balanced, traits).Action;
+                    g[j] = Vote(modules, ws, ctx[j], cfg, SquadStrategy.Balanced, traits).Action;
+                }
+                acts.Add(a); plain.Add(b); field.Add(f); seven.Add(g);
+
+                for (int p = 0; p < i; p++)
+                {
+                    int same = 0, samePlain = 0, sameField = 0, sameSeven = 0;
+                    for (int j = 0; j < ctx.Count; j++) { if (acts[p][j] == a[j]) same++; if (plain[p][j] == b[j]) samePlain++; if (field[p][j] == f[j]) sameField++; if (seven[p][j] == g[j]) sameSeven++; }
+                    var hit = new Dictionary<string, bool>
+                    {
+                        ["на панели"] = panel[p] == panel[i],
+                        ["в поступках 95%"] = same >= 57,
+                        ["в поступках 100%"] = same == ctx.Count,
+                        ["без особенностей 95%"] = samePlain >= 57,
+                        ["жители поля 95%"] = sameField >= 57,
+                        ["все семь 95%"] = sameSeven >= 57,
+                        ["все семь 100%"] = sameSeven == ctx.Count,
+                    };
+                    foreach (var kk in kinds)
+                    {
+                        if (!hit[kk]) continue;
+                        if (!found.ContainsKey(kk)) found[kk] = i + 1;
+                        if (i < 56) { twin56[kk][i] = true; twin56[kk][p] = true; }
+                    }
+                }
+            }
+            lastActs = acts; lastSeven = seven;
+            foreach (var kk in kinds)
+            {
+                first[kk].Add(found.TryGetValue(kk, out var at) ? at : size + 1);
+                share56[kk].Add(twin56[kk].Count(x => x) * 100f / 56);
+            }
+        }
+
+        Console.WriteLine($"\n=== ДВОЙНИКИ: через сколько воинов появляется похожий ({maps} карт по {size}, 60 положений) ===");
+
+        // Охотники Ордена (HunterSquadSpawner): 4 вида по кругу, у вида свои грех, мораль и сила; имя — по месту
+        // в строю; особенности — по имени (Warrior.Stamp). Без жребия: в каждой игре те же люди.
+        {
+            string[] hn = { "Ансельм", "Бертрам", "Ульрих", "Готфрид", "Кунрад", "Ортвин", "Вольфрам", "Лотар", "Эберхард",
+                            "Рупрехт", "Хаген", "Дитмар", "Гунтрам", "Адальберт", "Фолькмар", "Зигфрид" };
+            string[] he = { "Рыжий", "Хромой", "Седой", "Рябой", "Щербатый", "Долговязый", "Лысый", "Бородатый" };
+            var kindsH = new (Trade t, SinType s, MoralType m, float i)[]
+            {
+                (Trade.OrderHunter, SinType.Wrath, MoralType.Vicious, 60f), (Trade.Tracker, SinType.Envy, MoralType.Neutral, 45f),
+                (Trade.Inquisitor, SinType.Pride, MoralType.Vicious, 55f), (Trade.Catcher, SinType.Greed, MoralType.Vicious, 50f),
+            };
+            int Stamp(string s) { unchecked { int h = (int)2166136261u; foreach (char ch in s) h = (h ^ ch) * 16777619; return h & 0x7fffffff; } }
+            var hv = new List<ActionType[]>();
+            int firstH = 0, twinsH = 0;
+            const int raid = 24;
+            for (int i = 0; i < raid; i++)
+            {
+                string name = hn[i % hn.Length] + (i / hn.Length == 0 ? "" : " " + he[(i / hn.Length - 1) % he.Length]);
+                var kd = kindsH[i % kindsH.Length];
+                var soul = new SoulData(name, kd.s, kd.m, 1, kd.i);
+                soul.SetTrade(kd.t);
+                var seed = new MemorySeed();
+                Traits.Write(seed, Traits.Pick(TraitSoul.Of(soul, ShellType.Living), Stamp(name)));
+                var tr = seed.NarrativePerks.FindAll(p => Traits.Find(p.PerkName) != null);
+                var w = new Warrior { Soul = soul, Loyalty = 60f };
+                var v = ctx.Select(c => Vote(modules, w, c, cfg, SquadStrategy.Balanced, tr).Action).ToArray();
+                bool twin = hv.Any(o => o.Zip(v, (x, y) => x == y).Count(z => z) >= 57);
+                if (twin) { twinsH++; if (firstH == 0) firstH = i + 1; }
+                hv.Add(v);
+            }
+            Console.WriteLine($"  охотники Ордена: из {raid} подряд похож (57 из 60) на кого-то раньше — {twinsH}; первый такой — {firstH}-й; "
+                            + "в каждой игре это те же люди с теми же особенностями");
+        }
+        foreach (var (label, all) in new[] { ("один грех", lastActs), ("все семь", lastSeven) })
+        {
+            int unanimous = 0;
+            for (int j = 0; j < ctx.Count; j++)
+            {
+                var top = all.GroupBy(v => v[j]).Max(gr => gr.Count());
+                if (top >= all.Count * 0.9) unanimous++;
+            }
+            Console.WriteLine($"  {label}: положений, где 90% людей поступают одинаково, — {unanimous} из {ctx.Count}");
+        }
+        foreach (var kk in kinds)
+        {
+            var s = first[kk].OrderBy(x => x).ToList();
+            int Q(float q) => s[Math.Min(s.Count - 1, (int)(q * s.Count))];
+            string n(int v) => v > size ? $">{size}" : v.ToString();
+            Console.WriteLine($"  {kk,-22} первый двойник: обычно на {n(Q(0.5f))}-м (от {n(Q(0.1f))} до {n(Q(0.9f))}); "
+                            + $"на карте в 56 человек с двойником {share56[kk].Average():F0}% людей");
+        }
+    }
+
     static void Main(string[] args)
     {
         Debug.Mute = true;
         if (args.Length > 0 && args[0] == "генератор") { GeneratorReport(); return; }
-        int n = args.Length > 0 ? int.Parse(args[0]) : 200000;
+        if (args.Length == 1 && args[0] == "--trait-spectra")
+        {
+            Environment.ExitCode = TraitSpectrumChecks() == 0 ? 0 : 1;
+            return;
+        }
+        if (args.Length == 1 && args[0] == "--retelling-outcomes")
+        {
+            Environment.ExitCode = RetellingOutcomeChecks() == 0 ? 0 : 1;
+            return;
+        }
+        int n = args.Length > 0 && int.TryParse(args[0], out var asked) ? asked : 200000;
         var cfg = ScriptableObject.CreateInstance<AOSConfig>();
         ApplyAsset(cfg);
 
@@ -5413,6 +6048,8 @@ static class Bench
         // Регистрируем наш экземпляр, иначе каждый создаст запасной
         // и правки весов на стенде не дойдут до голосования.
         UnityEngine.Resources.Register(cfg);
+        if ((args.Length > 0 && args[0] == "двойники") || Environment.GetEnvironmentVariable("SINBINDER_TWINS") == "1")
+        { TwinsCheck(cfg); return; }
 
         // Секции перебора весов правят cfg на месте и не возвращают его
         // обратно — всё, что идёт после них, считалось бы на объедках
@@ -5604,6 +6241,7 @@ static class Bench
         FearSweep(cfg);
         MoralityCheck(cfg);
         SensitivityCheck(cfg);
+        TraitsCheck(cfg);
         DisobeyDragSweep(cfg);
         SkillsCheck(cfg);
         ShellsCheck();

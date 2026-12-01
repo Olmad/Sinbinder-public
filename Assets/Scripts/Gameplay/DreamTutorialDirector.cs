@@ -193,8 +193,9 @@ namespace Sinbinder.Gameplay
             return DreamRoad.RoutePoint(Mathf.Min(s, AheadLimit() - 1.5f));
         }
 
-        /// <summary>Позади опушки — туда дороги нет.</summary>
-        private static bool Behind(Vector3 p) => p.x < DreamRoad.StarAt.x - 3f;
+        /// <summary>Позади опушки — туда дороги нет. Только у опушки: лесная тропа южнее идёт по x = −124 (26.11),
+        /// и её западная половина считалась «назад».</summary>
+        private static bool Behind(Vector3 p) => p.x < DreamRoad.StarAt.x - 3f && p.z > DreamRoad.StarAt.z - 12f;
 
         private Stage _stage;
         private bool _ready;   // Start поставил сон на дорогу — до того Update молчит
@@ -396,7 +397,7 @@ namespace Sinbinder.Gameplay
             if (dream == null || dream._stage == Stage.Finished) return true;
             if (dream._handBusy) return false;
             if (!Behind(worldPoint) &&
-                (dream._backAttempts < 3 || DreamRoad.OffRoute(worldPoint) <= dream._allowedCorridorHalfWidth)) return true;
+                (dream._backAttempts < 3 || DreamRoad.OffPaths(worldPoint) <= dream._allowedCorridorHalfWidth)) return true;
             dream.BackAttempt();
             return false;
         }
@@ -417,7 +418,7 @@ namespace Sinbinder.Gameplay
                 }
             }
             if (!Behind(futurePoint) &&
-                (dream._backAttempts < 3 || DreamRoad.OffRoute(futurePoint) <= dream._allowedCorridorHalfWidth)) return true;
+                (dream._backAttempts < 3 || DreamRoad.OffPaths(futurePoint) <= dream._allowedCorridorHalfWidth)) return true;
             dream.BackAttempt();
             return false;
         }
@@ -432,8 +433,8 @@ namespace Sinbinder.Gameplay
             // может выглядеть скриптово»; «разные души повышают заметность AOS
             // при переигровке»). Без жребия: по счёту снов на этом ПК.
             // Неизменен только факт сцены — эти двое его убили.
-            int dreams = PlayerPrefs.GetInt(DreamsKey, 0);
-            PlayerPrefs.SetInt(DreamsKey, dreams + 1);
+            int dreams = Sinbinder.Core.Prefs.GetInt(DreamsKey, 0);
+            Sinbinder.Core.Prefs.SetInt(DreamsKey, dreams + 1);
             _tutorialSeed = 4242 + dreams * 7919;
             _dreamNo = dreams + 1;
             RefusalResult = null;
@@ -496,6 +497,7 @@ namespace Sinbinder.Gameplay
             Core.Satchel.Forget();
             _hero = SinbinderPlayer.Spawn(_start);
             if (_hero == null) { enabled = false; yield break; }
+            HeroGlow(_hero);
             // Начало сна — ближе (16.11): с 22 м при угле 55° Греховод был точкой, и первый кадр
             // игры читался чёрным полем (кадр «сон — начало»). 32° — дорога во всю ширину и он сам
             // на ней; колесо отдаляет до прежних 55 (RTS_Camera держит предел по кадру сцены).
@@ -670,7 +672,7 @@ namespace Sinbinder.Gameplay
             {
                 var lines = new List<string> { $"Сон №{_dreamNo}, {System.DateTime.Now:dd.MM.yyyy HH:mm}" };
                 lines.AddRange(_timeline);
-                System.IO.File.WriteAllLines(System.IO.Path.Combine(Application.persistentDataPath, "dream-timeline.txt"), lines);
+                System.IO.File.WriteAllLines(System.IO.Path.Combine(Core.DataFolder.Root, "dream-timeline.txt"), lines);
             }
             catch (System.Exception e) { Debug.LogWarning("[СОН T] хронометраж не записан: " + e.Message); }
         }
@@ -760,7 +762,7 @@ namespace Sinbinder.Gameplay
                     }
                     break;
                 case Stage.Rebind:
-                    if (Pressed(KeyCode.R) && GroundDistance(_hero.transform.position, _woundedAt) < 4f)
+                    if (Pressed(Sinbinder.Core.Controls.Key(Sinbinder.Core.Act.Raise)) && GroundDistance(_hero.transform.position, _woundedAt) < 4f)
                         TryRebind();
                     break;
                 case Stage.Command:
@@ -877,7 +879,7 @@ namespace Sinbinder.Gameplay
                 case Stage.Fallen:
                     KeepHeroAlive();
                     ArmArrived();
-                    if (Pressed(KeyCode.R) && GroundDistance(_hero.transform.position, _lateAt) < 4f) Reraise();
+                    if (Pressed(Sinbinder.Core.Controls.Key(Sinbinder.Core.Act.Raise)) && GroundDistance(_hero.transform.position, _lateAt) < 4f) Reraise();
                     else if (Time.time - _lateSince > 2f && FindJar() < 0 && !Fading(_lateBody))
                     {
                         // Не успели: душа угасла. Дальше без него — как в игре.
@@ -1008,7 +1010,7 @@ namespace Sinbinder.Gameplay
                     {
                         if (!DreamRoad.NearShrine(_hero.transform.position)) break;
                         if (!_atShrine) { _atShrine = true; _line = "На камне — банка с душой. E — забрать её в суму."; }
-                        if (!Pressed(KeyCode.E)) break;
+                        if (!Pressed(Sinbinder.Core.Controls.Key(Sinbinder.Core.Act.Harvest))) break;
                         if (!Satchel.AddJar()) { Set(Stage.Return, GateLine); break; }   // сума полна — к воротам
                         _jarIndex = Satchel.Jars - 1;
                         Satchel.Fill(_jarIndex, new SoulData(Loc.N("Путник у дороги"), SinType.Sloth, MoralType.Neutral, 1, 35f),
@@ -1030,7 +1032,7 @@ namespace Sinbinder.Gameplay
                     Seals();
                     if (!_sealsOpen) break;
                     if (!DreamRoad.NearGate(_hero.transform.position) && !OnSeal(_hero.transform.position, DreamRoad.LordSealAt)) break;
-                    if (Pressed(KeyCode.F)) StartCoroutine(Crypt());
+                    if (Pressed(Sinbinder.Core.Controls.Key(Sinbinder.Core.Act.Interact))) StartCoroutine(Crypt());
                     break;
             }
         }
@@ -1078,16 +1080,43 @@ namespace Sinbinder.Gameplay
             Set(Stage.Harvest, Loc.N("Подойди к душе и нажми E. Свежая душа сохраняет память."));
         }
 
-        private int FindJar()
+        /// <summary>
+        /// Банка в руке Греховода (автор, 26.11: «из банки, которую Греховод держит в руках»), а не первая полная:
+        /// с двумя банками поднималась чужая душа с чужой памятью (аудит AOS-R12-01). −1 — в руке пусто.
+        /// </summary>
+        private SoulData RequiredSoul
+            => _stage == Stage.Fallen
+                ? (_lateBody != null ? _lateBody.Soul : null)
+                : (_wounded != null ? _wounded.Soul : null);
+
+        private int HeldJar()
         {
-            for (int i = 0; i < Satchel.Jars; i++)
-                if (Satchel.At(i).FullJar) return i;
-            return -1;
+            int i = Satchel.Selected;
+            return Satchel.HoldsPerson(i, RequiredSoul) ? i : -1;
         }
+
+        /// <summary>
+        /// Холодный отсвет над Греховодом — только во сне. Кадры прохода лесом (26.11): ночной лес почти чёрный,
+        /// Греховода видно лишь по кольцу выделения. Свет мягкий и без теней: силуэт читается, ночь остаётся ночью.
+        /// </summary>
+        private static void HeroGlow(SinbinderPlayer hero)
+        {
+            var go = new GameObject("Отсвет Греховода");
+            go.transform.SetParent(hero.transform, false);
+            go.transform.localPosition = new Vector3(0f, 2.6f, -0.4f);
+            var l = go.AddComponent<Light>();
+            l.type = LightType.Point;
+            l.color = new Color(0.62f, 0.74f, 1f);
+            l.range = 8.5f;
+            l.intensity = 3.2f;
+            l.shadows = LightShadows.None;
+        }
+        private int FindJar() => Satchel.FindPerson(RequiredSoul);
 
         private void TryRebind()
         {
-            int jar = FindJar();
+            int jar = HeldJar();
+            if (jar < 0 && FindJar() >= 0) { Log(Loc.N("Возьмите банку с душой в руку (J)")); return; }
             var soul = jar >= 0 ? Satchel.At(jar).Soul : _fallbackSoul;
             if (soul == null) { Log(Loc.N("Сначала забери душу в банку.")); return; }
             // A tutorial reanimation is a local, explicit shortcut to Raising.Rise,
@@ -1511,7 +1540,8 @@ namespace Sinbinder.Gameplay
         /// <summary>R у тела павшего: та же жатва и то же поднятие, что у дороги, — в его же тело.</summary>
         private void Reraise()
         {
-            int jar = FindJar();
+            int jar = HeldJar();
+            if (jar < 0 && FindJar() >= 0) { Log(Loc.N("Возьмите банку с душой в руку (J)")); return; }
             if (jar < 0) { Log(Loc.N("Сначала заберите душу в банку — E у тела.")); return; }
             var face = Flat(_hero.transform.position - _lateAt);
             if (face.sqrMagnitude < 0.01f) face = Vector3.forward;
@@ -1842,7 +1872,7 @@ namespace Sinbinder.Gameplay
                 case Stage.Bridge: case Stage.Deciding:
                     return _chaseCourt ? Loc.T("Прикажите догнать убийц (ПКМ по убийце)") : Loc.T("Прикажите опустить мост (ПКМ по рычагу)");
                 case Stage.Battle: return DreamRoad.BridgeRaised ? Loc.T("Обойдите реку лесом — к засаде") : Loc.T("Отбейтесь от убийц");
-                case Stage.Fallen: return FindJar() < 0 ? Loc.T("Заберите душу павшего (E)") : Loc.T("Верните душу в тело (R)");
+                case Stage.Fallen: return FindJar() < 0 ? Loc.T("Заберите душу павшего (E)") : HeldJar() < 0 ? Loc.T("Возьмите банку с душой в руку (J)") : Loc.T("Верните душу в тело (R)");
                 case Stage.Retest: return Loc.T("Тот же приказ — без убийц (ПКМ по рычагу)");
                 case Stage.Whisper: return Loc.T("Шепните греху поднятого (Z)");
                 case Stage.Jars: return Loc.T("Возьмите банку с камня у колонн (E, J, R)");
@@ -1858,7 +1888,7 @@ namespace Sinbinder.Gameplay
                 case Stage.Approach: return Loc.T("ПКМ");
                 case Stage.Harvest: return "E";
                 case Stage.Rebind: return "R";
-                case Stage.Fallen: return FindJar() < 0 ? "E" : "R";
+                case Stage.Fallen: return FindJar() < 0 ? "E" : HeldJar() < 0 ? "J" : "R";
                 case Stage.FirstPerson: return "Tab";
                 case Stage.WarriorMode: return "V";
                 case Stage.DrawWeapon: return "B";
@@ -2015,7 +2045,7 @@ namespace Sinbinder.Gameplay
 
             // Поднять павшего можно в любой миг на площади: E у тела.
             var near = NearFallen(me);
-            if (near != null && Pressed(KeyCode.E)) RaiseFallen(near);
+            if (near != null && Pressed(Sinbinder.Core.Controls.Key(Sinbinder.Core.Act.Harvest))) RaiseFallen(near);
 
             // Кто где стоит: поднятый у дороги или любой поднятый страж; один человек — одна печать.
             for (int i = 0; i < _sealOn.Length; i++) _sealOn[i] = null;
@@ -2035,7 +2065,7 @@ namespace Sinbinder.Gameplay
             var left = _sealOn[(int)DreamRoad.SealKind.BrotherLeft];
             var right = _sealOn[(int)DreamRoad.SealKind.BrotherRight];
             bool pair = left != null && right != null
-                && DreamTutorialChecks.KinPair(left.Soul?.Kin, left.Soul?.Id, right.Soul?.Kin, right.Soul?.Id);
+                && DreamTutorialChecks.KinPair(left.Soul?.Kin, left.Soul?.PersonId, right.Soul?.Kin, right.Soul?.PersonId);
             int glowL = DreamTutorialChecks.KinSeal(left != null, Fits(DreamRoad.SealKind.BrotherLeft, left), pair);
             int glowR = DreamTutorialChecks.KinSeal(right != null, Fits(DreamRoad.SealKind.BrotherRight, right), pair);
             _sealLit[(int)DreamRoad.SealKind.BrotherLeft] = _sealLit[(int)DreamRoad.SealKind.BrotherRight] = pair;
@@ -2050,7 +2080,10 @@ namespace Sinbinder.Gameplay
             }
 
             // Все пять разом — и держатся миг (§5: «короткое одновременное удержание»).
-            bool warriors = true;
+            bool warriors = DreamTutorialChecks.DistinctSealPeople(
+                _sealOn[(int)DreamRoad.SealKind.Wrath]?.Soul?.PersonId,
+                _sealOn[(int)DreamRoad.SealKind.Order]?.Soul?.PersonId,
+                left?.Soul?.PersonId, right?.Soul?.PersonId);
             for (int i = 1; i < _sealLit.Length; i++) warriors &= _sealLit[i];
             if (DreamTutorialChecks.AdvanceSeals(ref _sealHeld, true, warriors, _sealLit[0], Time.deltaTime)) { OpenSeals(); return; }
 

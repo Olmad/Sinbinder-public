@@ -51,6 +51,15 @@ internal static class Program
               "Try changing the circumstances or choosing another warrior.",
             "unknown decisive factor gets neutral advice");
         SoulDescriptionChecks.Run(Check, adviceCatalog);
+        SoulKinChecks.Run(Check, adviceRoot);
+        RosterBiographyChecks.Run(Check, adviceRoot);
+        RosterSpectraChecks.Run(Check, adviceRoot);
+        SoulHarvestCustodyChecks.Run(Check, adviceRoot);
+        SoulDeathSnapshotChecks.Run(Check, adviceRoot);
+        SoulPersonIdentityChecks.Run(Check, adviceRoot);
+        SoulPastMemoryChecks.Run(Check, adviceRoot);
+        LivePersonalitySaveChecks.Run(Check, adviceRoot);
+        MemoryRestoreChecks.Run(Check, adviceRoot);
 
         Check(OrderIntegrity.SameKnownTarget("brother-a", "brother-a"), "known rescue target matches");
         Check(!OrderIntegrity.SameKnownTarget("brother-a", "stranger") &&
@@ -127,6 +136,7 @@ internal static class Program
             "initial order identity remains usable");
         AutoAttackTickChecks.Run(Check);
         EmotionSaveChecks.Run(Check, adviceRoot);
+WitnessGriefChecks.Run(Check);
 
         Check(OrderIntegrity.ShouldPresentRefusal(false, 0u, 0u),
             "first refusal gets a visible pause");

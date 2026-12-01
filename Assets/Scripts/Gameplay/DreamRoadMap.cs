@@ -1,4 +1,4 @@
-﻿// Assets/Scripts/Gameplay/DreamRoadMap.cs
+// Assets/Scripts/Gameplay/DreamRoadMap.cs
 // Перевод: строк нет
 using System.Collections.Generic;
 using UnityEngine;
@@ -102,6 +102,20 @@ namespace Sinbinder.Gameplay
 
         /// <summary>Как далеко точка от главного пути.</summary>
         public static float OffRoute(Vector3 p) { Nearest(p, out float d); return d; }
+
+        /// <summary>
+        /// Как далеко точка от ЛЮБОЙ тропы сна: главного пути, лесного обхода, полян (0 — на поляне).
+        /// Автор, 26.11: «не могу пройти дальше моста — меня возвращает». Мост остался поднят — путь лесом,
+        /// а сон мерил коридор только от главного пути: лес уходит от него на 30–50 м, и рука тащила назад.
+        /// </summary>
+        public static float OffPaths(Vector3 p)
+        {
+            float best = OffRoute(p);
+            var q = new Vector2(p.x, p.z);
+            foreach (var l in Lanes) best = Mathf.Min(best, SegmentDistance(q, l.A, l.B));
+            foreach (var g in Glades) best = Mathf.Min(best, Mathf.Max(0f, new Vector2(p.x - g.x, p.z - g.z).magnitude - g.y));
+            return best;
+        }
 
         private static float Nearest(Vector3 p, out float distance)
         {
@@ -489,6 +503,34 @@ namespace Sinbinder.Gameplay
             Piece(root, PrimitiveType.Sphere, "Мешок", CampAt + new Vector3(4.4f, 0.3f, 1.2f), new Vector3(0.6f, 0.6f, 0.55f),
                   Lit(new Color(0.32f, 0.26f, 0.18f), 0.05f));
 
+            // ── блуждающие огни лесной тропы (26.11): лес был чёрным, обход поднятого моста не читался глазом.
+            // Холодные, у края тропы, через 14 м — путь видно и без стрелки; ночь остаётся ночью.
+            var wisp = Glowing(new Color(0.55f, 0.82f, 1f), 1.3f);
+            float since = 0f;
+            for (int i = 0; i + 1 < ForestTrail.Length; i++)
+            {
+                var a = new Vector3(ForestTrail[i].x, 0f, ForestTrail[i].y);
+                var b = new Vector3(ForestTrail[i + 1].x, 0f, ForestTrail[i + 1].y);
+                float len = Flat(b - a).magnitude;
+                var side = Vector3.Cross(Vector3.up, (b - a).normalized);
+                for (float s = 14f - since; s < len; s += 14f)
+                {
+                    int n = Mathf.RoundToInt(s);
+                    var at = Vector3.Lerp(a, b, s / len) + side * ((n & 1) == 0 ? 2.3f : -2.3f) + Vector3.up * R(1.2f, 1.7f);
+                    Piece(root, PrimitiveType.Sphere, "Блуждающий огонь", at, Vector3.one * 0.2f, wisp, false);
+                    var go = new GameObject("Свет огня тропы");
+                    go.transform.SetParent(root, false);
+                    go.transform.position = at;
+                    var l = go.AddComponent<Light>();
+                    l.type = LightType.Point;
+                    l.color = new Color(0.55f, 0.82f, 1f);
+                    l.range = 7f;
+                    l.intensity = 2.4f;
+                    l.shadows = LightShadows.None;
+                    since = len - s;
+                }
+                since = Mathf.Repeat(since, 14f);
+            }
             // ── засада: валуны на краях поляны — за ними прячутся ──
             foreach (var (dx, dz, sc) in new[] { (-4.6f, 2.4f, 2.2f), (-4.1f, -3.3f, 1.8f), (4.3f, -0.8f, 2.0f) })
             {
