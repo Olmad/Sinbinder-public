@@ -67,7 +67,7 @@ namespace Sinbinder.Crypt
 
         private void Update()
         {
-            if (MissionBoard.Journeys.Count == 0 || Time.deltaTime <= 0f)
+            if ((MissionBoard.Journeys.Count == 0 && !MissionBoard.HasPendingPayouts) || Time.deltaTime <= 0f)
                 return;
             // Merely opening the main menu must not simulate the previous
             // game's party or overwrite the last legitimate autosave.

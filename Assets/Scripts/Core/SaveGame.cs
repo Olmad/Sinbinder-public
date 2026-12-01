@@ -221,12 +221,15 @@ namespace Sinbinder.Core
 
         // Older crypt saves record expeditions only after entering the sandbox.
         internal bool OpensCryptSandbox => Scene == Sinbinder.Crypt.CryptMap.SceneName &&
-            (CryptSandboxOpened || AutoExpeditions?.Count > 0 || ExpeditionReplays?.Count > 0 ||
+            (CryptSandboxOpened || AutoExpeditions?.Count > 0 || ExpeditionPayouts?.Count > 0 ||
+             ExpeditionReplays?.Count > 0 ||
              PersonalExpeditions?.Count > 0 || !string.IsNullOrEmpty(AutoExpeditionReport));
 
         // Delayed automatic operations, including assigned warriors and travel stage.
         public List<Sinbinder.Crypt.SavedAutoExpedition> AutoExpeditions =
             new List<Sinbinder.Crypt.SavedAutoExpedition>();
+        public List<Sinbinder.Crypt.SavedExpeditionPayout> ExpeditionPayouts =
+            new List<Sinbinder.Crypt.SavedExpeditionPayout>();
         // Last known expedition event, including events while player was away
         // from the crypt. Absent in earlier saves = no report.
         public string AutoExpeditionReport;

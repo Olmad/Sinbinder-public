@@ -20,8 +20,8 @@ rival=(r/"Assets/Scripts/Gameplay/RivalLord.cs").read_text(encoding="utf-8")
 auto=(r/"Assets/Scripts/Gameplay/ExpeditionAutoLoot.cs").read_text(encoding="utf-8")
 assert "TryHarvestSoul(" not in rival, "rival lords must not harvest souls while forbidden"
 assert "ExpeditionAutoLoot.Allocate(coin,witnesses)" in m
-assert "shares.AddRange(split.PersonalCoins)" in m
-assert "SquadRoster.CreditPocket(share.Name,share.Coins)" in m
+assert "if (DeliverOrQueuePayout(payout, purse)) shares.Add(share);" in m
+assert "SquadRoster.CreditPocket(member.Name, payout.Coins);" in m
 assert "ExpeditionGreed.Greed" in m and "ExpeditionGreed.Envy" in m
 assert "ReturnedCoins" in auto and "PersonalCoins" in auto
 
@@ -49,6 +49,11 @@ assert "_board.RecallJourney(commanderId); ShowMissions();" in ui
 assert "Decisions occur when the squad reaches the location" in ui
 assert "save.AutoExpeditions = MissionBoard.SnapshotJourneys();" in save
 assert "MissionBoard.RestoreJourneys(save.AutoExpeditions);" in save
+assert "save.ExpeditionPayouts = MissionBoard.SnapshotPayouts();" in save
+assert "MissionBoard.RestorePayouts(save.ExpeditionPayouts);" in save
+assert "List<Sinbinder.Crypt.SavedExpeditionPayout> ExpeditionPayouts" in savegame
+assert "if (canDeliver && HasPendingPayouts) DeliverPendingPayouts();" in m
+assert "MissionBoard.HasPendingPayouts" in ui
 assert "List<Sinbinder.Crypt.SavedAutoExpedition> AutoExpeditions" in savegame
 print("PASS: staged automatic expedition dispatch, commander advice, delayed return and persistence")
 assert "MaxActiveJourneys = 4" in m
@@ -246,7 +251,7 @@ assert "restored.OpensCryptSandbox" in save.split("private static void Arrived("
 assert "_endsAfterSeconds > 0f && Crypt.CryptMap.Opened" in director
 assert "if (Crypt.CryptMap.Opened)" in arrival
 assert "if (!Crypt.CryptMap.Opened) StartCoroutine(AskWhenArrived());" in salary
-assert "if (SaveSystem.Arriving) return;" in m
+assert m.index("if (SaveSystem.Arriving || _advancingJourneys) return;") < m.index("if (canDeliver && HasPendingPayouts)")
 assert "automaticParty.UnionWith(journey.Party);" in demo
 assert "if (!automaticParty.Contains(m.Name)) away.Add(m);" in demo
 assert "SquadRoster.ComeBack(party, survivors, clearCommander: true);" in demo

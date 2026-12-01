@@ -3792,6 +3792,10 @@ msgid "Добычу ссыпали в ваш кошель: +{0}."
 msgstr "The spoils were poured into your purse: +{0}."
 
 #: Crypt/MissionBoard.cs
+msgid "Оставшиеся монеты сохранены до выдачи."
+msgstr "The remaining coins are being held for delivery."
+
+#: Crypt/MissionBoard.cs
 msgid "С вылазки привезли: {0} — «{1}». Граммофон в склепе."
 msgstr "Brought back from the sortie: {0} — “{1}”. The gramophone is in the crypt."
 
@@ -14506,6 +14510,14 @@ msgstr "A real AOS fight is under way"
 #: UI/MissionMapUI.cs
 msgid "Возвращается в склеп"
 msgstr "Returning to the crypt"
+
+#: UI/MissionMapUI.cs
+msgid "Добыча ожидает выдачи"
+msgstr "Spoils awaiting delivery"
+
+#: UI/MissionMapUI.cs
+msgid "Освободите место в кошельке или кармане получателя."
+msgstr "Make room in the recipient's purse or pocket."
 
 #: UI/MissionMapUI.cs
 msgid "Бой приостановлен. Добыча не выдана; перезапускать расчёт нельзя."

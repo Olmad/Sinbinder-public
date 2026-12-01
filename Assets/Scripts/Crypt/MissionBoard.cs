@@ -63,6 +63,17 @@ namespace Sinbinder.Crypt
         public List<int> FoeSins = new List<int>();
     }
 
+    /// <summary>Доля добычи, которую получатель ещё не смог принять.</summary>
+    [System.Serializable]
+    public struct SavedExpeditionPayout
+    {
+        public string JourneyId;
+        public bool ToLord;
+        public string RecipientName;
+        public string WarriorId;
+        public int Coins;
+    }
+
     public class MissionBoard : MonoBehaviour
     {
         /// <summary>Что вышло из последней вылазки. Читает карта.</summary>
@@ -100,11 +111,30 @@ namespace Sinbinder.Crypt
         public const int UpgradeLimit = 2;
         private static readonly List<SavedAutoExpedition> ActiveJourneys =
             new List<SavedAutoExpedition>();
+        private static readonly List<SavedExpeditionPayout> PendingPayouts = new();
+        private static bool _advancingJourneys;
         private const float OutboundSeconds = 15f;
         private const float ReturnSeconds = 15f;
         private const int MaxActiveJourneys = 4;
 
         public static IReadOnlyList<SavedAutoExpedition> Journeys => ActiveJourneys;
+        public static bool HasPendingPayouts => PendingPayouts.Count > 0;
+        public static List<SavedExpeditionPayout> SnapshotPayouts() => new(PendingPayouts);
+
+        public static void RestorePayouts(List<SavedExpeditionPayout> saved)
+        {
+            PendingPayouts.Clear();
+            if (saved == null) return;
+            var recipients = new HashSet<(string Journey, bool ToLord, string Recipient)>();
+            foreach (var payout in saved)
+            {
+                if (payout.Coins <= 0 || string.IsNullOrEmpty(payout.JourneyId) ||
+                    (!payout.ToLord && string.IsNullOrEmpty(payout.RecipientName))) continue;
+                if (recipients.Add((payout.JourneyId, payout.ToLord, payout.ToLord ? "" : payout.RecipientName)))
+                    PendingPayouts.Add(payout);
+            }
+        }
+
         public static List<SavedAutoExpedition> SnapshotJourneys()
         {
             var result = new List<SavedAutoExpedition>();
@@ -258,14 +288,25 @@ namespace Sinbinder.Crypt
         /// </summary>
         public void AdvanceJourneys(float gameDelta, bool canDeliver = true)
         {
-            if (SaveSystem.Arriving) return;
+            if (SaveSystem.Arriving || _advancingJourneys) return;
 
             // The playable personal expedition is a virtual map inside
             // the crypt scene. Never materialize an automatic crew there.
             if (PersonalExpedition.Active) canDeliver=false;
-            if (ActiveJourneys.Count==0 || gameDelta<=0f ||
+            if ((ActiveJourneys.Count==0 && !HasPendingPayouts) || gameDelta<=0f ||
                 float.IsNaN(gameDelta) || float.IsInfinity(gameDelta)) return;
 
+            _advancingJourneys = true;
+            try
+            {
+                if (canDeliver && HasPendingPayouts) DeliverPendingPayouts();
+                AdvanceActiveJourneys(gameDelta, canDeliver);
+            }
+            finally { _advancingJourneys = false; }
+        }
+
+        private void AdvanceActiveJourneys(float gameDelta, bool canDeliver)
+        {
             // Each active crew owns its own stage and remaining time.
             // Reverse traversal tolerates returns that remove completed trips.
             for (int i=ActiveJourneys.Count-1;i>=0;i--)
@@ -1002,7 +1043,9 @@ namespace Sinbinder.Crypt
             Settle(bodies, survivors, spawner);
 
             var shares = new List<ExpeditionLootShare>();
+            var purse = Inventory.PlayerInventory.Instance;
             int coinsForLord = 0;
+            int pendingBefore = PendingPayouts.Count;
             if (survivors.Count > 0)
             {
                 if(secured) TakeSpoils(mission, chosen, journey);
@@ -1037,24 +1080,27 @@ namespace Sinbinder.Crypt
                     witnesses.Add(new ExpeditionLootPerson(m.Name,drive,m.Loyalty));
                 }
                 var split = ExpeditionAutoLoot.Allocate(coin,witnesses);
-                shares.AddRange(split.PersonalCoins);
-                foreach(var share in shares)
+                foreach (var share in split.PersonalCoins)
                 {
-                    Warrior present = null;
-                    if (SquadRoster.TryGet(share.Name, out var member))
-                        foreach (var w in Squad())
-                            if (w.gameObject.scene == gameObject.scene && MatchesMember(w, member))
-                            { present = w; break; }
-                    if(present!=null) present.Pocket(share.Coins);
-                    else SquadRoster.CreditPocket(share.Name,share.Coins);
-                    Log(Loc.F("{0} оставил себе из вылазки {1} монет.",
-                        Loc.Name(share.Name),share.Coins));
+                    var owner = away.Find(member => member.Name == share.Name);
+                    var payout = new SavedExpeditionPayout
+                    {
+                        JourneyId = journey.JourneyId,
+                        RecipientName = share.Name,
+                        WarriorId = owner.WarriorId,
+                        Coins = share.Coins
+                    };
+                    if (DeliverOrQueuePayout(payout, purse)) shares.Add(share);
                 }
-                coinsForLord = split.ReturnedCoins;
-                if (coinsForLord > 0)
+                if (split.ReturnedCoins > 0 &&
+                    DeliverOrQueuePayout(new SavedExpeditionPayout
+                    {
+                        JourneyId = journey.JourneyId,
+                        ToLord = true,
+                        Coins = split.ReturnedCoins
+                    }, purse))
                 {
-                    Inventory.PlayerInventory.Instance?.AddGold(coinsForLord);
-                    Log(Loc.F("Добычу ссыпали в ваш кошель: +{0}.", coinsForLord));
+                    coinsForLord = split.ReturnedCoins;
                 }
 
                 // Пластинка — награда вылазки песочницы (37-DEMO §8.4): тема по месту, не сила.
@@ -1066,6 +1112,8 @@ namespace Sinbinder.Crypt
                 }
             }
 
+            if (PendingPayouts.Count > pendingBefore)
+                LastReport += " " + Loc.T("Оставшиеся монеты сохранены до выдачи.");
             LastReplay = BuildReplay(mission, commanderName, party, chosen,
                 journey, survivors, shares, coinsForLord, secured);
             ExpeditionReplayArchive.Add(LastReplay);
@@ -1074,7 +1122,71 @@ namespace Sinbinder.Crypt
             // сам, и единственная, которую он не выбирает. В режиме
             // обязательств она же и единственная возможная.
             SaveExpeditionProgress();
+            if (coinsForLord > 0) purse.NotifyInventoryChanged();
+        }
 
+        private bool DeliverOrQueuePayout(SavedExpeditionPayout payout, Inventory.PlayerInventory purse)
+        {
+            if (TryDeliverPayout(payout, purse))
+            {
+                LogPayout(payout);
+                return true;
+            }
+            PendingPayouts.Add(payout);
+            return false;
+        }
+
+        private void DeliverPendingPayouts()
+        {
+            var purse = Inventory.PlayerInventory.Instance;
+            if (purse == null) return;
+            bool delivered = false, purseChanged = false;
+            for (int i = 0; i < PendingPayouts.Count;)
+            {
+                var payout = PendingPayouts[i];
+                if (!TryDeliverPayout(payout, purse))
+                {
+                    i++;
+                    continue;
+                }
+                PendingPayouts.RemoveAt(i);
+                delivered = true;
+                purseChanged |= payout.ToLord;
+                LogPayout(payout);
+            }
+            if (!delivered) return;
+
+            SaveExpeditionProgress();
+            if (purseChanged) purse.NotifyInventoryChanged();
+        }
+
+        private bool TryDeliverPayout(SavedExpeditionPayout payout, Inventory.PlayerInventory purse)
+        {
+            if (payout.ToLord) return purse != null && purse.TryCreditGold(payout.Coins);
+            if (!SquadRoster.HasUniqueName(payout.RecipientName) ||
+                !SquadRoster.TryGet(payout.RecipientName, out var member) ||
+                (!string.IsNullOrEmpty(payout.WarriorId) && member.WarriorId != payout.WarriorId))
+                return false;
+            if ((long)member.Pocket + payout.Coins > int.MaxValue) return false;
+
+            if (!member.IsAway)
+                foreach (var warrior in Squad())
+                {
+                    if (warrior.gameObject.scene != gameObject.scene || !MatchesMember(warrior, member)) continue;
+                    if ((long)warrior.PocketGold + payout.Coins > int.MaxValue) return false;
+                    warrior.Pocket(payout.Coins);
+                    return true;
+                }
+
+            SquadRoster.CreditPocket(member.Name, payout.Coins);
+            return true;
+        }
+
+        private static void LogPayout(SavedExpeditionPayout payout)
+        {
+            Log(payout.ToLord
+                ? Loc.F("Добычу ссыпали в ваш кошель: +{0}.", payout.Coins)
+                : Loc.F("{0} оставил себе из вылазки {1} монет.", Loc.Name(payout.RecipientName), payout.Coins));
         }
 
         /// <summary>
@@ -1444,6 +1556,7 @@ namespace Sinbinder.Crypt
             _lastWorldReport="";
             _lastWorldReplay=null;
             ActiveJourneys.Clear();
+            PendingPayouts.Clear();
             ExpeditionMemoryLedger.Forget();
             CryptUpgrades.Forget();
         }

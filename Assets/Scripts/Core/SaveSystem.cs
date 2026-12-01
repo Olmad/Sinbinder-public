@@ -99,6 +99,7 @@ namespace Sinbinder.Core
             save.Sorties = Gameplay.Sorties.Count;
             save.ExpeditionReplays = Gameplay.ExpeditionReplayArchive.Snapshot();
             save.AutoExpeditions = MissionBoard.SnapshotJourneys();
+            save.ExpeditionPayouts = MissionBoard.SnapshotPayouts();
             save.AutoExpeditionReport = MissionBoard.SnapshotReport();
             save.ExpeditionMemories = Gameplay.ExpeditionMemoryLedger.Snapshot();
 
@@ -589,6 +590,7 @@ namespace Sinbinder.Core
             HeroHealthOnArrival = save.HeroHealth;
             if (keepScene) ApplyHeroHealth();
             MissionBoard.RestoreJourneys(save.AutoExpeditions);
+            MissionBoard.RestorePayouts(save.ExpeditionPayouts);
             MissionBoard.RestoreReport(save.AutoExpeditionReport);
             CryptUpgrades.Restore(save.Installed, save.Brought);
             Commitment.Set(save.Commitment);

@@ -242,6 +242,13 @@ namespace Sinbinder.UI
                 y-=133f;
             }
 
+            if (MissionBoard.HasPendingPayouts)
+            {
+                _spawned.Add(Row(y,true,Loc.T("Добыча ожидает выдачи"),"",
+                    Loc.T("Освободите место в кошельке или кармане получателя."),null,100f));
+                y-=108f;
+            }
+
             // Wounds are no longer an eternal penalty with no way to
             // recover. Returning soldiers can have their bodies repaired
             // for ordinary silver collected on expeditions. Never treat an

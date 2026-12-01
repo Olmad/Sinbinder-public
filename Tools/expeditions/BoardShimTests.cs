@@ -40,6 +40,7 @@ static class BoardShimTests
         Sinbinder.Core.SaveSystem.Arriving=false;
         Sinbinder.Core.SaveSystem.SaveCount=0;
         Sinbinder.Core.SaveSystem.LastSave=null;
+        Sinbinder.Core.SaveSystem.LastPayouts=null;
         PersonalExpedition.Active=false;
         PlayerInventory.Instance=new PlayerInventory();
         SceneObjects.SceneWarriors.Clear();
@@ -52,11 +53,11 @@ static class BoardShimTests
             if(mission.Name==name)return mission;
         throw new Exception("Missing test mission "+name);
     }
-    static List<SavedAutoExpedition> JsonRoundtrip(List<SavedAutoExpedition> journeys)
+    static List<T> JsonRoundtrip<T>(List<T> entries)
     {
         var options=new JsonSerializerOptions{IncludeFields=true};
-        var json=JsonSerializer.Serialize(journeys,options);
-        return JsonSerializer.Deserialize<List<SavedAutoExpedition>>(json,options);
+        var json=JsonSerializer.Serialize(entries,options);
+        return JsonSerializer.Deserialize<List<T>>(json,options);
     }
 
     static Warrior PlaceWarrior(SquadRoster.Member member, bool active)
@@ -154,6 +155,124 @@ static class BoardShimTests
                 Check(Records.MissionRequests.Count==0 && PlayerInventory.Instance.Gold==0,
                     "defeat with a survivor never attempts to acquire a mission record or payout");
         }
+    }
+
+    static void RestoreReturningReward(Mission mission, SquadRoster.Member fighter)
+    {
+        fighter.IsAway = true;
+        SquadRoster.Members.Add(fighter);
+        MissionBoard.RestoreJourneys(JsonRoundtrip(new List<SavedAutoExpedition>
+        {
+            new SavedAutoExpedition
+            {
+                MissionName = mission.Name,
+                Commander = fighter.Name,
+                Party = new List<string> { fighter.Name },
+                Phase = 2,
+                EncounterResolved = true,
+                EncounterFought = true,
+                BattleWon = true,
+                Survivors = new List<string> { fighter.Name },
+                EncounterTrace = new ExpeditionReplayData(),
+                TakenCoins = 12
+            }
+        }));
+    }
+
+    static void ReturningRewardRequiresAcceptance(Mission mission)
+    {
+        Reset();
+        var board = new MissionBoard();
+        var fighter = Make("Вернувшийся с добычей");
+        RestoreReturningReward(mission, fighter);
+        var purse = PlayerInventory.Instance;
+        purse.Gold = int.MaxValue;
+        int notifications = 0;
+        purse.OnInventoryChanged = () => notifications++;
+        board.AdvanceJourneys(0.1f, true);
+        Check(!fighter.IsAway && MissionBoard.Journeys.Count == 0 && purse.Gold == int.MaxValue,
+            "the wallet limit does not strand the returning fighter or change the balance");
+        int reward = 12 + MissionCatalog.Coin(mission.Prize);
+        Check(!board.LastReplay.Frames.Any(frame => frame.Kind == ExpeditionReplayKind.Loot &&
+              frame.Description == $"Доля добычи для кошеля Греховода: {reward} монет."),
+            "the expedition report cannot credit coins the wallet refused");
+        var saved = JsonRoundtrip(SaveSystem.LastPayouts);
+        Check(MissionBoard.HasPendingPayouts && saved.Count == 1 && saved[0].ToLord &&
+              saved[0].Coins == reward && notifications == 0,
+            "an unaccepted purse reward is saved in full without reporting an inventory change");
+
+        MissionBoard.RestoreJourneys(JsonRoundtrip(SaveSystem.LastSave));
+        MissionBoard.RestorePayouts(saved.Concat(saved).ToList());
+        Check(MissionBoard.SnapshotPayouts().Count == 1 && MissionBoard.Journeys.Count == 0,
+            "a reload restores the payout without returning the same squad again or accepting duplicate records");
+        int saves = SaveSystem.SaveCount;
+        purse.Gold -= reward;
+        board.AdvanceJourneys(1f, false);
+        PersonalExpedition.Active = true;
+        board.AdvanceJourneys(1f, true);
+        PersonalExpedition.Active = false;
+        Check(purse.Gold == int.MaxValue - reward && MissionBoard.HasPendingPayouts &&
+              SaveSystem.SaveCount == saves,
+            "deferred rewards wait for the crypt and stay untouched on a personal expedition");
+
+        bool observedCommittedPayout = false;
+        purse.OnInventoryChanged = () =>
+        {
+            notifications++;
+            observedCommittedPayout = !MissionBoard.HasPendingPayouts && SaveSystem.LastPayouts.Count == 0;
+            board.AdvanceJourneys(0.1f, true);
+        };
+        board.AdvanceJourneys(0.1f, true);
+        board.AdvanceJourneys(1f, true);
+        Check(purse.Gold == int.MaxValue && notifications == 1 && observedCommittedPayout &&
+              SaveSystem.SaveCount == saves + 1 && ExpeditionReplayArchive.History.Count == 1,
+            "one crypt payout clears saved debt before notifying and cannot repeat homecoming");
+    }
+
+    static void FullPocketRetainsItsOwnersShare(Mission mission)
+    {
+        Reset();
+        var board = new MissionBoard();
+        var fighter = Make("Жадный выживший");
+        fighter.Sin = SinType.Greed;
+        fighter.Loyalty = 50f;
+        fighter.Pocket = int.MaxValue;
+        RestoreReturningReward(mission, fighter);
+        var other = Make(fighter.Name);
+        other.WarriorId = "namesake";
+        var namesake = PlaceWarrior(other, true);
+
+        board.AdvanceJourneys(0.1f, true);
+        int reward = 12 + MissionCatalog.Coin(mission.Prize);
+        int personal = Math.Min(10, Math.Max(1, reward / 5));
+        var saved = JsonRoundtrip(SaveSystem.LastPayouts);
+        var returned = MissionBoard.Squad().Single(w => w.Id == fighter.WarriorId);
+        Check(!fighter.IsAway && MissionBoard.Journeys.Count == 0 && returned.PocketGold == int.MaxValue &&
+              PlayerInventory.Instance.Gold == reward - personal,
+            "the survivor returns with a full pocket while the purse can accept its own share");
+        Check(saved.Count == 1 && !saved[0].ToLord && saved[0].WarriorId == fighter.WarriorId &&
+              saved[0].Coins == personal && namesake.PocketGold == 0,
+            "the delayed personal share retains its amount and exact roster owner");
+        Check(!board.LastReplay.Frames.Any(frame => frame.Description == $"Оставил себе {personal} монет."),
+            "the replay omits an unpaid personal share");
+
+        MissionBoard.RestorePayouts(saved);
+        string ownerId = fighter.WarriorId;
+        fighter.WarriorId = namesake.Id;
+        fighter.Pocket = 0;
+        board.AdvanceJourneys(0.1f, true);
+        Check(MissionBoard.HasPendingPayouts && fighter.Pocket == 0 && namesake.PocketGold == 0,
+            "a matching name with a different identity cannot receive the saved share");
+
+        fighter.WarriorId = ownerId;
+        fighter.Pocket = int.MaxValue - personal;
+        returned.RestoreExpeditionCondition(fighter);
+        board.AdvanceJourneys(0.1f, true);
+        board.AdvanceJourneys(1f, true);
+        Check(!MissionBoard.HasPendingPayouts && returned.PocketGold == int.MaxValue &&
+              fighter.Pocket == int.MaxValue && namesake.PocketGold == 0 &&
+              PlayerInventory.Instance.Gold == reward - personal && ExpeditionReplayArchive.History.Count == 1,
+            "only the original owner receives the saved share once its pocket has room");
     }
 
     static string RestoreConvoyReport(MissionAction action, bool fought, bool won,
@@ -611,6 +730,8 @@ static class BoardShimTests
         AmbiguousPartyIsRejected(mission);
         DepartureHidesSelectedIdentities(mission);
         MissionRecordsRequireSecuredObjective(mission);
+        ReturningRewardRequiresAcceptance(mission);
+        FullPocketRetainsItsOwnersShare(mission);
         ConvoyReportsDescribeTheOutcome();
         ConvoyReplaySeparatesDecisionAndOutcome();
 

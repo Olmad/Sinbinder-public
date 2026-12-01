@@ -82,10 +82,12 @@ namespace Sinbinder.Core
         public static bool Arriving;
         public static int SaveCount;
         public static List<SavedAutoExpedition> LastSave;
+        public static List<SavedExpeditionPayout> LastPayouts;
         public static void AutoSave()
         {
             SaveCount++;
             LastSave=MissionBoard.SnapshotJourneys();
+            LastPayouts=MissionBoard.SnapshotPayouts();
         }
     }
 }
@@ -157,7 +159,20 @@ namespace Sinbinder.Inventory
         public static PlayerInventory Instance;
         public int Gold;
         public int ShellCount;
-        public void AddGold(int value) { Gold+=value; }
+        public Action OnInventoryChanged;
+        public bool AddGold(int value)
+        {
+            if (!TryCreditGold(value)) return false;
+            NotifyInventoryChanged();
+            return true;
+        }
+        internal bool TryCreditGold(int value)
+        {
+            if (value <= 0 || (long)Gold + value > int.MaxValue) return false;
+            Gold += value;
+            return true;
+        }
+        internal void NotifyInventoryChanged() => OnInventoryChanged?.Invoke();
         public bool AddItem(InventoryItem item)
         {
             if(item.Type==ItemType.Shell) ShellCount++;
@@ -294,7 +309,7 @@ namespace Sinbinder.Gameplay
         }
         public static void CreditPocket(string name,int amount)
         {
-            if(TryGet(name,out var m)) m.Pocket+=amount;
+            if(TryGet(name,out var m)) m.Pocket=checked(m.Pocket+amount);
         }
         public static void ShiftLoyalty(string name,float amount)
         {

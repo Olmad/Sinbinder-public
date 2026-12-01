@@ -200,7 +200,12 @@ namespace Sinbinder.Gameplay
             IReadOnlyList<Inventory.InventoryItem> legacy) {}
         public void Pocket(int coins)
         {
-            if(coins>0) PocketGold+=coins;
+            if(coins<=0) return;
+            PocketGold=checked(PocketGold+coins);
+#if BOARD_SHIM
+            if (SquadRoster.TryGet(DisplayName, out var member) && !member.IsAway && member.WarriorId == Id)
+                member.Pocket=PocketGold;
+#endif
         }
         public void TakeDamage(float damage)
         {
