@@ -10,6 +10,7 @@
 <ItemGroup>
 <Compile Include="Program.cs"/>
 <Compile Include="HarvestableBodyChecks.cs"/>
+<Compile Include="GearCustodyChecks.cs"/>
 <Compile Include="../../Assets/Scripts/Gameplay/FallenBagTransfer.cs" Link="FallenBagTransfer.cs"/>
 <Compile Include="../../Assets/Scripts/Gameplay/FallenBagChoice.cs" Link="FallenBagChoice.cs"/>
 <Compile Include="../../Assets/Scripts/Gameplay/HarvestableBody.cs" Link="HarvestableBody.cs"/>

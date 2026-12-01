@@ -12960,6 +12960,14 @@ msgid "этого в мешке уже нет"
 msgstr "it's no longer in the bag"
 
 #: Gameplay/SquadGear.cs
+msgid "уже без этой вещи"
+msgstr "no longer has this item"
+
+#: Gameplay/SquadGear.cs
+msgid "эта вещь уже в мешке"
+msgstr "this item is already in the bag"
+
+#: Gameplay/SquadGear.cs
 msgid "не взял"
 msgstr "didn't take it"
 

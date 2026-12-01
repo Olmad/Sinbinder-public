@@ -64,7 +64,7 @@ internal static class HarvestableBodyChecks
         full.RemoveItem(full.GetAllItems()[0].Id);
         loot = body.GatherLoot(warrior);
         check(loot.gold == 0 && loot.equipment == "Helmet" && !body.HasEquipment &&
-              full.GetAllItems().Exists(item => item.Name == "Helmet") && full.Count == full.MaxSlots,
+              full.GetAllItems().Any(item => item.Name == "Helmet") && full.Count == full.MaxSlots,
             "a newly free pack slot receives only the remaining trophy");
 
         ResetInventory();
@@ -206,12 +206,12 @@ internal static class HarvestableBodyChecks
                 "repeat while full neither duplicates gold nor consumes rejected equipment");
             store.RemoveItem(store.GetAllItems()[0].Id);
             LootChain.Share(squad, bodies);
-            check(!body.HasEquipment && store.GetAllItems().FindAll(i => i.Name == "Sword").Count == 1 &&
+            check(!body.HasEquipment && store.GetAllItems().Count(i => i.Name == "Sword") == 1 &&
                   store.Gold == 7 && greed.PocketGold == 3 &&
                   pride.Worn(GearSlot.Weapon) == main && pride.Worn(GearSlot.Offhand) == offhand,
                 "a proud warrior who refuses to swap keeps both weapons and the remaining trophy goes to the pack");
             LootChain.Share(squad, bodies);
-            check(store.GetAllItems().FindAll(i => i.Name == "Sword").Count == 1 && store.Gold == 7,
+            check(store.GetAllItems().Count(i => i.Name == "Sword") == 1 && store.Gold == 7,
                 "repeat after full delivery does not duplicate trophy");
 
             var selective = Body(10, "Dagger", foe: true);
@@ -349,7 +349,11 @@ namespace UnityEngine
     }
 
     internal sealed class Transform { public object position => null; }
-    internal static class Debug { public static void Log(string text) { } }
+    internal static class Debug
+    {
+        public static void Log(string text) { }
+        public static void LogException(Exception exception) { }
+    }
     internal static class Mathf
     {
         public static int Min(int a, int b) => Math.Min(a, b);
@@ -404,6 +408,7 @@ namespace Sinbinder.Gameplay
         public int UnpaidMissions => 0;
         public IEnumerable<InventoryItem> Carried => _worn.Where(item => item != null);
         internal UnityEngine.Transform transform { get; } = new();
+        internal bool RejectNextGear { get; set; }
 
         public void Pocket(int gold) => PocketGold = checked(PocketGold + gold);
         public int EmptyPocket()
@@ -416,6 +421,21 @@ namespace Sinbinder.Gameplay
 
         public InventoryItem Worn(GearSlot slot) => _worn[(int)slot];
 
+        internal List<EquippedItem> CaptureEquipment()
+        {
+            var equipment = new List<EquippedItem>();
+            for (int slot = (int)GearSlot.Weapon; slot < _worn.Length; slot++)
+                if (_worn[slot] != null)
+                    equipment.Add(new EquippedItem { Slot = (GearSlot)slot, Item = _worn[slot] });
+            return equipment;
+        }
+
+        internal void RestoreEquipment(IReadOnlyList<EquippedItem> equipment)
+        {
+            Array.Clear(_worn);
+            foreach (var entry in equipment) _worn[(int)entry.Slot] = entry.Item;
+        }
+
         public GearSlot FreePlaceFor(InventoryItem item)
         {
             var slot = item.Slot;
@@ -427,6 +447,11 @@ namespace Sinbinder.Gameplay
 
         public bool Give(InventoryItem item)
         {
+            if (RejectNextGear)
+            {
+                RejectNextGear = false;
+                return false;
+            }
             var slot = FreePlaceFor(item);
             if (slot == GearSlot.None || Array.IndexOf(_worn, item) >= 0) return false;
             _worn[(int)slot] = item;
@@ -444,7 +469,7 @@ namespace Sinbinder.Gameplay
 
     public sealed class SinbinderPlayer : Warrior
     {
-        public static SinbinderPlayer Instance => null;
+        public static SinbinderPlayer Instance { get; set; }
         public static bool Exists => Instance != null;
     }
     public sealed class Damageable
@@ -486,8 +511,10 @@ namespace Sinbinder.AOS
 {
     internal sealed class MemoryProcessor
     {
-        public static MemoryProcessor Instance => null;
-        public void RecordInteraction(Warrior warrior, SinbinderPlayer player, string what) { }
+        public static MemoryProcessor Instance { get; set; }
+        public List<(Warrior Who, string What)> Interactions { get; } = new();
+        public void RecordInteraction(Warrior warrior, SinbinderPlayer player, string what)
+            => Interactions.Add((warrior, what));
     }
 }
 

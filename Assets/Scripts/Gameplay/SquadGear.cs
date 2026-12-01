@@ -1,5 +1,6 @@
 // Assets/Scripts/Gameplay/SquadGear.cs
 // Перевод: текст через Loc
+using System.Linq;
 using UnityEngine;
 using Sinbinder.Core;
 using Sinbinder.Inventory;
@@ -87,11 +88,12 @@ namespace Sinbinder.Gameplay
         /// <summary>Возьмёт ли воин вещь — и что скажет. Замену называет.</summary>
         public static bool WillTake(Warrior w, InventoryItem item, out string word)
         {
+            if (w == null || w.Soul == null || item == null) { word = Loc.T("не взял"); return false; }
             var soul = w.Soul;
             bool weapon = item.AttackBonus > 0f;
 
             foreach (var carried in w.Carried)
-                if (carried == item) { word = Grammar.For(w.Gender, Loc.T("это уже на нём")); return false; }
+                if (item.SameItemAs(carried)) { word = Grammar.For(w.Gender, Loc.T("это уже на нём")); return false; }
 
             if (!Place(w, item, out _, out var old)) { word = Loc.T("это не надевают"); return false; }
 
@@ -292,12 +294,17 @@ namespace Sinbinder.Gameplay
         /// </summary>
         public static bool Hand(Warrior w, InventoryItem item, PlayerInventory store, out string word)
         {
+            if (store == null || !store.GetAllItems().Contains(item))
+            {
+                word = Loc.T("этого в мешке уже нет");
+                return false;
+            }
             if (!WillTake(w, item, out word)) return false;
-            if (!store.RemoveItem(item.Id)) { word = Loc.T("этого в мешке уже нет"); return false; }
+            if (!Wear(w, item, store, fromBag: true, out _)) { word = Loc.T("не взял"); return false; }
 
-            if (!Wear(w, item, store)) { store.AddItem(item); word = Loc.T("не взял"); return false; }
             SquadRoster.SyncEquipment(w);
             Remember(w, "SinbinderGaveMe");
+            store.NotifyInventoryChanged();
             return true;
         }
 
@@ -308,29 +315,38 @@ namespace Sinbinder.Gameplay
         public static bool Pick(Warrior w, InventoryItem item, PlayerInventory store, out string word)
         {
             if (!WillTake(w, item, out word)) return false;
-            if (!Wear(w, item, store)) { word = Loc.T("не взял"); return false; }
+            if ((store != null && store.HasMatchingItem(item)) ||
+                !Wear(w, item, store, fromBag: false, out bool bagChanged))
+            {
+                word = Loc.T("не взял");
+                return false;
+            }
             SquadRoster.SyncEquipment(w);
+            if (bagChanged) store.NotifyInventoryChanged();
             return true;
         }
 
         /// <summary>Надеть — сняв то, что место занимало, в мешок.</summary>
-        private static bool Wear(Warrior w, InventoryItem item, PlayerInventory store)
+        private static bool Wear(Warrior w, InventoryItem item, PlayerInventory store, bool fromBag, out bool bagChanged)
         {
+            bagChanged = false;
             if (!Place(w, item, out _, out var old)) return false;
+            bagChanged = fromBag || old != null;
+            if (!bagChanged) return w.Give(item);
 
-            if (old != null)
+            return store != null && store.TryExchangeGear(fromBag ? item : null, old, ChangeWearer);
+
+            bool ChangeWearer()
             {
-                // Сменённое не пропадает: нет места в мешке — не меняет.
-                if (store == null || !store.AddItem(old)) return false;
-                w.Drop(old);
+                if (old == null) return w.Give(item);
+                var equipment = w.CaptureEquipment();
+                if (!w.Drop(old)) return false;
+
+                // Снятие может переложить второе оружие в главную руку.
+                if (w.Give(item)) return true;
+                w.RestoreEquipment(equipment);
+                return false;
             }
-
-            // На освободившееся место — через Give, а не на то, что назвал
-            // Place: снятие могло переложить оружие из второй руки в главную.
-            if (w.Give(item)) return true;
-
-            if (old != null) { store.RemoveItem(old.Id); w.Give(old); }
-            return false;
         }
 
         /// <summary>
@@ -340,11 +356,22 @@ namespace Sinbinder.Gameplay
         /// </summary>
         public static bool Take(Warrior w, InventoryItem item, PlayerInventory store, out string word)
         {
+            if (w == null || w.Soul == null || item == null || !w.Carried.Contains(item))
+            {
+                word = Loc.T("уже без этой вещи");
+                return false;
+            }
             if (!WillGive(w, item, out word)) return false;
-            if (!store.AddItem(item)) { word = Loc.T("в мешке нет места"); return false; }
+            if (store != null && store.HasMatchingItem(item)) { word = Loc.T("эта вещь уже в мешке"); return false; }
+            if (store == null || !store.TryExchangeGear(null, item, () => w.Drop(item)))
+            {
+                word = Loc.T("в мешке нет места");
+                return false;
+            }
 
-            if (w.Drop(item)) SquadRoster.SyncEquipment(w);
+            SquadRoster.SyncEquipment(w);
             Remember(w, "SinbinderTookFromMe");
+            store.NotifyInventoryChanged();
             return true;
         }
 

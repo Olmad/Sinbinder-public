@@ -73,6 +73,10 @@ namespace Sinbinder.Inventory
         public float AttackBonus => _attackBonus;
         public float DefenseBonus => _defenseBonus;
 
+        // В старых записях у вещи может не быть ID.
+        internal bool SameItemAs(InventoryItem other)
+            => ReferenceEquals(this, other) || (other != null && !string.IsNullOrEmpty(_id) && _id == other.Id);
+
         /// <summary>
         /// Куда вещь надевают. Не названо — бьёт, значит оружие; держит
         /// удар — броня; прочее — на пояс. Золото, души и оболочки

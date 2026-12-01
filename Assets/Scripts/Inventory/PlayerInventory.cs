@@ -1,5 +1,6 @@
 // Перевод: текст через Loc
 using System.Collections.Generic;
+using System.Collections.ObjectModel;
 using UnityEngine;
 
 namespace Sinbinder.Inventory
@@ -18,7 +19,8 @@ namespace Sinbinder.Inventory
         [SerializeField] private int _maxSlots = 8;
         [SerializeField] private int _baseMaxSlots = 50;
 
-        private List<InventoryItem> _items = new();
+        private readonly List<InventoryItem> _items = new();
+        private ReadOnlyCollection<InventoryItem> _itemView;
         private List<StorageItem> _storage = new();
         private int _gold = 0;
 
@@ -40,13 +42,15 @@ namespace Sinbinder.Inventory
 
         public bool AddItem(InventoryItem newItem)
         {
+            if (newItem == null) return false;
             if (newItem.Type == ItemType.Gold)
             {
                 _gold += newItem.Quantity;
-                OnInventoryChanged?.Invoke();
+                NotifyInventoryChanged();
                 return true;
             }
 
+            if (HasMatchingItem(newItem)) return false;
             if (_items.Count >= _maxSlots)
             {
                 Debug.Log("[INVENTORY] Нет места!");
@@ -54,7 +58,7 @@ namespace Sinbinder.Inventory
             }
 
             _items.Add(newItem);
-            OnInventoryChanged?.Invoke();
+            NotifyInventoryChanged();
             return true;
         }
 
@@ -63,11 +67,36 @@ namespace Sinbinder.Inventory
             var item = _items.Find(i => i.Id == itemId);
             if (item == null) return false;
             _items.Remove(item);
-            OnInventoryChanged?.Invoke();
+            NotifyInventoryChanged();
             return true;
         }
 
-        public List<InventoryItem> GetAllItems() => _items;
+        public ReadOnlyCollection<InventoryItem> GetAllItems() => _itemView ??= _items.AsReadOnly();
+
+        internal bool HasMatchingItem(InventoryItem item) => _items.Exists(item.SameItemAs);
+
+        /// <summary>
+        /// Проверяет состояние мешка и переносит вещи после успешного изменения снаряжения.
+        /// Вызывающий обновляет отряд и уведомляет наблюдателей после обеих частей обмена.
+        /// </summary>
+        internal bool TryExchangeGear(InventoryItem fromBag, InventoryItem toBag, System.Func<bool> changeWearer)
+        {
+            int index = fromBag == null ? -1 : _items.IndexOf(fromBag);
+            if (fromBag != null && index < 0) return false;
+            if (toBag != null && (toBag.Type == ItemType.Gold || HasMatchingItem(toBag) ||
+                (index < 0 && _items.Count >= _maxSlots))) return false;
+
+            if (!changeWearer()) return false;
+            if (index >= 0) _items.RemoveAt(index);
+            if (toBag != null) _items.Add(toBag);
+            return true;
+        }
+
+        internal void NotifyInventoryChanged()
+        {
+            try { OnInventoryChanged?.Invoke(); }
+            catch (System.Exception e) { Debug.LogException(e); }
+        }
 
         /// <summary>
         /// Новая игра: мешок пуст, кошель пуст (автор, 26.10: «если начать сначала — всё ломается:
@@ -79,7 +108,7 @@ namespace Sinbinder.Inventory
             _items.Clear();
             _storage.Clear();
             _gold = 0;
-            OnInventoryChanged?.Invoke();
+            NotifyInventoryChanged();
             OnStorageChanged?.Invoke();
         }
 
@@ -90,7 +119,7 @@ namespace Sinbinder.Inventory
             if (items != null)
                 foreach (var item in items)
                     if (item != null && item.Type != ItemType.Gold) _items.Add(item);
-            OnInventoryChanged?.Invoke();
+            NotifyInventoryChanged();
         }
         public int Count => _items.Count;
         public int MaxSlots => _maxSlots;
@@ -104,20 +133,20 @@ namespace Sinbinder.Inventory
         public void SetGold(int amount)
         {
             _gold = amount < 0 ? 0 : amount;
-            OnInventoryChanged?.Invoke();
+            NotifyInventoryChanged();
         }
 
         public void AddGold(int amount)
         {
             _gold += amount;
-            OnInventoryChanged?.Invoke();
+            NotifyInventoryChanged();
         }
 
         public bool SpendGold(int amount)
         {
             if (_gold < amount) return false;
             _gold -= amount;
-            OnInventoryChanged?.Invoke();
+            NotifyInventoryChanged();
             return true;
         }
 
