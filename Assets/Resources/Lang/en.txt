@@ -17724,3 +17724,27 @@ msgstr "Obedience won the vote."
 #: Gameplay/SelectionManager.cs, Gameplay/SoulCourt.cs, UI/SelectedUnitPanelUI.cs
 msgid "Выбрано подчинение"
 msgstr "Obedience chosen"
+
+#: UI/SelectedUnitPanelUI.cs
+msgid "Приказ завершён или снят"
+msgstr "Order ended or cancelled"
+
+#: UI/SelectedUnitPanelUI.cs
+msgid "Ожидаем самостоятельного решения"
+msgstr "Awaiting an independent decision"
+
+#: UI/SelectedUnitPanelUI.cs
+msgid "Колеблется"
+msgstr "Hesitating"
+
+#: UI/SelectedUnitPanelUI.cs
+msgid "Нет боевого намерения"
+msgstr "No combat intention"
+
+#: UI/SelectedUnitPanelUI.cs
+msgid "Выбор души: {0}"
+msgstr "Soul's choice: {0}"
+
+#: UI/SelectedUnitPanelUI.cs
+msgid "Сильнейший голос: {0}"
+msgstr "Strongest voice: {0}"

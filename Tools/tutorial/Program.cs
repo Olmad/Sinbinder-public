@@ -445,7 +445,7 @@ internal static class Program
             "choice persists and the pause-menu toggle is the same preference");
         Check(courtSource.Contains("bool force = false") &&
               courtSource.Contains("(!Preferences.Court && !force)") &&
-              selectionSource.Contains("force: true));") &&
+              selectionSource.Contains("force: true, historicalOrder: historical));") &&
               !selectionSource.Contains("if (!Core.Preferences.Court)") &&
               courtCallerSource.Contains("if (!Preferences.Court || SoulCourt.Sitting") &&
               pauseMenuSource.Contains("Автоматический Суд души"),

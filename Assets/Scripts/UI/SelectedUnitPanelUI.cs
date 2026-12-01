@@ -480,6 +480,37 @@ namespace Sinbinder.UI
             var context = wrapper.LastContext;
             bool ordered = who.Command.IsSet && context.HasCommand;
 
+            // A completed/cancelled order may still be the last live vote
+            // for one tick. Its Court is available above, but its cause is
+            // not the warrior's present autonomous intention.
+            if (!who.HasCommand && context.HasCommand)
+            {
+                Voice(null, Loc.T("Приказ завершён или снят"),
+                    Loc.T("Ожидаем самостоятельного решения"), Faint, 27);
+                Order(Loc.T("Приказа нет"), "", false);
+                return;
+            }
+
+            if (!ordered)
+            {
+                // Show the selected action first, not just the loudest
+                // module. It is a choice, not proof of execution. Idle
+                // can also be followed by ordinary camp movement.
+                string choice = decision.Hesitated ? Loc.T("Колеблется")
+                    : decision.Action == ActionType.Idle ? Loc.T("Нет боевого намерения")
+                    : Loc.F("Выбор души: {0}", PhraseGenerator.Doing(decision.Action));
+                string reason = decision.Hesitated
+                    ? PhraseGenerator.Explain(who, context, decision)
+                    : PhraseGenerator.Reason(who, context, decision);
+                var sin = SinOf(decision.TopModule);
+                Voice(sin.HasValue ? SinPalette.Of(sin.Value) : (Color?)null,
+                    choice, reason, Bone, 27);
+                string voice = string.IsNullOrEmpty(decision.TopModule)
+                    ? "" : Loc.F("Сильнейший голос: {0}", VoiceName(decision.TopModule, soul));
+                Order(Loc.T("Приказа нет"), voice, false);
+                return;
+            }
+
             // The whisper is an EXTERNAL bargain, not a fourteenth AOS
             // voice and not free loyalty. Show the difference to the player.
             if (ordered && wrapper.LastWhisperCompelled)
@@ -533,12 +564,6 @@ namespace Sinbinder.UI
                       Loc.F("{0} {1}", VoiceName(module, soul), Loudness(decision)),
                       PhraseGenerator.Reason(who, context, decision),
                       Bone, decision.Hesitated ? 30 : 34);
-            }
-
-            if (!ordered)
-            {
-                Order(Loc.T("Приказа нет"), Grammar.For(who.Gender, Loc.T("Он решает сам")), false);
-                return;
             }
 
             string suggestion = AOSDecisionAdvice.NextShort(decision, context);

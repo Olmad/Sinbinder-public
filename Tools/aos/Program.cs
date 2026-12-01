@@ -59,6 +59,12 @@ internal static class Program
               courtReview.Contains("Loc.T(\"Прошлый приказ\") + \"\\n\" + Headline(w, verdict)"),
             "UI exposes remapped key and distinguishes historical review from active order");
 
+        Check(panelReview.Contains("if (!who.HasCommand && context.HasCommand)") &&
+              panelReview.Contains("Ожидаем самостоятельного решения") &&
+              panelReview.Contains("Loc.F(\"Выбор души: {0}\", PhraseGenerator.Doing(decision.Action))") &&
+              panelReview.Contains("decision.Action == ActionType.Idle ? Loc.T(\"Нет боевого намерения\")"),
+            "selected warrior shows actual autonomous choice rather than stale order or claimed execution");
+
         // Exercise actual advice formatting and the production localization parser.
         string adviceRoot = args.Length > 0 ? args[0] : ".";
         string adviceSource = File.ReadAllText(Path.Combine(adviceRoot, "Assets/Scripts/UI/AOSDecisionAdvice.cs"));
