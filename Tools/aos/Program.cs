@@ -75,6 +75,14 @@ internal static class Program
               rescueHub.Contains("saved.Team == Team.Player && !FogOfWar.Hides(savior)"),
             "rescue visibility follows actual interception and real remembered consequence, not intention");
 
+        Check(rescueHub.Contains("float? relationBefore = NoticeRelationship(saved, savior);") &&
+              rescueHub.Contains("float? relationBefore = NoticeRelationship(betrayedCommander, traitor);") &&
+              rescueHub.Contains("memory.HasVividMemoryOf(betrayedCommander.Id, \"AllyBetrayedMe\", traitor.Id)") &&
+              rescueHub.Contains("!FogOfWar.Hides(traitor)") &&
+              rescueHub.LastIndexOf("NoticeRelationship(betrayedCommander, traitor)", StringComparison.Ordinal) >
+              rescueHub.IndexOf("CreateMemory(w, \"WitnessedBetrayal\"", StringComparison.Ordinal),
+            "rescue and betrayal notices compare the actual directed relationship across real memory writes");
+
         // Exercise actual advice formatting and the production localization parser.
         string adviceRoot = args.Length > 0 ? args[0] : ".";
         string adviceSource = File.ReadAllText(Path.Combine(adviceRoot, "Assets/Scripts/UI/AOSDecisionAdvice.cs"));

@@ -154,6 +154,44 @@ internal static class MemoryRestoreChecks
             check(live.ProjectTarget(returned).TargetID == "new-a" && live.TargetID == "collision",
                 "unique returning person resolves to current body while original memory remains intact");
 
+            // Actual RelationshipSystem reads the actual stored memory. A
+            // rescue changes one directed relationship, not automatically
+            // its reverse; a second identical event at the same time does
+            // not manufacture a second change.
+            var relation = new RelationshipSystem(system);
+            Loc.Use("ru", null);
+            float? before = relation.ReadForNotice("notice-owner", "notice-target");
+            system.CreateMemoryById("notice-owner", "AllySavedMe", "notice-target", EmotionType.Joy, 0.9f);
+            float? after = relation.ReadForNotice("notice-owner", "notice-target");
+            check(before == 0f && after > before &&
+                RelationshipSystem.DescribeChange("Ивар", "Карган", before, after) ==
+                "Ивар: отношение к воину Карган улучшилось.",
+                "real rescue memory improves directed relation and explains it in RU");
+            check(relation.ReadForNotice("notice-target", "notice-owner") == 0f &&
+                relation.ReadForNotice("notice-owner", "stranger") == 0f,
+                "rescue notice must not invent reciprocal or unrelated relation change");
+            system.CreateMemoryById("notice-owner", "AllySavedMe", "notice-target", EmotionType.Joy, 0.9f);
+            check(RelationshipSystem.DescribeChange("Ивар", "Карган", after,
+                relation.ReadForNotice("notice-owner", "notice-target")) == "",
+                "same-time identical rescue does not falsely announce another change");
+            system.CreateMemoryById("notice-owner", "AllyBetrayedMe", "notice-target", EmotionType.Anger, 1f);
+            float? betrayed = relation.ReadForNotice("notice-owner", "notice-target");
+            check(betrayed < after && RelationshipSystem.DescribeChange("Ивар", "Карган", after, betrayed) ==
+                "Ивар: отношение к воину Карган ухудшилось.",
+                "real betrayal memory worsens directed relation and explains it in RU");
+            check(new RelationshipSystem(null).ReadForNotice("owner", "target") == null &&
+                relation.ReadForNotice("owner", "") == null && relation.ReadForNotice("owner", "owner") == null &&
+                RelationshipSystem.DescribeChange("A", "B", null, 1f) == "" &&
+                RelationshipSystem.DescribeChange("A", "B", float.NaN, 1f) == "" &&
+                RelationshipSystem.DescribeChange("A", "B", 1f, float.PositiveInfinity) == "",
+                "missing or invalid relation data never becomes a player-facing claim");
+            Loc.Use("en", File.ReadAllText(Path.Combine(root, "Assets/Resources/Lang/en.txt")));
+            check(RelationshipSystem.DescribeChange("Ivar", "Kargan", before, after) ==
+                "Ivar: feels more positively toward Kargan." &&
+                RelationshipSystem.DescribeChange("Ivar", "Kargan", after, betrayed) ==
+                "Ivar: feels more negatively toward Kargan.",
+                "actual English catalog explains both directions without numbers");
+
             MemoryProcessor.ForgetAll();
             check(MemoryProcessor.Snapshot(null).Count == 0, "new game discards every accumulated memory");
         }
