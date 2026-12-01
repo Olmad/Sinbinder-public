@@ -60,6 +60,34 @@ internal static class Program
               CompactCourtMath.Brightness(-50f, 100f) == 2 &&
               CompactCourtMath.Brightness(float.NaN, 100f) == 0,
             "three levels of actual signed net contribution, no live mood");
+        var offscreen = new OrderReviewHistory<object>();
+        offscreen.Record(true, 20u, shownVote);
+        Check(offscreen.PrepareDisplay(shownVote), "reserve actual vote before first visible frame");
+        offscreen.Record(true, 20u, laterVote);
+        Check(offscreen.Pin(shownVote) && offscreen.TryGet(true, 20u, out pinnedVote, out _) &&
+              ReferenceEquals(pinnedVote, shownVote), "delayed visible frame still pins the actual displayed vote");
+        offscreen.PrepareDisplay(laterVote);
+        offscreen.Record(true, 21u, new object());
+        Check(!offscreen.Pin(laterVote), "new order invalidates pending old card");
+        Check(OrderIntegrity.ConfirmedNoPassage(true, true, false, false, false, false) &&
+              OrderIntegrity.ConfirmedNoPassage(true, true, false, true, false, false),
+            "only confirmed invalid or insufficient partial route is blocked");
+        Check(!OrderIntegrity.ConfirmedNoPassage(false, true, false, false, false, false) &&
+              !OrderIntegrity.ConfirmedNoPassage(true, false, false, false, false, false) &&
+              !OrderIntegrity.ConfirmedNoPassage(true, true, true, false, false, false) &&
+              !OrderIntegrity.ConfirmedNoPassage(true, true, false, true, true, false) &&
+              !OrderIntegrity.ConfirmedNoPassage(true, true, false, true, false, true),
+            "pending, stale, already reached and usable routes do not invent blockage");
+        Check(OrderIntegrity.RelevantPathFailure(4u, 4u, true) &&
+              OrderIntegrity.RelevantPathFailure(4u, 5u, false) &&
+              !OrderIntegrity.RelevantPathFailure(4u, 5u, true) &&
+              !OrderIntegrity.RelevantPathFailure(4u, 6u, false),
+            "route notice belongs only to that order including its immediate cancellation");
+        Check(OrderIntegrity.MayTeachReview(true, true, true, false) &&
+              !OrderIntegrity.MayTeachReview(true, true, true, true) &&
+              !OrderIntegrity.MayTeachReview(true, true, false, false) &&
+              !OrderIntegrity.MayTeachReview(true, false, true, false),
+            "brothers lesson is one-time and based on real vote, independent of verdict");
         string reviewRoot = args.Length > 0 ? args[0] : ".";
         string wrapperReview = File.ReadAllText(Path.Combine(reviewRoot, "Assets/Scripts/AOS Engine/AOSWarriorWrapper.cs"));
         string selectionReview = File.ReadAllText(Path.Combine(reviewRoot, "Assets/Scripts/Gameplay/SelectionManager.cs"));

@@ -468,6 +468,13 @@ namespace Sinbinder.UI
                 return;
             }
 
+            if (wrapper.OrderBlocked)
+            {
+                Voice(null, Loc.T("Нет прохода"), Loc.T("Воин принял приказ, но не может добраться."), Faint, 27);
+                Order(Loc.T("Нет прохода"), "", true);
+                return;
+            }
+
             // A newly issued order has not yet been voted on: never reuse an old refusal.
             if (who.HasCommand && !wrapper.HasCurrentCommandDecision)
             {

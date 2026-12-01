@@ -54,19 +54,34 @@ namespace Sinbinder.AOS
         private T _last;
         private uint _revision;
         private T _displayed;
+        private T _pendingDisplay;
+
+        public bool PrepareDisplay(T snapshot)
+        {
+            if (snapshot == null || !object.ReferenceEquals(_last, snapshot)) return false;
+            _pendingDisplay = snapshot;
+            return true;
+        }
+
+        public void CancelDisplay(T snapshot)
+        {
+            if (object.ReferenceEquals(_pendingDisplay, snapshot)) _pendingDisplay = null;
+        }
 
         // Pin the exact vote the player actually saw, not a later tick.
         public bool Pin(T snapshot)
         {
-            if (snapshot == null || !object.ReferenceEquals(_last, snapshot)) return false;
+            if (snapshot == null || (!object.ReferenceEquals(_last, snapshot) &&
+                !object.ReferenceEquals(_pendingDisplay, snapshot))) return false;
             _displayed = snapshot;
+            _pendingDisplay = null;
             return true;
         }
 
         public void Record(bool hasOrder, uint revision, T snapshot)
         {
             if (!hasOrder || snapshot == null) return;
-            if (_revision != revision) _displayed = null;
+            if (_revision != revision) { _displayed = null; _pendingDisplay = null; }
             _last = snapshot;
             _revision = revision;
         }
@@ -93,6 +108,19 @@ namespace Sinbinder.AOS
 
     public static class OrderIntegrity
     {
+        // Only a settled, checked route for the same outstanding order
+        // may be called blocked. Waiting or being outside range is not proof.
+        public static bool ConfirmedNoPassage(bool sameRequest, bool settled,
+            bool withinReach, bool pathFound, bool complete, bool partialEndInReach)
+            => sameRequest && settled && !withinReach &&
+                (!pathFound || (!complete && !partialEndInReach));
+
+        public static bool RelevantPathFailure(uint failedRevision, uint currentRevision, bool hasOrder)
+            => hasOrder ? failedRevision == currentRevision :
+                unchecked(failedRevision + 1u) == currentRevision;
+
+        public static bool MayTeachReview(bool bothAlive, bool kin, bool hasRealVote, bool alreadyTaught)
+            => bothAlive && kin && hasRealVote && !alreadyTaught;
         /// <summary>Unknown identity is never evidence of a personal relationship.</summary>
         public static bool SameKnownTarget(string expectedId, string actualId)
             => !string.IsNullOrEmpty(expectedId) && !string.IsNullOrEmpty(actualId)

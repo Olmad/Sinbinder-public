@@ -159,7 +159,7 @@ class DreamCourtBallotReplayTests(unittest.TestCase):
     def test_causal_regressions_detect_missing_provenance(self):
         caller = (ROOT / "Assets/Scripts/Gameplay/CourtCaller.cs").read_text(encoding="utf-8")
         tooltip = (ROOT / "Assets/Scripts/UI/WarriorTooltipUI.cs").read_text(encoding="utf-8")
-        self.assertIn("Importance(w, d, c, out string why, originalVotes)", caller)
+        self.assertIn("UI.ScalesOverhead.Show(w, d, mind.LastContext, originalVotes: originalVotes)", caller)
         self.assertNotIn("UI.ScalesOverhead.Show(w, d, mind.LastContext, originalVotes: originalVotes)",
                          caller.replace("originalVotes: originalVotes", "originalVotes: null"))
         self.assertIn("originalVotes: wrapper.LastDecisionBallot", tooltip)

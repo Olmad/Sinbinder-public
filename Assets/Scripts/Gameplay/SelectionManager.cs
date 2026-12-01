@@ -320,6 +320,11 @@ namespace Sinbinder.Gameplay
             }
 
             var mind = chosen.GetComponent<AOS.AOSWarriorWrapper>();
+            if (mind != null && mind.OrderBlocked)
+            {
+                Notice(Core.Loc.T("Нет прохода. Воин принял приказ, но не может добраться."));
+                return;
+            }
             if (mind == null || !mind.TryGetOrderReview(out var review, out bool historical))
             {
                 Notice(Core.Loc.T("У выбранного воина ещё нет записанного решения по приказу."));

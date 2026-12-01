@@ -113,6 +113,7 @@ namespace Sinbinder.UI
                     !mind.HasCurrentCommandDecision || !mind.LastDecisionDetail.Equals(d) ||
                     review.Compelled || !SoulCourt.TryCompactVotes(review.Natural, review.Ballot,
                         out float actualLean, out int[] lights)) return;
+                if (!mind.PrepareDisplayedReview(review)) return;
                 Get().AddCompact(w, mind, review, actualLean, lights);
                 NextFor[w] = now + Cooldown;
                 return;
@@ -399,8 +400,9 @@ namespace Sinbinder.UI
                 float age = now - m.Born;
                 float life = m.Compact ? CompactLife : Life;
                 bool over = m.Preview ? now - m.Touched > 0.25f : age > life;
-                if (m.Compact && m.Who != null && m.Who.HasCommand &&
-                    m.Who.CommandRevision != m.Revision) over = true;
+                if (m.Compact && m.Who != null &&
+                    ((m.Who.HasCommand && m.Who.CommandRevision != m.Revision) ||
+                     m.Who.Team != Team.Player || (m.Mind != null && m.Mind.OrderBlocked))) over = true;
                 if (m.Root == null || m.Who == null || m.Who.IsDead || over || SoulCourt.Sitting || eye == null)
                 {
                     Drop(i);
@@ -427,7 +429,10 @@ namespace Sinbinder.UI
                 m.Group.alpha = seen ? alpha : 0f;
                 if (!seen) continue;
                 if (m.Compact && !m.Pinned && alpha >= 0.05f)
+                {
                     m.Pinned = m.Mind != null && m.Mind.PinDisplayedReview(m.Review);
+                    if (!m.Pinned) { Drop(i); continue; }
+                }
                 // По долям экрана, как подписи суда: пиксели экрана и кадра в пакетном прогоне
                 // расходятся. Не за край и не выше 80% высоты: на крупном плане (сон, миг решения)
                 // голова у верха кадра, и весы над ней уходили под чёрную полосу (прогон 06.11).
@@ -539,6 +544,9 @@ namespace Sinbinder.UI
 
         private void Drop(int i)
         {
+            var mark = _marks[i];
+            if (mark.Compact && !mark.Pinned && mark.Mind != null)
+                mark.Mind.CancelDisplayedReview(mark.Review);
             if (_marks[i].Root != null) Destroy(_marks[i].Root.gameObject);
             _marks.RemoveAt(i);
         }

@@ -17796,3 +17796,23 @@ msgstr "{0} — Soul Court"
 #: UI/ScalesOverhead.cs
 msgid "Свой выбор"
 msgstr "Own choice"
+
+#: AOS Engine/AOSWarriorWrapper.cs, Gameplay/DreamTutorialDirector.cs, UI/SelectedUnitPanelUI.cs
+msgid "Нет прохода"
+msgstr "No passage"
+
+#: AOS Engine/AOSWarriorWrapper.cs, Gameplay/DreamTutorialDirector.cs, UI/SelectedUnitPanelUI.cs
+msgid "Воин принял приказ, но не может добраться."
+msgstr "The warrior accepted the order but cannot reach the destination."
+
+#: AOS Engine/AOSWarriorWrapper.cs, Gameplay/DreamTutorialDirector.cs, UI/SelectedUnitPanelUI.cs
+msgid "Нет прохода. Воин принял приказ, но не может добраться."
+msgstr "No passage. The warrior accepted the order but cannot reach the destination."
+
+#: AOS Engine/AOSWarriorWrapper.cs, Gameplay/DreamTutorialDirector.cs, UI/SelectedUnitPanelUI.cs
+msgid "{0}: нет прохода. Воин принял приказ, но не может добраться."
+msgstr "{0}: no passage. The warrior accepted the order but cannot reach the destination."
+
+#: AOS Engine/AOSWarriorWrapper.cs, Gameplay/DreamTutorialDirector.cs, UI/SelectedUnitPanelUI.cs
+msgid "Выделите воина {0} и нажмите {1}, чтобы узнать, почему душа так решила."
+msgstr "Select {0} and press {1} to learn why the soul made that choice."
