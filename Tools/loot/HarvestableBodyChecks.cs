@@ -12,6 +12,7 @@ internal static class HarvestableBodyChecks
         ReceiverFailure(check);
         OtherTeams(check);
         InvalidOrUnavailable(check);
+        GoldTargetFeasibility(check);
         ReentrantInventoryChange(check);
         PostBattleShare(check);
         ResetInventory();
@@ -146,6 +147,52 @@ internal static class HarvestableBodyChecks
         check(!body.CanLoot(null) && !body.CanLoot(dead) && !body.CanLoot(uninitialized) &&
               body.GatherLoot(dead).gold == 0 && body.GatherLoot(uninitialized).equipment == null && body.GoldValue == 4,
             "missing, dead and uninitialized collectors do not consume resources");
+    }
+
+    private static void GoldTargetFeasibility(Action<bool, string> check)
+    {
+        var store = OpenInventory();
+        var warrior = new Warrior { Team = Team.Player, Kept = 3 };
+        var body = Body(10, null, foe: true);
+        store.SetGold(int.MaxValue - 1);
+        check(body.HasLoot && !body.CanLoot(warrior) && body.GoldValue == 10,
+            "R04: overflowing wallet removes only eligibility, never the gold");
+        check(store.SpendGold(6) && body.CanLoot(warrior),
+            "R04: exact wallet capacity restored makes the same corpse eligible");
+        var loot = body.GatherLoot(warrior);
+        check(loot.gold == 10 && warrior.PocketGold == 3 && store.Gold == int.MaxValue &&
+              !body.CanLoot(warrior) && body.GoldValue == 0,
+            "R04: resumed split is exact and cannot attract another collection");
+
+        store.SetGold(0);
+        var fullPocket = new Warrior { Team = Team.Player, Kept = 3 };
+        fullPocket.Pocket(int.MaxValue - 2);
+        body = Body(10, null, foe: true);
+        check(body.HasLoot && !body.CanLoot(fullPocket) && body.GoldValue == 10,
+            "R04: overflowing private pocket is not an executable gold target");
+        var other = new Warrior { Team = Team.Player, Kept = 0 };
+        check(body.CanLoot(other) && body.GatherLoot(other).gold == 10 && store.Gold == 10,
+            "R04: another eligible warrior can collect retained gold");
+
+        body = Body(10, null, foe: true);
+        var invalid = new Warrior { Team = Team.Player, Kept = 11 };
+        check(!body.CanLoot(invalid) && body.HasLoot,
+            "R04: invalid split is not advertised as available");
+        var neutral = new Warrior { Team = Team.Neutral };
+        neutral.Pocket(int.MaxValue);
+        check(!body.CanLoot(neutral) && body.HasLoot,
+            "R04: full NPC pocket cannot advertise executable gold");
+
+        // Do not accidentally suppress a valid equipment action just because
+        // a different resource on the same corpse cannot be transferred.
+        store.SetGold(int.MaxValue);
+        var gear = new Warrior { Team = Team.Player, EquipmentSlotFree = true, Kept = 0 };
+        body = Body(10, "Sword", foe: true);
+        check(body.CanLoot(gear), "R04: mixed corpse can still offer equipment");
+        loot = body.GatherLoot(gear);
+        check(loot.gold == 0 && loot.equipment == "Sword" && body.GoldValue == 10 &&
+              !body.CanLoot(gear) && body.HasLoot,
+            "R04: accepted gear leaves blocked gold intact and stops futile gold targeting");
     }
 
     private static void ReentrantInventoryChange(Action<bool, string> check)
