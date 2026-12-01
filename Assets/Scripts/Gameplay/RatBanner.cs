@@ -256,6 +256,11 @@ namespace Sinbinder.Gameplay
         /// <summary>Строка F у воткнутого знамени (<see cref="UI.GearPanel"/>).</summary>
         public static string Prompt => Loc.T("F — поднять знамя «Крыс»");
 
+        public static void OfferInteractions(System.Action<float, string, System.Action> offer)
+        {
+            if (offer != null && Reachable) offer(Gaze.Miss(_dropped.transform), Prompt, Lift);
+        }
+
         /// <summary>
         /// Поднять знамя — по F, а не само (автор, 23.10: «поднимать ГГ будет
         /// не автоматически, а через F»): подойти к павшему и поднять его знамя —

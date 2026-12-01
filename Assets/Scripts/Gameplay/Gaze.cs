@@ -3,24 +3,15 @@ using UnityEngine;
 
 namespace Sinbinder.Gameplay
 {
-    /// <summary>
-    /// Куда смотрит Греховод — для F (автор, 26.10: «взаимодействие всё ещё не зависит от взгляда»;
-    /// 27.10: «по-прежнему РАДИУС взаимодействия, а не взгляд»). Глазами — середина кадра, сверху —
-    /// мышь, как у разговора с воином. Досягаемость (радиус) — только предел: из всего, до чего рука
-    /// достаёт, F получает то, что ближе всех к взгляду на экране, а не ближе всех к телу.
+    /// <summary>Interaction ranking, after the caller has checked physical reach.
+    /// First person: actual reticle hits first, then a narrow visible fallback for
+    /// small or colliderless props. Tactical: distance from the hero, not camera.
     /// </summary>
     public static class Gaze
     {
-        /// <summary>
-        /// Насколько взгляд может промахнуться мимо вещи, в долях высоты экрана: ~3,5 % — палец
-        /// у края вещи, а не через полкадра от неё.
-        /// </summary>
-        public const float Slack = 0.035f;
-
-        /// <summary>Не смотрит — такое число промаха.</summary>
+        public const float Slack = 0.018f;
         public const float Away = float.MaxValue;
 
-        /// <summary>Глазами ли смотрит сейчас (вид от первого лица).</summary>
         public static bool Eyes
         {
             get
@@ -31,20 +22,77 @@ namespace Sinbinder.Gameplay
             }
         }
 
-        /// <summary>Точка взгляда на экране: середина кадра глазами, мышь сверху.</summary>
-        public static Vector2 Aim
-            => Eyes ? new Vector2(Screen.width * 0.5f, Screen.height * 0.5f) : (Vector2)Input.mousePosition;
+        public static Vector2 Aim => Eyes
+            ? new Vector2(Screen.width * 0.5f, Screen.height * 0.5f)
+            : (Vector2)Input.mousePosition;
 
-        /// <summary>
-        /// Промах взгляда мимо шара вокруг точки: 0 — взгляд внутри шара на экране, дальше — доля
-        /// высоты экрана до его края; <see cref="Away"/> — за спиной или дальше <see cref="Slack"/>.
-        /// Под взглядом сразу несколько (пластинки на полке стоят теснее своего шара) — выигрывает
-        /// та, чья середина ближе к взгляду (сотая доля расстояния до неё), а при равенстве — ближняя к глазу.
-        /// </summary>
+        private static bool HeroCollider(Collider col)
+            => col != null && SinbinderPlayer.Exists &&
+               col.transform.IsChildOf(SinbinderPlayer.Instance.transform);
+
+        private static bool Owns(Transform root, Collider col)
+            => root != null && col != null && col.transform.IsChildOf(root);
+
+        // Cache only the reticle ray. Recompute if the camera moved or turned
+        // since another caller queried it in the same frame.
+        private static int _frame = -1;
+        private static Camera _camera;
+        private static Vector3 _eye;
+        private static Quaternion _rotation;
+        private static RaycastHit[] _hits = new RaycastHit[0];
+
+        private static RaycastHit[] Reticle(Camera cam)
+        {
+            if (_frame != Time.frameCount || _camera != cam ||
+                _eye != cam.transform.position || _rotation != cam.transform.rotation)
+            {
+                _frame = Time.frameCount;
+                _camera = cam;
+                _eye = cam.transform.position;
+                _rotation = cam.transform.rotation;
+                _hits = Physics.RaycastAll(cam.transform.position, cam.transform.forward,
+                    12f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Collide);
+                System.Array.Sort(_hits, (a, b) => a.distance.CompareTo(b.distance));
+            }
+            return _hits;
+        }
+
+        private static float Direct(Camera cam, Transform owner)
+        {
+            foreach (var hit in Reticle(cam))
+            {
+                if (hit.collider == null || HeroCollider(hit.collider)) continue;
+                if (Owns(owner, hit.collider)) return hit.distance * 0.00001f;
+                // Unrelated trigger volumes do not hide a physical object.
+                if (!hit.collider.isTrigger) break;
+            }
+            return Away;
+        }
+
+        private static bool Visible(Camera cam, Vector3 point, Transform owner, float allowance)
+        {
+            Vector3 delta = point - cam.transform.position;
+            float distance = delta.magnitude;
+            if (distance <= 0.001f) return false;
+            foreach (var hit in Physics.RaycastAll(cam.transform.position, delta / distance,
+                distance, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
+            {
+                if (hit.collider == null || HeroCollider(hit.collider) || Owns(owner, hit.collider)) continue;
+                if (hit.distance < distance - allowance) return false;
+            }
+            return true;
+        }
+
         public static float Miss(Vector3 centre, float radius)
         {
+            if (!SinbinderPlayer.Exists) return Away;
+            if (!Eyes) return CampFocus.GroundDistance(SinbinderPlayer.Where, centre);
             var cam = Camera.main;
-            if (cam == null) return Away;
+            return cam == null ? Away : SphereMiss(cam, centre, radius, null);
+        }
+
+        private static float SphereMiss(Camera cam, Vector3 centre, float radius, Transform owner)
+        {
             var s = cam.WorldToScreenPoint(centre);
             if (s.z <= 0.05f) return Away;
             var edge = cam.WorldToScreenPoint(centre + cam.transform.right * radius);
@@ -52,48 +100,54 @@ namespace Sinbinder.Gameplay
             float h = Mathf.Max(1, Screen.height);
             float d = Vector2.Distance(s, Aim);
             float miss = Mathf.Max(0f, d - r) / h;
-            return miss <= Slack ? miss + Mathf.Min(d, r) / h * 0.01f + s.z * 1e-5f : Away;
+            if (miss > Slack || !Visible(cam, centre, owner, owner != null ? 0.02f : radius)) return Away;
+            return 0.01f + miss + Mathf.Min(d, r) / h * 0.01f + s.z * 1e-5f;
         }
 
-        /// <summary>
-        /// Промах мимо видимых частей вещи — по прямоугольнику её рамки на экране. Искры и дым
-        /// не в счёт: их рамка шире самой вещи. Частей нет — шар в полметра над её точкой.
-        /// </summary>
         public static float Miss(Transform thing)
         {
+            if (thing == null || !SinbinderPlayer.Exists) return Away;
+            if (!Eyes) return CampFocus.GroundDistance(SinbinderPlayer.Where, thing.position);
             var cam = Camera.main;
-            if (cam == null || thing == null) return Away;
+            if (cam == null) return Away;
+            float direct = Direct(cam, thing);
+            if (direct < Away) return direct;
 
-            var min = new Vector2(float.MaxValue, float.MaxValue);
-            var max = new Vector2(float.MinValue, float.MinValue);
-            float depth = float.MaxValue;
+            float best = Away;
             bool any = false;
+            // Score each visible part separately. One giant screen rectangle
+            // around all renderers can contain empty space and steal the reticle.
             foreach (var r in thing.GetComponentsInChildren<Renderer>())
             {
-                if (!r.enabled || r is ParticleSystemRenderer || r is TrailRenderer || r is LineRenderer) continue;
+                if (!r.enabled || r is ParticleSystemRenderer || r is TrailRenderer ||
+                    r is LineRenderer || r.GetComponent<TextMesh>() != null) continue;
+                any = true;
                 var b = r.bounds;
+                var min = new Vector2(float.MaxValue, float.MaxValue);
+                var max = new Vector2(float.MinValue, float.MinValue);
+                bool projected = false;
                 for (int i = 0; i < 8; i++)
                 {
                     var corner = b.center + Vector3.Scale(b.extents,
                         new Vector3((i & 1) == 0 ? -1f : 1f, (i & 2) == 0 ? -1f : 1f, (i & 4) == 0 ? -1f : 1f));
                     var s = cam.WorldToScreenPoint(corner);
                     if (s.z <= 0.05f) continue;
-                    any = true;
-                    depth = Mathf.Min(depth, s.z);
+                    projected = true;
                     min = Vector2.Min(min, s);
                     max = Vector2.Max(max, s);
                 }
+                if (!projected) continue;
+                var aim = Aim;
+                float h = Mathf.Max(1, Screen.height);
+                float dx = Mathf.Max(0f, Mathf.Max(min.x - aim.x, aim.x - max.x));
+                float dy = Mathf.Max(0f, Mathf.Max(min.y - aim.y, aim.y - max.y));
+                float miss = Mathf.Sqrt(dx * dx + dy * dy) / h;
+                if (miss > Slack || !Visible(cam, b.center, thing, 0.02f)) continue;
+                float middle = Vector2.Distance((min + max) * 0.5f, aim) / h;
+                best = Mathf.Min(best, 0.01f + miss + middle * 0.01f +
+                    Vector3.Distance(cam.transform.position, b.center) * 1e-5f);
             }
-            if (!any) return Miss(thing.position + Vector3.up * 0.5f, 0.3f);
-
-            var aim = Aim;
-            float h = Mathf.Max(1, Screen.height);
-            float dx = Mathf.Max(0f, Mathf.Max(min.x - aim.x, aim.x - max.x));
-            float dy = Mathf.Max(0f, Mathf.Max(min.y - aim.y, aim.y - max.y));
-            float miss = Mathf.Sqrt(dx * dx + dy * dy) / h;
-            float half = Vector2.Distance(min, max) * 0.5f;
-            float toMiddle = Mathf.Min(Vector2.Distance((min + max) * 0.5f, aim), half);
-            return miss <= Slack ? miss + toMiddle / h * 0.01f + depth * 1e-5f : Away;
+            return any ? best : SphereMiss(cam, thing.position + Vector3.up * 0.5f, 0.3f, thing);
         }
     }
 }
