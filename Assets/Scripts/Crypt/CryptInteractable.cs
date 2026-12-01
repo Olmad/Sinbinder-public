@@ -40,6 +40,9 @@ namespace Sinbinder.Crypt
         /// </summary>
         protected virtual bool Ready => true;
 
+        protected virtual Transform InteractionVisual => transform;
+        protected string InteractionKey => Controls.Name(Act.Interact);
+
         /// <summary>Что сказать при подходе.</summary>
         protected virtual string Hint => Loc.F("{0} — нажмите {1}.", Flat(Label), Sinbinder.Core.Controls.Name(Sinbinder.Core.Act.Interact));
 
@@ -51,7 +54,9 @@ namespace Sinbinder.Crypt
             foreach (var item in FindObjectsByType<CryptInteractable>(FindObjectsSortMode.None))
             {
                 if (item == null || !item.isActiveAndEnabled || !item.Ready || !item.Near()) continue;
-                offer(Gaze.Miss(item.transform), item.Hint, () =>
+                float score = Mathf.Min(Gaze.Miss(item.transform), Gaze.Miss(item.InteractionVisual));
+                if (score >= Gaze.Away) continue;
+                offer(score, item.Hint, () =>
                 {
                     if (item != null && item.isActiveAndEnabled && item.Ready && item.Near())
                         item.Use();

@@ -22,9 +22,11 @@ namespace Sinbinder.Gameplay
             }
         }
 
-        public static Vector2 Aim => Eyes
-            ? new Vector2(Screen.width * 0.5f, Screen.height * 0.5f)
-            : (Vector2)Input.mousePosition;
+        public static Vector2 Aim => Eyes && Camera.main != null
+            ? Camera.main.pixelRect.center : (Vector2)Input.mousePosition;
+
+        /// <summary>Begin one selection after camera and scene transforms have updated.</summary>
+        public static void BeginSelection() => _frame = -1;
 
         private static bool HeroCollider(Collider col)
             => col != null && SinbinderPlayer.Exists &&
@@ -97,8 +99,8 @@ namespace Sinbinder.Gameplay
             if (s.z <= 0.05f) return Away;
             var edge = cam.WorldToScreenPoint(centre + cam.transform.right * radius);
             float r = Vector2.Distance(s, edge);
-            float h = Mathf.Max(1, Screen.height);
-            float d = Vector2.Distance(s, Aim);
+            float h = Mathf.Max(1, cam.pixelHeight);
+            float d = Vector2.Distance(s, cam.pixelRect.center);
             float miss = Mathf.Max(0f, d - r) / h;
             if (miss > Slack || !Visible(cam, centre, owner, owner != null ? 0.02f : radius)) return Away;
             return 0.01f + miss + Mathf.Min(d, r) / h * 0.01f + s.z * 1e-5f;
@@ -106,9 +108,15 @@ namespace Sinbinder.Gameplay
 
         public static float Miss(Transform thing)
         {
-            if (thing == null || !SinbinderPlayer.Exists) return Away;
-            if (!Eyes) return CampFocus.GroundDistance(SinbinderPlayer.Where, thing.position);
-            var cam = Camera.main;
+            if (!SinbinderPlayer.Exists) return Away;
+            return Score(Camera.main, Eyes, SinbinderPlayer.Where, thing);
+        }
+
+        /// <summary>Same ranking used by the game; explicit view/body for editor physics checks.</summary>
+        public static float Score(Camera cam, bool eyes, Vector3 hero, Transform thing)
+        {
+            if (thing == null) return Away;
+            if (!eyes) return CampFocus.GroundDistance(hero, thing.position);
             if (cam == null) return Away;
             float direct = Direct(cam, thing);
             if (direct < Away) return direct;
@@ -137,8 +145,8 @@ namespace Sinbinder.Gameplay
                     max = Vector2.Max(max, s);
                 }
                 if (!projected) continue;
-                var aim = Aim;
-                float h = Mathf.Max(1, Screen.height);
+                var aim = cam.pixelRect.center;
+                float h = Mathf.Max(1, cam.pixelHeight);
                 float dx = Mathf.Max(0f, Mathf.Max(min.x - aim.x, aim.x - max.x));
                 float dy = Mathf.Max(0f, Mathf.Max(min.y - aim.y, aim.y - max.y));
                 float miss = Mathf.Sqrt(dx * dx + dy * dy) / h;

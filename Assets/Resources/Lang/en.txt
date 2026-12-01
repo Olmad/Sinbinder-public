@@ -17704,3 +17704,7 @@ msgstr "F — raise the bridge"
 #: Gameplay/DreamRoadMap.cs, UI/CommanderCouncilUI.cs
 msgid "F — открыть совет"
 msgstr "F — open the council"
+
+#: Gameplay/DreamTutorialDirector.cs
+msgid "F — открыть ворота склепа"
+msgstr "F — open the crypt gate"

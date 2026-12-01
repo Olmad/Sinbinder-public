@@ -1,8 +1,9 @@
 // Assets/Scripts/Gameplay/DreamRoadMap.cs
-// Перевод: строк нет
+// Перевод: текст через Loc
 using System.Collections.Generic;
 using UnityEngine;
 using Unity.AI.Navigation;
+using Sinbinder.Core;
 
 namespace Sinbinder.Gameplay
 {

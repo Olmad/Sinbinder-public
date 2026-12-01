@@ -350,10 +350,12 @@ namespace Sinbinder.UI
         private bool Best(out Target best)
         {
             Targets.Clear();
+            Gaze.BeginSelection();
 
             // All world targets, including conversation, compete with the same
             // score. Special UI entry points must not consume F independently.
             DreamRoad.OfferInteractions(Offer);
+            DreamTutorialDirector.OfferInteractions(Offer);
             Sinbinder.Crypt.CryptInteractable.OfferInteractions(Offer);
             RatBanner.OfferInteractions(Offer);
             CardTable.OfferInteractions(Offer);
