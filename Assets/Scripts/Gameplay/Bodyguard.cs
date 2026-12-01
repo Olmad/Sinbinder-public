@@ -107,7 +107,19 @@ namespace Sinbinder.Gameplay
             guardBody.TakeInterceptedDamage(damage * Blocked, attacker);
 
             // Звать на себя — нет: только в арьергарде (28-ORDERS, «Карган разгружен»).
-            Object.FindFirstObjectByType<UI.BattleLogUI>()?.Write(Loc.F(Took, Loc.Name(w.Guard.DisplayName)));
+            if (!FogOfWar.Hides(w.Guard))
+            {
+                // Name both participants when known and visible; otherwise
+                // retain the original line without leaking a hidden target.
+                string line = target.Warrior != null && !FogOfWar.Hides(target.Warrior)
+                    ? Grammar.Pick(w.Guard.Gender,
+                        Loc.F("{0} принял удар вместо воина {1}.",
+                            Loc.Name(w.Guard.DisplayName), Loc.Name(target.Warrior.DisplayName)),
+                        Loc.F("{0} приняла удар вместо воина {1}.",
+                            Loc.Name(w.Guard.DisplayName), Loc.Name(target.Warrior.DisplayName)))
+                    : Loc.F(Took, Loc.Name(w.Guard.DisplayName));
+                Object.FindFirstObjectByType<UI.BattleLogUI>()?.Write(line);
+            }
             Debug.Log($"[{(w.Rescue ? "AOS СПАСЕНИЕ" : "ВОРОН")}] {w.Guard.DisplayName} принял удар по {target.name} на себя.");
             Blocks++;
             if (w.Rescue && target.Warrior != null)

@@ -17692,3 +17692,195 @@ msgstr "Your staff is always in your hand. There is a practice dummy by the road
 #. нет в коде
 msgid "Впереди у дороги — чучело: подойдите к нему."
 msgstr "There is a practice dummy by the road ahead: approach it."
+
+#: Gameplay/SelectionManager.cs, Gameplay/SoulCourt.cs, UI/SelectedUnitPanelUI.cs
+msgid "У выбранного воина ещё нет записанного решения по приказу."
+msgstr "The selected warrior has no recorded order decision yet."
+
+#: Gameplay/SelectionManager.cs, Gameplay/SoulCourt.cs, UI/SelectedUnitPanelUI.cs
+msgid "Суд души: прошлый приказ воина {0}."
+msgstr "Soul Court: {0}'s previous order."
+
+#: Gameplay/SelectionManager.cs, Gameplay/SoulCourt.cs, UI/SelectedUnitPanelUI.cs
+msgid "Прошлый приказ"
+msgstr "Previous order"
+
+#: Gameplay/SelectionManager.cs, Gameplay/SoulCourt.cs, UI/SelectedUnitPanelUI.cs
+msgid "{0} — прошлый Суд"
+msgstr "{0} — previous Court"
+
+#: Gameplay/SelectionManager.cs, Gameplay/SoulCourt.cs, UI/SelectedUnitPanelUI.cs
+msgid "{0} — Суд решения"
+msgstr "{0} — review decision"
+
+#: Gameplay/SelectionManager.cs, Gameplay/SoulCourt.cs, UI/SelectedUnitPanelUI.cs
+msgid "Согласился исполнить приказ"
+msgstr "Agreed to follow the order"
+
+#: Gameplay/SelectionManager.cs, Gameplay/SoulCourt.cs, UI/SelectedUnitPanelUI.cs
+msgid "В голосовании победило подчинение."
+msgstr "Obedience won the vote."
+
+#: Gameplay/SelectionManager.cs, Gameplay/SoulCourt.cs, UI/SelectedUnitPanelUI.cs
+msgid "Выбрано подчинение"
+msgstr "Obedience chosen"
+
+#: UI/SelectedUnitPanelUI.cs
+msgid "Приказ завершён или снят"
+msgstr "Order ended or cancelled"
+
+#: UI/SelectedUnitPanelUI.cs
+msgid "Ожидаем самостоятельного решения"
+msgstr "Awaiting an independent decision"
+
+#: UI/SelectedUnitPanelUI.cs
+msgid "Колеблется"
+msgstr "Hesitating"
+
+#: UI/SelectedUnitPanelUI.cs
+msgid "Нет боевого намерения"
+msgstr "No combat intention"
+
+#: UI/SelectedUnitPanelUI.cs
+msgid "Выбор души: {0}"
+msgstr "Soul's choice: {0}"
+
+#: UI/SelectedUnitPanelUI.cs
+msgid "Сильнейший голос: {0}"
+msgstr "Strongest voice: {0}"
+
+#: Gameplay/Bodyguard.cs, AOS Engine/AOSEventHub.cs
+msgid "{0}: помнит помощь воина {1}. Это может повлиять на решение прийти ему на помощь."
+msgstr "{0}: remembers being helped by {1}. This may influence a future decision to help that warrior."
+
+#: Gameplay/Bodyguard.cs, AOS Engine/AOSEventHub.cs
+msgid "{0} принял удар вместо воина {1}."
+msgstr "{0} intercepted a blow meant for {1}."
+
+#: Gameplay/Bodyguard.cs, AOS Engine/AOSEventHub.cs
+msgid "{0} приняла удар вместо воина {1}."
+msgstr "{0} intercepted a blow meant for {1}."
+
+#: Core/RelationshipSystem.cs, AOS Engine/AOSEventHub.cs
+msgid "{0}: отношение к воину {1} улучшилось."
+msgstr "{0}: feels more positively toward {1}."
+
+#: Core/RelationshipSystem.cs, AOS Engine/AOSEventHub.cs
+msgid "{0}: отношение к воину {1} ухудшилось."
+msgstr "{0}: feels more negatively toward {1}."
+
+#: Core/RelationshipSystem.cs, AOS Engine/AOSEventHub.cs
+msgid "{0}: помнит предательство воина {1}. Это может повлиять на решение помочь ему в будущем."
+msgstr "{0}: remembers being betrayed by {1}. This may influence a future decision to help that warrior."
+
+#: UI/ScalesOverhead.cs
+msgid "Приказ: {0}. Выбор: {1}."
+msgstr "Order: {0}. Choice: {1}."
+
+#: UI/ScalesOverhead.cs
+msgid "Причина не установлена."
+msgstr "Cause not established."
+
+#: UI/ScalesOverhead.cs
+msgid "Причина: {0}"
+msgstr "Cause: {0}"
+
+#: UI/ScalesOverhead.cs
+msgid "Решающий голос: {0}"
+msgstr "Decisive voice: {0}"
+
+#: UI/ScalesOverhead.cs
+msgid "{0} — Суд души"
+msgstr "{0} — Soul Court"
+
+#: UI/ScalesOverhead.cs
+msgid "Свой выбор"
+msgstr "Own choice"
+
+#: AOS Engine/AOSWarriorWrapper.cs, Gameplay/DreamTutorialDirector.cs, UI/SelectedUnitPanelUI.cs
+msgid "Нет прохода"
+msgstr "No passage"
+
+#: AOS Engine/AOSWarriorWrapper.cs, Gameplay/DreamTutorialDirector.cs, UI/SelectedUnitPanelUI.cs
+msgid "Воин принял приказ, но не может добраться."
+msgstr "The warrior accepted the order but cannot reach the destination."
+
+#: AOS Engine/AOSWarriorWrapper.cs, Gameplay/DreamTutorialDirector.cs, UI/SelectedUnitPanelUI.cs
+msgid "Нет прохода. Воин принял приказ, но не может добраться."
+msgstr "No passage. The warrior accepted the order but cannot reach the destination."
+
+#: AOS Engine/AOSWarriorWrapper.cs, Gameplay/DreamTutorialDirector.cs, UI/SelectedUnitPanelUI.cs
+msgid "{0}: нет прохода. Воин принял приказ, но не может добраться."
+msgstr "{0}: no passage. The warrior accepted the order but cannot reach the destination."
+
+#: AOS Engine/AOSWarriorWrapper.cs, Gameplay/DreamTutorialDirector.cs, UI/SelectedUnitPanelUI.cs
+msgid "Выделите воина {0} и нажмите {1}, чтобы узнать, почему душа так решила."
+msgstr "Select {0} and press {1} to learn why the soul made that choice."
+
+#: Dialogue/TalkLines.cs, AOS Engine/MemoryRecord.cs, UI/GearPanel.cs
+msgid "Помню, кто мне помог: {0}."
+msgstr "I remember who helped me: {0}."
+
+#: Dialogue/TalkLines.cs, AOS Engine/MemoryRecord.cs, UI/GearPanel.cs
+msgid "Помню, как мне помогли."
+msgstr "I remember being helped."
+
+#: Dialogue/TalkLines.cs, AOS Engine/MemoryRecord.cs, UI/GearPanel.cs
+msgid "Помню, кому довелось помочь: {0}."
+msgstr "I remember whom I helped: {0}."
+
+#: Dialogue/TalkLines.cs, AOS Engine/MemoryRecord.cs, UI/GearPanel.cs
+msgid "Помню, как довелось помочь товарищу."
+msgstr "I remember helping a comrade."
+
+#: Dialogue/TalkLines.cs, AOS Engine/MemoryRecord.cs, UI/GearPanel.cs
+msgid "Помню, кто меня предал: {0}."
+msgstr "I remember who betrayed me: {0}."
+
+#: Dialogue/TalkLines.cs, AOS Engine/MemoryRecord.cs, UI/GearPanel.cs
+msgid "Помню, как меня предали."
+msgstr "I remember being betrayed."
+
+#: Dialogue/TalkLines.cs, AOS Engine/MemoryRecord.cs, UI/GearPanel.cs
+msgid "Помню предательство. Имя помню: {0}."
+msgstr "I remember the betrayal. I remember the name: {0}."
+
+#: Dialogue/TalkLines.cs, AOS Engine/MemoryRecord.cs, UI/GearPanel.cs
+msgid "Помню предательство."
+msgstr "I remember the betrayal."
+
+#: Dialogue/TalkLines.cs, AOS Engine/MemoryRecord.cs, UI/GearPanel.cs
+msgid "Помню гибель товарища: {0}."
+msgstr "I remember the death of a comrade: {0}."
+
+#: Dialogue/TalkLines.cs, AOS Engine/MemoryRecord.cs, UI/GearPanel.cs
+msgid "Помню гибель товарища."
+msgstr "I remember the death of a comrade."
+
+#: Dialogue/TalkLines.cs, AOS Engine/MemoryRecord.cs, UI/GearPanel.cs
+msgid "Помню, кто убил моего товарища: {0}."
+msgstr "I remember who killed my comrade: {0}."
+
+#: Dialogue/TalkLines.cs, AOS Engine/MemoryRecord.cs, UI/GearPanel.cs
+msgid "Помню, как убили моего товарища."
+msgstr "I remember my comrade being killed."
+
+#: Dialogue/TalkLines.cs, AOS Engine/MemoryRecord.cs, UI/GearPanel.cs
+msgid "Помню своего убийцу: {0}."
+msgstr "I remember my killer: {0}."
+
+#: Dialogue/TalkLines.cs, AOS Engine/MemoryRecord.cs, UI/GearPanel.cs
+msgid "Помню свою смерть."
+msgstr "I remember my death."
+
+#: Dialogue/TalkLines.cs, AOS Engine/MemoryRecord.cs, UI/GearPanel.cs
+msgid "Мне нечего рассказать."
+msgstr "I have nothing to tell."
+
+#: Dialogue/TalkLines.cs, AOS Engine/MemoryRecord.cs, UI/GearPanel.cs
+msgid "3 · Что ты помнишь о товарищах?"
+msgstr "3 · What do you remember about your comrades?"
+
+#: Dialogue/TalkLines.cs, AOS Engine/MemoryRecord.cs, UI/GearPanel.cs
+msgid "4 · Что ты помнишь о товарищах?"
+msgstr "4 · What do you remember about your comrades?"

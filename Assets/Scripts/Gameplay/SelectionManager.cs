@@ -75,7 +75,7 @@ namespace Sinbinder.Gameplay
             // switched the jar AND opened the Court (review 16.11).
             if (Sinbinder.Core.Controls.Down(Sinbinder.Core.Act.Review) && !SoulCourt.Sitting &&
                 (DreamTutorialDirector.Instance == null ||
-                 DreamTutorialDirector.StageName == "Finished"))
+                 DreamTutorialDirector.CanReviewCourt))
             {
                 ReviewLastCommand();
                 return;
@@ -312,6 +312,7 @@ namespace Sinbinder.Gameplay
                 chosen = warrior;
             }
 
+            if (chosen == null) chosen = UI.ScalesOverhead.SoleVisibleReview();
             if (chosen == null)
             {
                 Notice(Core.Loc.T("Для суда выберите одного живого воина."));
@@ -319,16 +320,14 @@ namespace Sinbinder.Gameplay
             }
 
             var mind = chosen.GetComponent<AOS.AOSWarriorWrapper>();
-            if (mind == null || mind.LastContext == null ||
-                mind.LastDecisionBallot == null || mind.LastDecisionBallot.Count == 0)
+            if (mind != null && mind.OrderBlocked)
             {
-                Notice(Core.Loc.T("У выбранного воина ещё нет записанного решения."));
+                Notice(Core.Loc.T("Нет прохода. Воин принял приказ, но не может добраться."));
                 return;
             }
-
-            if (!mind.LastContext.HasCommand)
+            if (mind == null || !mind.TryGetOrderReview(out var review, out bool historical))
             {
-                Notice(Core.Loc.T("Последнее решение принято без приказа. Для него нужен суд самостоятельного поступка."));
+                Notice(Core.Loc.T("У выбранного воина ещё нет записанного решения по приказу."));
                 return;
             }
 
@@ -345,15 +344,14 @@ namespace Sinbinder.Gameplay
                 return;
             }
 
-            Notice(Core.Loc.F("Суд души: последнее решение воина {0}.",
-                Core.Loc.Name(chosen.DisplayName)));
-            bool showFullCourt = Input.GetKey(KeyCode.LeftShift) ||
-                                 Input.GetKey(KeyCode.RightShift);
-            StartCoroutine(SoulCourt.Convene(chosen, mind.NaturalDecisionDetail,
-                mind.LastContext, mind.LastDecisionOrderKind, brief: !showFullCourt,
-                originalVotes: mind.LastDecisionBallot,
-                compelledByWhisper: mind.LastWhisperCompelled,
-                force: true));
+            Notice(historical
+                ? Core.Loc.F("Суд души: прошлый приказ воина {0}.", Core.Loc.Name(chosen.DisplayName))
+                : Core.Loc.F("Суд души: последнее решение воина {0}.", Core.Loc.Name(chosen.DisplayName)));
+            StartCoroutine(SoulCourt.Convene(chosen, review.Natural,
+                review.Context, review.Kind, brief: false,
+                originalVotes: review.Ballot,
+                compelledByWhisper: review.Compelled,
+                force: true, historicalOrder: historical));
         }
 
         // ---------- голос Греховода ----------

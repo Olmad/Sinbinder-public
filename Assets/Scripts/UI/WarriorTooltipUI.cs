@@ -232,13 +232,15 @@ namespace Sinbinder.UI
                 // that the external whisper changed what actually happened.
                 var actualVote = hasDecision && wrapper.LastWhisperCompelled
                     ? wrapper.NaturalDecisionDetail : hasDecision ? wrapper.LastDecisionDetail : default;
-                _text.text = waitingForCommand
+                bool blocked = wrapper != null && wrapper.OrderBlocked;
+                _text.text = blocked ? Core.Loc.T("Нет прохода. Воин принял приказ, но не может добраться.")
+                    : waitingForCommand
                     ? Core.Loc.T("Новый приказ отдан. Ожидаем решения воина.")
                     : hasDecision
                         ? PhraseGenerator.Explain(warrior, wrapper.LastContext, actualVote)
                         : string.Empty;
                 // Весы — языком суда из сна: кто за приказ, кто против, цветами голосов (63-TEACHING, п. 4).
-                if (hasDecision && !waitingForCommand)
+                if (hasDecision && !waitingForCommand && !blocked)
                 {
                     // A context alone is not a complete visual cache key: hovering
                     // another warrior (or compelling this verdict) must not reuse

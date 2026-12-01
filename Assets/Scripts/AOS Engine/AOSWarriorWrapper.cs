@@ -40,6 +40,50 @@ namespace Sinbinder.AOS
         /// <summary>Контекст последнего решения. Нужен генератору фраз.</summary>
         public DecisionContext LastContext { get; private set; }
 
+        // A review is not the live decision. Keep one actual ordered vote
+        // even after the command finishes and ordinary camp ticks resume.
+        public sealed class OrderReview
+        {
+            public readonly Decision Natural;
+            public readonly DecisionContext Context;
+            public readonly IReadOnlyList<Vote> Ballot;
+            public readonly CommandKind Kind;
+            public readonly bool Compelled;
+
+            internal OrderReview(Decision natural, DecisionContext context,
+                IReadOnlyList<Vote> ballot, CommandKind kind, bool compelled)
+            {
+                Natural = natural;
+                Context = context;
+                Ballot = ballot;
+                Kind = kind;
+                Compelled = compelled;
+            }
+        }
+
+        private readonly OrderReviewHistory<OrderReview> _orderReview = new();
+        public OrderReview LatestOrderedVote { get; private set; }
+        public bool PrepareDisplayedReview(OrderReview review) => _orderReview.PrepareDisplay(review);
+        public bool PinDisplayedReview(OrderReview review) => _orderReview.Pin(review);
+        public void CancelDisplayedReview(OrderReview review) => _orderReview.CancelDisplay(review);
+
+        private bool _orderedMoveRequested, _pathFailed;
+        private uint _orderedMoveRevision, _pathFailureRevision;
+        private Vector3 _orderedMoveTarget;
+        private float _pathNoticeUntil;
+        public bool OrderBlocked => _warrior != null && _pathFailed &&
+            OrderIntegrity.RelevantPathFailure(_pathFailureRevision, _warrior.CommandRevision, _warrior.HasCommand);
+        public bool NoPassageNotice => OrderBlocked && Time.unscaledTime < _pathNoticeUntil;
+
+        public bool TryGetOrderReview(out OrderReview review, out bool historical)
+        {
+            review = null;
+            historical = false;
+            return _warrior != null && !_warrior.IsDead && _warrior.Team == Team.Player &&
+                !OrderBlocked && _orderReview.TryGet(_warrior.HasCommand, _warrior.CommandRevision,
+                    out review, out historical);
+        }
+
         // Identity of the exact context used by the last AOS evaluation.
         // The UI-facing LastContext above is a copy, never an event identity.
         private DecisionContext _lastDecisionSourceContext;
@@ -124,6 +168,20 @@ namespace Sinbinder.AOS
             LastDecisionDetail = decision;
             LastDecision = decision.Action;
 
+            // The per-tick list and context copy above are replaced, not
+            // reused. Keep their original references as a single record.
+            if (context.HasCommand && ballot != null && ballot.Count > 0)
+            {
+                LatestOrderedVote = new OrderReview(NaturalDecisionDetail, LastContext,
+                        ballot.AsReadOnly(), LastDecisionOrderKind, LastWhisperCompelled);
+                _orderReview.Record(true, LastDecisionCommandRevision, LatestOrderedVote);
+                if (decision.RefusedCommand || decision.Hesitated)
+                {
+                    _pathFailed = false;
+                    CourtCaller.Present(_warrior, decision, context);
+                }
+            }
+
             // Зовут на себя, а решено бить — кого? Решают те же голоса
             // (BehaviourResolver.TakesBait): ведётся — бьёт зовущего.
             _bait = null;
@@ -176,6 +234,9 @@ namespace Sinbinder.AOS
                 LastWhisperCompelled,
                 _warrior != null && Gameplay.Whisper.Persuaded(_warrior)))
                 action = ActionType.ObeyCommand;
+
+            if (action != ActionType.ObeyCommand || !_warrior.HasCommand)
+                _orderedMoveRequested = false;
 
             // Охотник без врага рядом идёт к своей цели, что бы ни выбрал голос
             // (HunterGoal): первая волна — к костру, вторая — по следу
@@ -295,6 +356,35 @@ namespace Sinbinder.AOS
         /// <summary>Удар по трону или двери — раз в столько секунд.</summary>
         private const float SiegeBeat = 1.3f;
 
+        // Report the execution obstacle separately from the recorded vote.
+        // Check a previous actual request before issuing another SetDestination,
+        // which can temporarily make the path pending again.
+        private bool OrderedMove(UnitMover mover, Vector3 to, float reach)
+        {
+            if (mover == null) return false;
+            uint revision = _warrior.CommandRevision;
+            bool same = _orderedMoveRequested && revision == _orderedMoveRevision &&
+                (to - _orderedMoveTarget).sqrMagnitude < 0.25f;
+            bool blocked = same && mover.ConfirmedNoPassage(to, reach);
+            if (blocked)
+            {
+                bool first = !_pathFailed || _pathFailureRevision != revision;
+                _pathFailed = true;
+                _pathFailureRevision = revision;
+                _pathNoticeUntil = Time.unscaledTime + 5f;
+                if (first && _warrior.Team == Team.Player)
+                    FindFirstObjectByType<UI.BattleLogUI>()?.Write(
+                        Loc.F("{0}: нет прохода. Воин принял приказ, но не может добраться.", Loc.Name(_warrior.DisplayName)));
+            }
+            else if (!same || mover.IsMoving || Vector3.Distance(transform.position, to) <= reach)
+                _pathFailed = false;
+            _orderedMoveRequested = true;
+            _orderedMoveRevision = revision;
+            _orderedMoveTarget = to;
+            mover.CommandMove(to);
+            return blocked;
+        }
+
         private void ExecuteCommand()
         {
             var cmd = _warrior.Command;
@@ -329,7 +419,9 @@ namespace Sinbinder.AOS
                             // и в досягаемости: упирался в цель грудью (п. 8 отзыва 21.10).
                             if (mover != null)
                             {
-                                if (reach) mover.Stop(); else mover.CommandMove(cmd.Target.transform.position);
+                                if (reach) { _pathFailed = false; mover.Stop(); }
+                                else OrderedMove(mover, cmd.Target.transform.position,
+                                    autoAttack != null ? autoAttack.Reach : 2f);
                             }
                             // Деяние за убийство — когда клинок дойдёт (AutoAttack.Land).
                             if (reach) autoAttack.ForceAttack(dmg);
@@ -353,13 +445,13 @@ namespace Sinbinder.AOS
                 // для характера и что считать его исполнением.
                 case CommandKind.Move:
                 case CommandKind.FallBack:
-                    if (mover != null) mover.CommandMove(cmd.Point);
+                    bool moveBlocked = OrderedMove(mover, cmd.Point, 1.5f);
                     // Дошёл — приказ исчерпан. Или дошёл, докуда пускают: точка
                     // в предмете или за толпой (22 октября: такие приказы висели
                     // вечно и выводили воина из жизни лагеря — «со временем всё
                     // замирает», отзыв автора п. 16).
                     if (Vector3.Distance(transform.position, cmd.Point) < 1.5f
-                        || (mover != null && Time.time - cmd.IssuedAt > 1f && mover.Arrived))
+                        || (Time.time - cmd.IssuedAt > 1f && (moveBlocked || (mover != null && mover.Arrived))))
                         _warrior.ClearCommand();
                     break;
 
@@ -367,16 +459,16 @@ namespace Sinbinder.AOS
                 // уже решение голоса, а не маршрут.
                 case CommandKind.Patrol:
                     var leg = cmd.Back ? cmd.From : cmd.Point;
-                    if (mover != null) mover.CommandMove(leg);
+                    OrderedMove(mover, leg, 1.5f);
                     if (Vector3.Distance(transform.position, leg) < 1.5f) _warrior.TurnPatrol();
                     break;
 
                 // Атака с ходу: идти в точку. Бить по дороге — дело голоса,
                 // и удар приказ исполняет (DecisionContext.SatisfiedBy).
                 case CommandKind.AttackMove:
-                    if (mover != null) mover.CommandMove(cmd.Point);
+                    bool attackMoveBlocked = OrderedMove(mover, cmd.Point, 1.5f);
                     if (Vector3.Distance(transform.position, cmd.Point) < 1.5f
-                        || (mover != null && Time.time - cmd.IssuedAt > 1f && mover.Arrived))
+                        || (Time.time - cmd.IssuedAt > 1f && (attackMoveBlocked || (mover != null && mover.Arrived))))
                         _warrior.ClearCommand();
                     break;
 

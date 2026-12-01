@@ -448,13 +448,16 @@ namespace Sinbinder.UI
             Flame(soul);
 
             var wrapper = who.GetComponent<AOSWarriorWrapper>();
-            bool canReviewOrder = wrapper != null && wrapper.LastContext != null &&
-                (!who.HasCommand || wrapper.HasCurrentCommandDecision) &&
-                wrapper.LastContext.HasCommand && wrapper.LastDecisionBallot != null &&
-                wrapper.LastDecisionBallot.Count > 0;
+            bool historical = false;
+            bool canReviewOrder = wrapper != null &&
+                wrapper.TryGetOrderReview(out _, out historical);
             Set(_voicesTitle,
                 Grammar.For(who.Gender, Loc.T("Что тянет его сейчас")) +
-                (canReviewOrder ? Loc.T(" · U — Суд решения") : ""), Bone);
+                (canReviewOrder
+                    ? " · " + (historical
+                        ? Loc.F("{0} — прошлый Суд", Controls.Name(Act.Review))
+                        : Loc.F("{0} — Суд решения", Controls.Name(Act.Review)))
+                    : ""), Bone);
             if (wrapper == null || wrapper.LastContext == null)
             {
                 Voice(null, Loc.T("Пока молчит"), "", Faint, 22);
@@ -462,6 +465,13 @@ namespace Sinbinder.UI
                     Order(Loc.T("Приказ отдан — решение ожидается"), "", true);
                 else
                     Order(Loc.T("Приказа нет"), "", false);
+                return;
+            }
+
+            if (wrapper.OrderBlocked)
+            {
+                Voice(null, Loc.T("Нет прохода"), Loc.T("Воин принял приказ, но не может добраться."), Faint, 27);
+                Order(Loc.T("Нет прохода"), "", true);
                 return;
             }
 
@@ -477,13 +487,44 @@ namespace Sinbinder.UI
             var context = wrapper.LastContext;
             bool ordered = who.Command.IsSet && context.HasCommand;
 
+            // A completed/cancelled order may still be the last live vote
+            // for one tick. Its Court is available above, but its cause is
+            // not the warrior's present autonomous intention.
+            if (!who.HasCommand && context.HasCommand)
+            {
+                Voice(null, Loc.T("Приказ завершён или снят"),
+                    Loc.T("Ожидаем самостоятельного решения"), Faint, 27);
+                Order(Loc.T("Приказа нет"), "", false);
+                return;
+            }
+
+            if (!ordered)
+            {
+                // Show the selected action first, not just the loudest
+                // module. It is a choice, not proof of execution. Idle
+                // can also be followed by ordinary camp movement.
+                string choice = decision.Hesitated ? Loc.T("Колеблется")
+                    : decision.Action == ActionType.Idle ? Loc.T("Нет боевого намерения")
+                    : Loc.F("Выбор души: {0}", PhraseGenerator.Doing(decision.Action));
+                string reason = decision.Hesitated
+                    ? PhraseGenerator.Explain(who, context, decision)
+                    : PhraseGenerator.Reason(who, context, decision);
+                var sin = SinOf(decision.TopModule);
+                Voice(sin.HasValue ? SinPalette.Of(sin.Value) : (Color?)null,
+                    choice, reason, Bone, 27);
+                string voice = string.IsNullOrEmpty(decision.TopModule)
+                    ? "" : Loc.F("Сильнейший голос: {0}", VoiceName(decision.TopModule, soul));
+                Order(Loc.T("Приказа нет"), voice, false);
+                return;
+            }
+
             // The whisper is an EXTERNAL bargain, not a fourteenth AOS
             // voice and not free loyalty. Show the difference to the player.
             if (ordered && wrapper.LastWhisperCompelled)
             {
                 Voice(null, Loc.T("Поддался шёпоту"),
                     Loc.T("Голоса души спорили, но уговор изменил поступок."), Bone, 27);
-                Order(Loc.T("Исполняет уговорённый приказ"),
+                Order(Loc.T("Согласился исполнить приказ"),
                     Loc.T("Шёпот действует только на этот приказ."), true);
                 return;
             }
@@ -497,8 +538,8 @@ namespace Sinbinder.UI
                 // что он делает, тише — что в нём сейчас никто не спорит.
                 string doing = PhraseGenerator.Doing(decision.Action);
                 Voice(null, string.IsNullOrEmpty(doing) ? "" : char.ToUpper(doing[0]) + doing.Substring(1),
-                      Grammar.For(who.Gender, Loc.T("ничто в нём сейчас не спорит с приказом")), Muted, 30);
-                Order(Loc.T("Исполняет приказ"),
+                      Loc.T("В голосовании победило подчинение."), Muted, 30);
+                Order(Loc.T("Выбрано подчинение"),
                       Grammar.For(who.Gender, Loc.T("решил послушаться")), true);
                 return;
             }
@@ -530,12 +571,6 @@ namespace Sinbinder.UI
                       Loc.F("{0} {1}", VoiceName(module, soul), Loudness(decision)),
                       PhraseGenerator.Reason(who, context, decision),
                       Bone, decision.Hesitated ? 30 : 34);
-            }
-
-            if (!ordered)
-            {
-                Order(Loc.T("Приказа нет"), Grammar.For(who.Gender, Loc.T("Он решает сам")), false);
-                return;
             }
 
             string suggestion = AOSDecisionAdvice.NextShort(decision, context);

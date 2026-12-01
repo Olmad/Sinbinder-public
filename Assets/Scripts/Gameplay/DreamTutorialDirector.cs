@@ -44,6 +44,11 @@ namespace Sinbinder.Gameplay
 
         /// <summary>Шаг сна — для прогона (DreamWalkthrough) и отчёта.</summary>
         public static string StageName => Instance != null ? Instance._stage.ToString() : "";
+        // The first required Court remains intact. After it, a manual
+        // review never competes with a guided hold or scripted Court.
+        public static bool CanReviewCourt => Instance == null ||
+            Instance._stage == Stage.Finished ||
+            (Instance._courts > 0 && !Instance._courtRunning && !Instance._handBusy && !Lesson.Holding);
 
         // [AOS-5M] — вехи первых пяти минут для вечернего теста (ветка ботов, 16.11): от кнопки
         // «Новая игра», а не от первого кадра сна. На игру не влияют — только строки журнала.
@@ -1953,6 +1958,7 @@ namespace Sinbinder.Gameplay
         // крест — служивший Ордену. Ворота — когда все пять горят разом (короткое удержание).
         // Стражей складывает генератор с ролями §17.1; встанет ли страж — решает его душа.
         private bool _sealsOpen, _sealsAsked, _escortedToSeals, _raiseOffered, _fallenSpawned;
+        private bool _brothersReviewTaught;
         private readonly bool[] _sealLit = new bool[5];
         private readonly Warrior[] _sealOn = new Warrior[5];
         private float _sealHeld;
@@ -2022,6 +2028,31 @@ namespace Sinbinder.Gameplay
             return false;
         }
 
+        // Observe the first real explainable vote by either raised brother.
+        // Obedience is just as valid as refusal. No scripted orders, votes,
+        // changes to the soul, or extra condition on opening the seals.
+        private void TeachBrothersReview()
+        {
+            if (_brothersReviewTaught || !CanReviewCourt) return;
+            foreach (var first in _raised)
+            {
+                if (!EligibleSealWarrior(first)) continue;
+                foreach (var second in _raised)
+                {
+                    if (first == second || !EligibleSealWarrior(second)) continue;
+                    bool kin = SoulData.Kindred(first.Soul, second.Soul);
+                    if (!kin) continue;
+                    var mind = first.GetComponent<AOS.AOSWarriorWrapper>();
+                    bool recorded = mind != null && mind.TryGetOrderReview(out _, out _);
+                    if (!AOS.OrderIntegrity.MayTeachReview(true, kin, recorded, _brothersReviewTaught)) continue;
+                    _brothersReviewTaught = true;
+                    Log(Loc.F("Выделите воина {0} и нажмите {1}, чтобы узнать, почему душа так решила.",
+                        Loc.Name(first.DisplayName), Controls.Name(Act.Review)));
+                    return;
+                }
+            }
+        }
+
         private void Seals()
         {
             if (_sealsOpen) return;
@@ -2057,6 +2088,7 @@ namespace Sinbinder.Gameplay
             }
             Place(_zombie);
             foreach (var r in _raised) Place(r);
+            TeachBrothersReview();
 
             var road = DreamRoad.Instance;
             _sealLit[0] = OnSeal(me, DreamRoad.LordSealAt);

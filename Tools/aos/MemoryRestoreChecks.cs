@@ -100,6 +100,23 @@ internal static class MemoryRestoreChecks
                   MemoryProcessor.Snapshot(allowed).Single(m => m.TargetPersonId == "person-b").Importance == 0.7f,
                 "known person cannot inherit a legacy memory merely by sharing its body address");
 
+            check(!system.HasVividMemoryOf("incoming", historical.EventType, "missing") &&
+                  !system.HasVividMemoryOf("incoming", historical.EventType, "") &&
+                  !system.HasVividMemoryOf("missing", historical.EventType, "collision") &&
+                  !system.HasVividMemoryOf("incoming", "WrongEvent", "collision"),
+                "consequence notice cannot invent a memory or confuse its participant or event");
+            check(system.HasVividMemoryOf("incoming", historical.EventType, "collision"),
+                "known matching vivid memory permits a consequence notice");
+            MemoryProcessor.RegisterBodyIdentity("collision", "third-person");
+            check(!system.HasVividMemoryOf("incoming", historical.EventType, "collision"),
+                "ambiguous body never permits a consequence notice");
+            system.CreateMemoryById("incoming", "Faded", "faded-target", EmotionType.Joy, 0f);
+            check(!system.HasVividMemoryOf("incoming", "Faded", "faded-target"),
+                "faded memory is not described as active");
+            system.CreateMemoryById("incoming", "AllySavedMe", "legacy-rescuer", EmotionType.Joy, 0.9f);
+            check(system.HasVividMemoryOf("incoming", "AllySavedMe", "legacy-rescuer"),
+                "real legacy rescue memory is visible");
+
             // Positive controls: legacy repetition remains valid, and known
             // identity is recognized across bodies, with normal recency update.
             system.CreateMemoryById("incoming", "LegacyRepeat", "legacy-only", EmotionType.Joy, 0.6f);
@@ -136,6 +153,68 @@ internal static class MemoryRestoreChecks
             });
             check(live.ProjectTarget(returned).TargetID == "new-a" && live.TargetID == "collision",
                 "unique returning person resolves to current body while original memory remains intact");
+
+            // Actual RelationshipSystem reads the actual stored memory. A
+            // rescue changes one directed relationship, not automatically
+            // its reverse; a second identical event at the same time does
+            // not manufacture a second change.
+            var relation = new RelationshipSystem(system);
+            Loc.Use("ru", null);
+            float? before = relation.ReadForNotice("notice-owner", "notice-target");
+            system.CreateMemoryById("notice-owner", "AllySavedMe", "notice-target", EmotionType.Joy, 0.9f);
+            float? after = relation.ReadForNotice("notice-owner", "notice-target");
+            check(before == 0f && after > before &&
+                RelationshipSystem.DescribeChange("Ивар", "Карган", before, after) ==
+                "Ивар: отношение к воину Карган улучшилось.",
+                "real rescue memory improves directed relation and explains it in RU");
+            check(relation.ReadForNotice("notice-target", "notice-owner") == 0f &&
+                relation.ReadForNotice("notice-owner", "stranger") == 0f,
+                "rescue notice must not invent reciprocal or unrelated relation change");
+            system.CreateMemoryById("notice-owner", "AllySavedMe", "notice-target", EmotionType.Joy, 0.9f);
+            check(RelationshipSystem.DescribeChange("Ивар", "Карган", after,
+                relation.ReadForNotice("notice-owner", "notice-target")) == "",
+                "same-time identical rescue does not falsely announce another change");
+            system.CreateMemoryById("notice-owner", "AllyBetrayedMe", "notice-target", EmotionType.Anger, 1f);
+            float? betrayed = relation.ReadForNotice("notice-owner", "notice-target");
+            check(betrayed < after && RelationshipSystem.DescribeChange("Ивар", "Карган", after, betrayed) ==
+                "Ивар: отношение к воину Карган ухудшилось.",
+                "real betrayal memory worsens directed relation and explains it in RU");
+            check(new RelationshipSystem(null).ReadForNotice("owner", "target") == null &&
+                relation.ReadForNotice("owner", "") == null && relation.ReadForNotice("owner", "owner") == null &&
+                RelationshipSystem.DescribeChange("A", "B", null, 1f) == "" &&
+                RelationshipSystem.DescribeChange("A", "B", float.NaN, 1f) == "" &&
+                RelationshipSystem.DescribeChange("A", "B", 1f, float.PositiveInfinity) == "",
+                "missing or invalid relation data never becomes a player-facing claim");
+            Loc.Use("en", File.ReadAllText(Path.Combine(root, "Assets/Resources/Lang/en.txt")));
+            check(RelationshipSystem.DescribeChange("Ivar", "Kargan", before, after) ==
+                "Ivar: feels more positively toward Kargan." &&
+                RelationshipSystem.DescribeChange("Ivar", "Kargan", after, betrayed) ==
+                "Ivar: feels more negatively toward Kargan.",
+                "actual English catalog explains both directions without numbers");
+
+            // Real memory ledger, real dialogue formatter: no extra story
+            // state or synthetic memory. Strongest means absolute strength.
+            Loc.Use("ru", null);
+            system.CreateMemoryById("talk-owner", "AllySavedMe", "rescuer", EmotionType.Joy, 0.7f);
+            system.CreateMemoryById("talk-owner", "UnknownEvent", "stranger", EmotionType.Anger, 1f);
+            var social = system.GetMemoriesById("talk-owner");
+            check(MemoryRecord.DescribeStrongestSocial(social, Time.time, _ => "Карган") ==
+                "Помню, кто мне помог: Карган.", "dialogue exposes actual strongest supported memory");
+            check(MemoryRecord.DescribeStrongestSocial(social, Time.time, _ => null) ==
+                "Помню, как мне помогли.", "unresolved person is not misnamed");
+            system.CreateMemoryById("talk-owner", "AllyBetrayedMe", "traitor", EmotionType.Anger, 0.9f);
+            social = system.GetMemoriesById("talk-owner");
+            check(MemoryRecord.DescribeStrongestSocial(social, Time.time, row => row.TargetID) ==
+                "Помню, кто меня предал: traitor.", "negative memory competes by magnitude");
+            check(MemoryRecord.DescribeStrongestSocial(social, Time.time + 100000f, _ => "wrong") == "" &&
+                MemoryRecord.DescribeStrongestSocial(null, Time.time, _ => "wrong") == "",
+                "forgotten or absent memories never generate a story");
+            var untouched = MemoryProcessor.Snapshot(null).Count;
+            MemoryRecord.DescribeStrongestSocial(social, Time.time, _ => "Карган");
+            check(MemoryProcessor.Snapshot(null).Count == untouched, "repeated questions do not create memories");
+            Loc.Use("en", File.ReadAllText(Path.Combine(root, "Assets/Resources/Lang/en.txt")));
+            check(MemoryRecord.DescribeStrongestSocial(social, Time.time, _ => "Kargan") ==
+                "I remember who betrayed me: Kargan.", "social memory dialogue translates through actual catalog");
 
             MemoryProcessor.ForgetAll();
             check(MemoryProcessor.Snapshot(null).Count == 0, "new game discards every accumulated memory");

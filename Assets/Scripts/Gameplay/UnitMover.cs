@@ -108,6 +108,23 @@ namespace Sinbinder.Gameplay
             && (!_agent.hasPath || _agent.remainingDistance <= _agent.stoppingDistance + 0.3f)
             && _agent.velocity.sqrMagnitude < 0.01f;
 
+        /// <summary>Confirm an obstruction, not a mere delay. This extra
+        /// query only runs for a previous request that has stopped short.
+        /// A partial route whose endpoint is in reach is still usable.</summary>
+        public bool ConfirmedNoPassage(Vector3 destination, float reach)
+        {
+            if (_agent == null || !_agent.enabled || !_agent.isOnNavMesh ||
+                !Arrived || (_pathTo - destination).sqrMagnitude >= 0.25f ||
+                Vector3.Distance(transform.position, destination) <= reach) return false;
+            var path = new NavMeshPath();
+            bool found = _agent.CalculatePath(destination, path);
+            bool complete = path.status == NavMeshPathStatus.PathComplete;
+            var corners = path.corners;
+            bool endInReach = found && path.status == NavMeshPathStatus.PathPartial &&
+                corners.Length > 0 && Vector3.Distance(corners[corners.Length - 1], destination) <= reach;
+            return AOS.OrderIntegrity.ConfirmedNoPassage(true, true, false, found, complete, endInReach);
+        }
+
         public void CommandMove(Vector3 destination)
         {
             if (_self != null && _self.IsDead) return;
