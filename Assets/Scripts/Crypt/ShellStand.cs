@@ -39,7 +39,7 @@ namespace Sinbinder.Crypt
 
         protected override string Hint
             => CryptHands.Empty
-                ? Loc.F("{0} — взять на {1}.", Flat(Label), _key)
+                ? Loc.F("{0} — взять на {1}.", Flat(Label), InteractionKey)
                 : Loc.F("{0}. В руках {1}.", Flat(Label), CryptHands.What);
 
         protected override void Use()

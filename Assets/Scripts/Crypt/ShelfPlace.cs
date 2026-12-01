@@ -33,7 +33,7 @@ namespace Sinbinder.Crypt
         public override string Label => Loc.T("Свободное место");
 
         protected override string Hint
-            => Loc.F("Поставить сюда {0} — нажмите {1}.", Loc.Name(CryptHands.Soul?.Name), _key);
+            => Loc.F("Поставить сюда {0} — нажмите {1}.", Loc.Name(CryptHands.Soul?.Name), InteractionKey);
 
         protected override void Use()
         {

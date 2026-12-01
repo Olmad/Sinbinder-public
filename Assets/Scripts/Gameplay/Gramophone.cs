@@ -47,11 +47,16 @@ namespace Sinbinder.Gameplay
         /// <summary>Граммофон рядом с Греховодом. Нет — null.</summary>
         public static Gramophone Nearest()
         {
-            if (!SinbinderPlayer.Exists) return null;
+            foreach (var g in InReach()) return g;
+            return null;
+        }
+
+        public static System.Collections.Generic.IEnumerable<Gramophone> InReach()
+        {
+            if (!SinbinderPlayer.Exists) yield break;
             foreach (var g in Live)
                 if (g != null && CampFocus.GroundDistance(SinbinderPlayer.Where, g.transform.position) <= Reach)
-                    return g;
-            return null;
+                    yield return g;
         }
 
         /// <summary>Лежит ли эта пластинка на каком-нибудь граммофоне (полка её тогда не показывает).</summary>

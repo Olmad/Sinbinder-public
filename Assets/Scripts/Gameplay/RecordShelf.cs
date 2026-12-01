@@ -86,14 +86,14 @@ namespace Sinbinder.Gameplay
                 if (_discs[k] == null) continue;
                 var at = transform.TransformPoint(new Vector3(FirstX + k * Step, 0f, 0f)) + up * DiscMiddle;
                 string title = Loc.T(r.Title);
-                offer(Gaze.Miss(at, 0.06f),
+                offer(Gaze.Miss(_discs[k].transform, at, 0.06f),
                       RecordHands.Empty ? Loc.F("F — взять: {0}", title) : Loc.F("F — поменять на: {0}", title),
                       () => Take(r));
             }
 
             if (RecordHands.Empty) return;
             var gap = transform.TransformPoint(new Vector3(FirstX + _shown.Count * Step + 0.04f, 0f, 0f)) + up * DiscMiddle;
-            offer(Gaze.Miss(gap, 0.12f), Loc.T("F — поставить пластинку на полку"), PutBack);
+            offer(Gaze.Miss(transform, gap, 0.12f), Loc.T("F — поставить пластинку на полку"), PutBack);
         }
 
         /// <summary>Что стоит на полке по порядку слева — для учебника и прогона.</summary>

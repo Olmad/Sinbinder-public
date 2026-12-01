@@ -350,6 +350,8 @@ namespace Sinbinder.Gameplay
     public static class Gaze
     {
         public static float Miss(UnityEngine.Vector3 p,float radius)=>0f;
+        // The ECA tests exercise event dispatch, not camera or physics.
+        public static float Miss(UnityEngine.Transform target)=>0f;
     }
     public static class SinbinderPlayer
     {

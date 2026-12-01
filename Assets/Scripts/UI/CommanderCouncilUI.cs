@@ -224,13 +224,15 @@ namespace Sinbinder.UI
                 Greet();
             }
 
-            if (!Sinbinder.Core.Controls.Down(Sinbinder.Core.Act.Interact)) return;
+        }
 
-            // F, набранная в консоли (~), — буква, а не «открыть совет».
-            if (Dev.CheatConsole.Open) return;
-            if (GearPanel.Open) return;
-
-            Open();
+        public static void OfferInteractions(System.Action<float, string, System.Action> offer)
+        {
+            if (offer == null) return;
+            var council = FindFirstObjectByType<CommanderCouncilUI>();
+            if (council == null || !council.isActiveAndEnabled || council._done ||
+                !council._summoned || council._ball == null || !council._ball.PlayerIsClose()) return;
+            offer(Gaze.Miss(council._ball.transform), Loc.T("F — открыть совет"), council.Open);
         }
 
         /// <summary>

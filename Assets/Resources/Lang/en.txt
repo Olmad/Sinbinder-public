@@ -17692,3 +17692,19 @@ msgstr "Your staff is always in your hand. There is a practice dummy by the road
 #. нет в коде
 msgid "Впереди у дороги — чучело: подойдите к нему."
 msgstr "There is a practice dummy by the road ahead: approach it."
+
+#: Gameplay/DreamRoadMap.cs, UI/CommanderCouncilUI.cs
+msgid "F — опустить мост"
+msgstr "F — lower the bridge"
+
+#: Gameplay/DreamRoadMap.cs, UI/CommanderCouncilUI.cs
+msgid "F — поднять мост"
+msgstr "F — raise the bridge"
+
+#: Gameplay/DreamRoadMap.cs, UI/CommanderCouncilUI.cs
+msgid "F — открыть совет"
+msgstr "F — open the council"
+
+#: Gameplay/DreamTutorialDirector.cs
+msgid "F — открыть ворота склепа"
+msgstr "F — open the crypt gate"

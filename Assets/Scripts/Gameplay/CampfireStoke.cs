@@ -201,6 +201,8 @@ namespace Sinbinder.Gameplay
 
         private static bool HandsFree() => RecordHands.Empty && !Remains.Carrying;
 
+        public Transform PileVisual => _pile;
+        public Transform FireVisual => transform.parent != null ? transform.parent : transform;
         public Vector3 PileCentre => _pile.position + Vector3.up * 0.35f;
         public string PilePrompt => Loc.T("F — взять полено");
 

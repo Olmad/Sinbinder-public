@@ -166,21 +166,21 @@ namespace Sinbinder.UI
             else _instance.TryOpen();
         }
 
-        void Update()
+        // The camera updates in Update; evaluate the actual final reticle in LateUpdate.
+        void LateUpdate()
         {
-            Prompt();
-
             if (!_open)
             {
-                if (Sinbinder.Core.Controls.Down(Sinbinder.Core.Act.Inventory)) TryOpen();
-                // У стола совета и у стола с картами F — их (Gameplay.CardTable):
-                // за картами стоят люди, и без этой оговорки F заговаривал бы
-                // с тем, на кого смотришь, вместо того чтобы подсесть.
-                else if (Sinbinder.Core.Controls.Down(Sinbinder.Core.Act.Interact) && RatBanner.Reachable) RatBanner.Lift();   // знамя павшего — прежде разговора (автор, 23.10)
-                else if (Sinbinder.Core.Controls.Down(Sinbinder.Core.Act.Interact) && !CommanderCouncilUI.AtTable
-                         && !Gameplay.CardTable.Near && !TryTalk()) TryChest();
+                if (Sinbinder.Core.Controls.Down(Sinbinder.Core.Act.Inventory))
+                {
+                    TryOpen();
+                    if (_prompt != null) _prompt.text = "";
+                    return;
+                }
+                ResolveInteraction();
                 return;
             }
+            if (_prompt != null) _prompt.text = "";
 
             // Воин мог пасть или исчезнуть, пока экран был открыт.
             if (_chest == null && !_bagOnly && (_warrior == null || _warrior.IsDead)) { Close(); return; }
@@ -229,20 +229,7 @@ namespace Sinbinder.UI
         /// а ниже — тот же обмен вещами. Вдали — только обмен (I): туда приходят
         /// за вещами, а сюда — ногами, и за это здесь больше слов.
         /// </summary>
-        private bool TryTalk()
-        {
-            var pause = Core.GamePauseController.Instance;
-            if (pause != null && pause.IsPaused) return false;
-            if (PlayerInventory.Instance == null) return false;
-
-            var w = LookedAt();
-            if (w == null) return false;
-
-            OpenMenu(w);
-            return true;
-        }
-
-        /// <summary>Разговор вблизи: воин здоровается, игрок выбирает, что сказать.</summary>
+         /// <summary>Разговор вблизи: воин здоровается, игрок выбирает, что сказать.</summary>
         private void OpenMenu(Warrior w)
         {
             // Первый разговор — его фраза-примета вместо приветствия (Gameplay/Signature, 26.10).
@@ -309,63 +296,34 @@ namespace Sinbinder.UI
         /// сверху — на кого наведена мышь (автор, 26.10: «хочется, чтобы взаимодействовать
         /// Греховод с предметами мог в тактическом режиме вблизи»). Нет — null.
         /// </summary>
-        private Warrior LookedAt()
+        private bool InteractionAllowed()
         {
-            var view = FindFirstObjectByType<RTS_Camera>();
-            if (view == null) return null;
-
+            var pause = GamePauseController.Instance;
+            var dialogue = Sinbinder.Dialogue.DialogueCameraController.Instance;
             var cam = Camera.main;
-            if (cam == null) return null;
-
-            bool eyes = view.FirstPersonNow;
-            var ray = eyes ? new Ray(cam.transform.position, cam.transform.forward)
-                           : cam.ScreenPointToRay(Input.mousePosition);
-            if (!Physics.Raycast(ray, out var hit, eyes ? _talkReach + 2f : 200f)) return null;
-
-            var w = hit.collider.GetComponentInParent<Warrior>();
-            if (w == null || w is SinbinderPlayer || w.IsDead || w.Team != Team.Player) return null;
-            if (SinbinderPlayer.Exists
-                && CampFocus.GroundDistance(SinbinderPlayer.Where, w.transform.position) > _talkReach) return null;
-            return w;
+            var view = cam != null ? cam.GetComponent<RTS_Camera>() : null;
+            return SinbinderPlayer.Exists && !SinbinderPlayer.Instance.IsDead &&
+                   (view == null || view.WorldInteractionReady) &&
+                   (pause == null || !pause.IsPaused) && !Modal.Any &&
+                   !Dev.CheatConsole.Open && !Sinbinder.Dev.PhotoMode.Active &&
+                   !DreamTutorialDirector.InputLocked && !OpeningReveal.Busy &&
+                   !CardTable.OwnsEscape && (dialogue == null || !dialogue.InDialogue) &&
+                   (Letterbox.Instance == null || !Letterbox.Instance.Covering);
         }
 
-        /// <summary>
-        /// Подсказка у предмета: что сделает F, пока экран закрыт. Раз
-        /// в пятую долю секунды — луч и поиск сундука не нужны каждый кадр.
-        /// </summary>
-        private void Prompt()
+        // One resolution for prompt and execution. Refresh on the actual key press
+        // even between scheduled UI refreshes; never execute a stale target.
+        private void ResolveInteraction()
         {
             if (_prompt == null) BuildPrompt();
-            if (_open) { _prompt.text = ""; return; }
-            if (Time.unscaledTime < _nextLook) return;
-            _nextLook = Time.unscaledTime + 0.2f;
-
+            if (!InteractionAllowed()) { _prompt.text = ""; _nextLook = 0f; return; }
+            bool pressed = Controls.Down(Act.Interact);
+            if (!pressed && Time.unscaledTime < _nextLook) return;
+            _nextLook = Time.unscaledTime + 0.1f;
             Rise();
-
-            var pause = Core.GamePauseController.Instance;
-            // Мешка может и не быть (поле «Перетягивания»), а дверь склепа открыть надо — подсказке
-            // нужен Греховод, а не мешок.
-            // И не в сцене с полосами: «F — поговорить» под репликой воина — шум (кадр сна 06.11).
-            if ((pause != null && pause.IsPaused) || !SinbinderPlayer.Exists
-                || CommanderCouncilUI.AtTable || (Letterbox.Instance != null && Letterbox.Instance.Covering))
-            { _prompt.text = ""; return; }
-
-            // Знамя павшего — прежде разговора: у тела стоят свои, и F ушло бы им.
-            if (RatBanner.Reachable) { _prompt.text = Core.Controls.Relabel(RatBanner.Prompt); return; }
-
-            // F belongs to the cards whenever the player stands at that table,
-            // even if the reticle happens to point at the card-playing warrior.
-            // Otherwise the HUD promised "talk" while input opened the cards.
-            if (Gameplay.CardTable.Near && !Gameplay.CardTable.Watching)
-            {
-                _prompt.text = Core.Controls.Relabel(Loc.T("F — карты: смотреть или сыграть"));
-                return;
-            }
-
-            var w = LookedAt();
-            if (w != null) { _prompt.text = Core.Controls.Relabel(Loc.F("F — поговорить: {0}", Loc.Name(w.DisplayName))); return; }
-
-            _prompt.text = Best(out var target) ? Core.Controls.Relabel(target.Prompt) : "";
+            bool found = Best(out var target);
+            _prompt.text = found ? Controls.Relabel(target.Prompt) : "";
+            if (pressed && found) target.Act();
         }
 
         /// <summary>Что сделает F: насколько взгляд промахнулся мимо вещи, подпись и само дело.</summary>
@@ -392,18 +350,36 @@ namespace Sinbinder.UI
         /// сверху мышь. Ни на что не смотрит, а в руках пластинка — положить её на землю (автор, 27.10:
         /// «нельзя убрать пластинку из рук»).
         /// </summary>
-        private static bool Best(out Target best)
+        private bool Best(out Target best)
         {
             Targets.Clear();
+            Gaze.BeginSelection();
+
+            // All world targets, including conversation, compete with the same
+            // score. Special UI entry points must not consume F independently.
+            DreamRoad.OfferInteractions(Offer);
+            DreamTutorialDirector.OfferInteractions(Offer);
+            Sinbinder.Crypt.CryptInteractable.OfferInteractions(Offer);
+            RatBanner.OfferInteractions(Offer);
+            CardTable.OfferInteractions(Offer);
+            CommanderCouncilUI.OfferInteractions(Offer);
+            if (PlayerInventory.Instance != null)
+                foreach (var warrior in FindObjectsByType<Warrior>(FindObjectsSortMode.None))
+                {
+                    if (warrior == null || warrior is SinbinderPlayer || warrior.IsDead ||
+                        warrior.Team != Team.Player ||
+                        CampFocus.GroundDistance(SinbinderPlayer.Where, warrior.transform.position) > _talkReach) continue;
+                    var w = warrior;
+                    Offer(Gaze.Miss(w.transform), Loc.F("F — поговорить: {0}", Loc.Name(w.DisplayName)),
+                        () => OpenMenu(w));
+                }
 
             var shut = TrophyChest.Unopened();
             if (shut != null) Offer(Gaze.Miss(shut.transform), Loc.T("F — открыть сундук Марги"), shut.Open);
             var chest = TrophyChest.Reachable();
             if (chest != null) Offer(Gaze.Miss(chest.transform), Loc.T("F — сундук Марги"), () => OpenChest(chest));
             foreach (var sack in FallenBag.InReach())
-                Offer(Mathf.Min(Gaze.Miss(sack.transform),
-                    Gaze.Miss(sack.transform.position + Vector3.up * 0.5f, 0.75f)),
-                    sack.Prompt, sack.Take);
+                Offer(Gaze.Miss(sack.transform), sack.Prompt, sack.Take);
             // Expedition gate/objective must compete fairly with nearby
             // bags and conversations; a single F press selects one action.
             PersonalExpedition.OfferInteractions(Offer);
@@ -412,22 +388,22 @@ namespace Sinbinder.UI
             var pot = Cauldron.Nearest();
             if (pot != null) Offer(Gaze.Miss(pot.transform), pot.Prompt, pot.Taste);
             var well = CampWell.Nearest();
-            if (well != null) Offer(Gaze.Miss(well.Centre, 0.9f), well.Prompt, well.Wash);
+            if (well != null) Offer(Gaze.Miss(well.transform), well.Prompt, well.Wash);
             var fire = CampfireStoke.Nearest();
-            if (fire != null) Offer(Gaze.Miss(fire.Centre, 0.9f), fire.Prompt, fire.Feed);
+            if (fire != null) Offer(Gaze.Miss(fire.FireVisual, fire.Centre, 0.9f), fire.Prompt, fire.Feed);
             var pile = CampfireStoke.PileInReach();
-            if (pile != null) Offer(Gaze.Miss(pile.PileCentre, 0.7f), pile.PilePrompt, pile.TakeLog);
+            if (pile != null) Offer(Gaze.Miss(pile.PileVisual), pile.PilePrompt, pile.TakeLog);
             foreach (var weapon in WeaponPickup.InReach()) Offer(Gaze.Miss(weapon.transform), weapon.Prompt, weapon.Take);
             foreach (var disc in HiddenRecord.InReach()) Offer(Gaze.Miss(disc.transform), disc.Prompt, disc.Take);
-            var gramophone = Gramophone.Nearest();
-            if (gramophone != null) Offer(Gaze.Miss(gramophone.transform), gramophone.Prompt, gramophone.Use);
+            foreach (var gramophone in Gramophone.InReach())
+                Offer(Gaze.Miss(gramophone.transform), gramophone.Prompt, gramophone.Use);
             foreach (var shelf in RecordShelf.InReach()) shelf.Offer(Offer);
-            foreach (var seat in LogSeat.InReach()) Offer(Gaze.Miss(seat.Centre, 0.7f), seat.Prompt, seat.Sit);
+            foreach (var seat in LogSeat.InReach()) Offer(Gaze.Miss(seat.transform), seat.Prompt, seat.Sit);
             // Убранство избы (IzbaThing): печь, стол, крынки, сундук, банка…
-            foreach (var t in IzbaThing.InReach()) { var thing = t; Offer(Gaze.Miss(thing.transform.position + Vector3.up * 0.5f, 0.8f), thing.Prompt, thing.Use); }
+            foreach (var t in IzbaThing.InReach()) { var thing = t; Offer(Gaze.Miss(thing.transform), thing.Prompt, thing.Use); }
             foreach (var door in CryptDoor.InReach()) Offer(Gaze.Miss(door.Leaf), door.Prompt, door.Toggle);
             // «Перетягивание»: место постройки перед своим склепом — заложить (BuildSite).
-            foreach (var s in BuildSite.InReach()) { var site = s; Offer(Gaze.Miss(site.transform.position + Vector3.up * 0.5f, 1.4f), site.Prompt, site.Lay); }
+            foreach (var s in BuildSite.InReach()) { var site = s; Offer(Gaze.Miss(site.transform), site.Prompt, site.Lay); }
             // «Перетягивание»: тело павшего — взвалить на плечи и нести к алтарю (Remains).
             foreach (var b in Remains.Bodies()) { var body = b; Offer(Gaze.Miss(body.transform.position + Vector3.up * 0.3f, 0.7f), Remains.TakePrompt(body), () => Remains.Take(body)); }
             // «Перетягивание»: кошель павшего Греховода — поднять (LordPurse).
@@ -435,10 +411,10 @@ namespace Sinbinder.UI
             // «Перетягивание»: монета ничьему, на которого смотришь (Favor).
             foreach (var taker in Favor.Takers()) { var w = taker; Offer(Gaze.Miss(w.transform), Favor.GiftPrompt(w), () => Favor.Give(w)); }
             foreach (var thing in Inspectable.InReach())
-                Offer(Mathf.Min(Gaze.Miss(thing.transform), Gaze.Miss(thing.Focus, 0.6f)), thing.Prompt, thing.Inspect);
+                Offer(Mathf.Min(Gaze.Miss(thing.transform), Gaze.Miss(thing.transform, thing.Focus, 0.35f)), thing.Prompt, thing.Inspect);
             // Крысиное семейство (v306): общий F, кто ближе к взгляду — тот и ответит.
             foreach (var rat in RatFamilyActor.InReach())
-                Offer(Gaze.Miss(rat.Focus, 0.32f), rat.Prompt, rat.Interact);
+                Offer(Gaze.Miss(rat.transform), rat.Prompt, rat.Interact);
 
             best = default;
             if (Targets.Count == 0)
@@ -513,17 +489,7 @@ namespace Sinbinder.UI
         /// F у открытого сундука — снова к нему (§9.4). В любом виде, сверху
         /// и от первого лица: сундук не собеседник, к нему только подходят.
         /// </summary>
-        private void TryChest()
-        {
-            var pause = Core.GamePauseController.Instance;
-            if (pause != null && pause.IsPaused) return;
-
-            // Сундук Марги, мешок павшего, котёл, полено в костёр, оружие со стойки, пластинки,
-            // бревно у огня, вещь, которую рассматривают, — что под взглядом, тому и F (Best).
-            if (Best(out var target)) target.Act();
-        }
-
-        /// <summary>Открыть сундук лагеря: слева он, справа мешок Греховода.</summary>
+         /// <summary>Открыть сундук лагеря: слева он, справа мешок Греховода.</summary>
         public static void OpenChest(TrophyChest chest)
         {
             if (_instance == null || chest == null || PlayerInventory.Instance == null) return;
