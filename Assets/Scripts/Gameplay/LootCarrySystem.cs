@@ -10,7 +10,6 @@ namespace Sinbinder.Gameplay
     public class CarriedLoot
     {
         public int Gold;
-        public List<HarvestableBody> Bodies = new();
         public List<string> Equipment = new();
 
         /// <summary>Кто какой трофей забрал — чтобы вложить его в руки ему, а не отряду.</summary>
@@ -65,32 +64,12 @@ namespace Sinbinder.Gameplay
                         }
                         break;
 
-                    case SinType.Gluttony:
-                        var body = bodies.Find(b => b != null && b.Foe && b.CanCarryRemains);
-                        if (body != null)
-                        {
-                            body.MarkCollected();
-                            loot.Bodies.Add(body);
-                            Debug.Log($"[CARRY] {warrior.DisplayName} (Чревоугодный) тащит труп");
-                        }
-                        break;
-
                     case SinType.Sloth:
                         Debug.Log($"[CARRY] {warrior.DisplayName} (Унылый) отказывается нести что-либо");
                         break;
 
                     case SinType.Wrath:
                         Debug.Log($"[CARRY] {warrior.DisplayName} (Гневный) не носит вещи");
-                        break;
-
-                    default:
-                        var anyBody = bodies.Find(b => b != null && b.Foe && b.CanCarryRemains);
-                        if (anyBody != null)
-                        {
-                            anyBody.MarkCollected();
-                            loot.Bodies.Add(anyBody);
-                            Debug.Log($"[CARRY] {warrior.DisplayName} берёт труп");
-                        }
                         break;
                 }
             }

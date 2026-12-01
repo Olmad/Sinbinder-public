@@ -62,7 +62,7 @@ namespace Sinbinder.Gameplay
         {
             foreach (var body in FindObjectsByType<HarvestableBody>(FindObjectsSortMode.InstanceID))
             {
-                if (body == null || body.IsCollected) continue;
+                if (body == null || !body.CanClaimRemains) continue;
                 if (Vector3.Distance(transform.position, body.transform.position) < DevourReach)
                     return true;
             }
@@ -76,10 +76,11 @@ namespace Sinbinder.Gameplay
             var corpses = FindObjectsByType<HarvestableBody>(FindObjectsSortMode.InstanceID);
             foreach (var body in corpses)
             {
-                if (!body.IsCollected && Vector3.Distance(transform.position, body.transform.position) < DevourReach)
+                if (body != null &&
+                    Vector3.Distance(transform.position, body.transform.position) < DevourReach &&
+                    body.TryClaimRemains())
                 {
                     _warrior.Heal(_warrior.MaxHP * DevourHealPercent);
-                    body.MarkCollected();
                     Debug.Log($"[GLUTTONY] {_warrior.DisplayName} пожирает труп.");
                     break;
                 }

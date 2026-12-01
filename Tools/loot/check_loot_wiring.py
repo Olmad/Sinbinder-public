@@ -50,7 +50,11 @@ print("PASS: corpse items retained on full inventory; death path wired; wallet s
 aos = base / "Assets/Scripts/AOS Engine"
 context = (aos / "CombatDecisionContext.cs").read_text(encoding="utf-8")
 wrapper = (aos / "AOSWarriorWrapper.cs").read_text(encoding="utf-8")
-remains = (base / "Assets/Scripts/Gameplay/Remains.cs").read_text(encoding="utf-8")
+gameplay = base / "Assets/Scripts/Gameplay"
+remains = (gameplay / "Remains.cs").read_text(encoding="utf-8")
+gluttony = (gameplay / "GluttonySkills.cs").read_text(encoding="utf-8")
+rival = (gameplay / "RivalLord.cs").read_text(encoding="utf-8")
+distribution = (gameplay / "LootCarrySystem.cs").read_text(encoding="utf-8")
 loot_context = context.split("private static List<HarvestableBody> GetNearbyLoot(Warrior self)", 1)[1]
 loot_context = loot_context.split("private static float CalculateDanger", 1)[0]
 loot_action = wrapper.split("private void ExecuteLoot()", 1)[1].split("private void ExecuteSaveAlly()", 1)[0]
@@ -62,6 +66,9 @@ memory = loot_action.index('"FoundLoot"')
 deed = loot_action.index("DeedType.CollectMostLoot")
 assert transfer < empty_result < memory < deed
 assert "CollectGold(" not in loot_action and "CollectEquipment(" not in loot_action
-assert "MarkCollected(" not in loot_action
-assert "!b.IsCollected && b.Shell != ShellType.Ghost" in remains
+assert "TryClaimRemains(" not in loot_action and "TryClaimRemains(" not in distribution
+assert "b.CanClaimRemains && b.Shell != ShellType.Ghost" in remains
+assert "!b.TryClaimRemains()) return;" in remains
+assert gluttony.index("body.TryClaimRemains()") < gluttony.index("_warrior.Heal(")
+assert "!best.TryClaimRemains()) return false;" in rival
 print("PASS: AOS shares loot eligibility and records only an accepted transfer; remains are independent")

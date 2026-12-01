@@ -109,7 +109,7 @@ namespace Sinbinder.Gameplay
             var manager = CombatManager.Instance;
             if (manager == null) yield break;
             foreach (var b in manager.BodiesOnField)
-                if (b != null && !b.IsCollected && b.Shell != ShellType.Ghost
+                if (b != null && b.CanClaimRemains && b.Shell != ShellType.Ghost
                     && CampFocus.GroundDistance(SinbinderPlayer.Where, b.transform.position) <= Reach)
                     yield return b;
         }
@@ -119,11 +119,10 @@ namespace Sinbinder.Gameplay
         /// <summary>Взвалить тело: павший уходит с земли, на плечах — ноша, шаг медленнее.</summary>
         public static void Take(HarvestableBody b)
         {
-            if (b == null || Carrying || !SinbinderPlayer.Exists) return;
+            if (b == null || Carrying || !SinbinderPlayer.Exists || !b.TryClaimRemains()) return;
             var hero = SinbinderPlayer.Instance;
             _carriedShell = b.Shell;
             _carriedName = Who(b);
-            b.MarkCollected();
             Carried = b;
 
             // Тело павшего — с земли: оно теперь на плечах.

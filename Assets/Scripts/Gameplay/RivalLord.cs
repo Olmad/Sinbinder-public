@@ -308,15 +308,15 @@ namespace Sinbinder.Gameplay
             float near = BodyRange;
             foreach (var b in Object.FindObjectsByType<HarvestableBody>(FindObjectsSortMode.None))
             {
-                if (b == null || b.IsCollected) continue;
+                if (b == null || !b.CanClaimRemains) continue;
                 float d = CampFocus.GroundDistance(transform.position, b.transform.position);
                 if (d < near) { near = d; best = b; }
             }
             if (best == null) return _souls.Count > 0 && CampFocus.GroundDistance(transform.position, home) > 12f && Go(home);
             if (near > 2.2f) { _legs?.CommandMove(best.transform.position); return true; }
 
+            if (!best.TryClaimRemains()) return false;
             _carry = best.Shell;
-            best.MarkCollected();
             foreach (var w in Object.FindObjectsByType<Warrior>(FindObjectsSortMode.None))
                 if (w != null && w.IsDead && CampFocus.GroundDistance(w.transform.position, best.transform.position) < 3f)
                 { Object.Destroy(w.gameObject); break; }
