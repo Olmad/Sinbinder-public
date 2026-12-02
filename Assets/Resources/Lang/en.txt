@@ -11868,6 +11868,45 @@ msgid "Кого вопрос не задел, тот воздерживаетс�
 msgstr "A judge the question does not touch abstains: he does not tip the scales."
 
 #: Gameplay/SoulCourt.cs Gameplay/SoulCourtReasons.cs
+msgid "Воздерживаюсь: верности недостало веса для вердикта."
+msgstr "I abstain: loyalty lacked the weight to decide."
+
+msgid "Воздерживаюсь: страх слишком тих, чтобы склонить чашу."
+msgstr "I abstain: fear was too faint to tip the scales."
+
+msgid "Воздерживаюсь: память не дала решающего перевеса."
+msgstr "I abstain: memory did not provide a decisive advantage."
+
+msgid "Воздерживаюсь: совесть не достигла порога суда."
+msgstr "I abstain: conscience fell below the court's threshold."
+
+msgid "Воздерживаюсь: добродетель не придала чаше решающего веса."
+msgstr "I abstain: virtue did not give the scales decisive weight."
+
+msgid "Воздерживаюсь: терпение не дотянуло до перевеса."
+msgstr "I abstain: patience fell short of tipping the scales."
+
+msgid "Воздерживаюсь: жадность не выторговала перевеса."
+msgstr "I abstain: greed could not bargain for a deciding advantage."
+
+msgid "Воздерживаюсь: гордыня не добилась перевеса."
+msgstr "I abstain: pride could not claim the deciding weight."
+
+msgid "Воздерживаюсь: гнев не продавил вердикт."
+msgstr "I abstain: wrath could not force the verdict."
+
+msgid "Воздерживаюсь: зависть не перетянула весы."
+msgstr "I abstain: envy could not pull the scales its way."
+
+msgid "Воздерживаюсь: страсть не склонила чашу до порога."
+msgstr "I abstain: desire could not tip the scales far enough."
+
+msgid "Воздерживаюсь: чревоугодию недостало веса."
+msgstr "I abstain: gluttony lacked the weight to decide."
+
+msgid "Воздерживаюсь: уныние не потянуло чашу достаточно сильно."
+msgstr "I abstain: sloth could not pull the scales far enough."
+
 msgid "Воздерживаюсь."
 msgstr "I abstain."
 
