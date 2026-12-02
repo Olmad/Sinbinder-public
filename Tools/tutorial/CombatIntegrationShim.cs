@@ -19,10 +19,13 @@ namespace UnityEngine
     // Damageable remembers when it was last hit (allies "just wounded", 26.11).
     internal static class Time { public static float time; }
 
+    public enum FindObjectsSortMode { None, InstanceID }
+
     public class Object
     {
         public static void DontDestroyOnLoad(Object target) { }
         public static void Destroy(Object target) { }
+        public static T[] FindObjectsByType<T>(FindObjectsSortMode sortMode) where T : class => Array.Empty<T>();
     }
 
     public class MonoBehaviour : Object
@@ -88,9 +91,15 @@ namespace UnityEngine.SceneManagement
     internal static class SceneManager
     {
         private static Scene _active = new(1, "Combat fixture");
+        public static event Action<Scene, Scene> activeSceneChanged;
 
         public static Scene GetActiveScene() => _active;
-        public static void LoadScene(string name) => _active = new Scene(_active.handle + 1, name);
+        public static void LoadScene(string name)
+        {
+            var previous = _active;
+            _active = new Scene(_active.handle + 1, name);
+            activeSceneChanged?.Invoke(previous, _active);
+        }
     }
 }
 
@@ -117,7 +126,13 @@ namespace Sinbinder.Gameplay
     public sealed class HarvestableBody : MonoBehaviour
     {
         public bool Foe { get; set; }
+        internal bool IsWorldBody => false;
+        internal bool IsOnCurrentMap => true;
         public void Initialize(object shell, object soul) { }
+        internal void MarkWorldBody(string sceneName) { }
+        internal static void SetActiveMapScene(string sceneName) { }
+        internal static void RegisterExistingWorldBodies(IEnumerable<HarvestableBody> bodies) { }
+        internal static List<HarvestableBody> WorldBodiesSnapshot() => new();
     }
 
     internal static class Lords
