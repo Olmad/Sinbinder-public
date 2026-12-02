@@ -572,6 +572,8 @@ namespace UnityEngine
             gameObject = value;
             value.Component = this;
         }
+        protected void DontDestroyOnLoad(object value) { }
+        protected void Destroy(object value) { }
     }
 
     internal static class Debug { public static void Log(string text) { } }
