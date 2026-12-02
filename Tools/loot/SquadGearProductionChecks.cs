@@ -116,6 +116,7 @@ internal static class SquadGearProductionChecks
         var replacer = WarriorFor(Team.Player, SinType.Greed, 0f);
         var old = Weapon("Old replaceable", 1f);
         replacer.SeedGear(GearSlot.Weapon, old);
+        replacer.SeedGear(GearSlot.Offhand, Shield("Old replacement shield"));
         body = Body("Replacement trophy");
         Check(body.CanLoot(replacer), "bag room makes a displaced item storable");
         var replaced = body.GatherLoot(replacer);
@@ -131,6 +132,7 @@ internal static class SquadGearProductionChecks
         var pride = WarriorFor(Team.Player, SinType.Pride, 80f);
         var old = Weapon("Proud old sword", 2f);
         pride.SeedGear(GearSlot.Weapon, old);
+        pride.SeedGear(GearSlot.Offhand, Shield("Proud old shield"));
         var body = Body("New trophy");
 
         Check(body.CanLoot(pride), "pack capacity is a valid fallback despite WillTake refusal");
@@ -149,6 +151,7 @@ internal static class SquadGearProductionChecks
         var warrior = WarriorFor(Team.Player, SinType.Greed, 0f);
         var old = Weapon("Rollback old", 1f);
         warrior.SeedGear(GearSlot.Weapon, old);
+        warrior.SeedGear(GearSlot.Offhand, Shield("Rollback shield"));
         warrior.FailNextGive = true;
         var body = Body("Rollback trophy");
         var result = body.GatherSelectedLoot(warrior, false, true,
