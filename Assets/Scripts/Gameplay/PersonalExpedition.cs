@@ -259,12 +259,12 @@ namespace Sinbinder.Gameplay
             }
             // These markers are part of the physical map. One is the exit,
             // the other is the interactive objective with real rewards.
-            ExpeditionMapBuilder.Mark(visit._mapRoot.transform, "Возвращение",
+            visit._gateVisual = ExpeditionMapBuilder.Mark(visit._mapRoot.transform, "Возвращение",
                 new Vector3(0f,0f,plan.EntranceZ),new Color(0.2f,0.8f,0.75f));
             // Обоз отпустили в прошлый раз — серебро уехало, цели здесь нет.
             bool goal=!(plan.Kind==ExpeditionMapKind.SaltRoad && visit._state.CaravanPassed);
             if(goal)
-                ExpeditionMapBuilder.Mark(visit._mapRoot.transform, GoalLabel,
+                visit._goalVisual = ExpeditionMapBuilder.Mark(visit._mapRoot.transform, GoalLabel,
                     new Vector3(0f,0f,plan.GoalZ),new Color(0.9f,0.65f,0.25f));
             // Те же знаки — на мини-карте: на большой карте легко потеряться (автор, 26.11).
             if(goal) UI.MiniMap.Mark(GoalMark,ExpeditionMapBuilder.Point(plan,0f,plan.GoalZ),new Color(0.95f,0.68f,0.28f),"Цель");
@@ -365,6 +365,7 @@ namespace Sinbinder.Gameplay
         private ExpeditionMapPlan _plan;
         private Mission _mission;
         private GameObject _mapRoot;
+        private GameObject _gateVisual, _goalVisual;
         private SavedPersonalExpedition _state;
         private readonly List<Traveller> _travellers=new();
         private readonly List<Warrior> _guards=new();
@@ -721,8 +722,9 @@ namespace Sinbinder.Gameplay
             if (_active == null || _active._exiting || !SinbinderPlayer.Exists ||
                 offer == null) return;
             var expedition = _active;
-            if (Dist(SinbinderPlayer.Where,expedition.Gate)<4f)
-                offer(Gaze.Miss(expedition.Gate+Vector3.up*1.4f,1.5f),
+            if (Dist(SinbinderPlayer.Where,expedition.Gate)<4f && expedition._gateVisual != null)
+                offer(Mathf.Min(Gaze.Miss(expedition._gateVisual.transform),
+                    Gaze.Miss(expedition._gateVisual.transform, expedition.Gate+Vector3.up*1.4f,1.5f)),
                     Loc.T("F — вернуться в склеп"), expedition.Exit);
             // Судьбу обоза решают в разговоре со старшим охраны, а не у столба на дороге (автор, 26.11).
             var captain=expedition.Captain();
@@ -732,8 +734,9 @@ namespace Sinbinder.Gameplay
             // У отпущенного обоза цели больше нет: серебро уехало с ним.
             bool goalGone=expedition._plan!=null && expedition._plan.Kind==ExpeditionMapKind.SaltRoad &&
                 expedition._state!=null && expedition._state.CaravanPassed;
-            if (!goalGone && Dist(SinbinderPlayer.Where,expedition.Objective)<4f)
-                offer(Gaze.Miss(expedition.Objective+Vector3.up*1.4f,1.5f),
+            if (!goalGone && expedition._goalVisual != null && Dist(SinbinderPlayer.Where,expedition.Objective)<4f)
+                offer(Mathf.Min(Gaze.Miss(expedition._goalVisual.transform),
+                    Gaze.Miss(expedition._goalVisual.transform, expedition.Objective+Vector3.up*1.4f,1.5f)),
                     Loc.T("F — исследовать цель"), expedition.CollectObjective);
         }
 

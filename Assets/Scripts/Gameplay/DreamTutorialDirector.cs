@@ -1037,9 +1037,24 @@ namespace Sinbinder.Gameplay
                     Seals();
                     if (!_sealsOpen) break;
                     if (!DreamRoad.NearGate(_hero.transform.position) && !OnSeal(_hero.transform.position, DreamRoad.LordSealAt)) break;
-                    if (Pressed(Sinbinder.Core.Controls.Key(Sinbinder.Core.Act.Interact))) StartCoroutine(Crypt());
+                    // The real key is routed through GearPanel. Preserve only the
+                    // synthetic walkthrough press, which has no camera input.
+                    if (_testKey == Controls.Key(Act.Interact) && Time.frameCount - _testKeyFrame <= 1)
+                        StartCoroutine(Crypt());
                     break;
             }
+        }
+
+        public static void OfferInteractions(System.Action<float, string, System.Action> offer)
+        {
+            var dream = Instance;
+            if (offer == null || dream == null || !dream._ready || dream._hero == null ||
+                dream._stage != Stage.Return || !dream._sealsOpen || dream._cryptRunning ||
+                dream._handBusy || dream._hero.IsDead) return;
+            if (!DreamRoad.NearGate(dream._hero.transform.position) &&
+                !OnSeal(dream._hero.transform.position, DreamRoad.LordSealAt)) return;
+            offer(DreamRoad.GateInteractionScore(), Loc.T("F — открыть ворота склепа"),
+                () => dream.StartCoroutine(dream.Crypt()));
         }
 
         private void BeginPractice(string line)

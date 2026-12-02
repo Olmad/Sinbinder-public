@@ -1,8 +1,9 @@
 // Assets/Scripts/Gameplay/DreamRoadMap.cs
-// Перевод: строк нет
+// Перевод: текст через Loc
 using System.Collections.Generic;
 using UnityEngine;
 using Unity.AI.Navigation;
+using Sinbinder.Core;
 
 namespace Sinbinder.Gameplay
 {
@@ -459,6 +460,7 @@ namespace Sinbinder.Gameplay
             var lever = new GameObject("Рычаг моста").transform;
             lever.SetParent(root, false);
             lever.position = LeverAt;
+            _playerLever = lever;
             Piece(lever, PrimitiveType.Cube, "Колода рычага", LeverAt + Vector3.up * 0.3f, new Vector3(0.7f, 0.6f, 0.55f), dark);
             _leverArm = new GameObject("Рукоять").transform;
             _leverArm.SetParent(lever, false);
@@ -692,6 +694,7 @@ namespace Sinbinder.Gameplay
         private readonly Transform[] _chains = new Transform[2];
         private readonly Vector3[] _chainTop = new Vector3[2], _chainEnd = new Vector3[2];
         private UnityEngine.AI.NavMeshObstacle _gap;
+        private Transform _playerLever;
         private float _bridgeLift, _bridgeGoal, _leverSwing, _nearAt;
         private Warrior[] _near = new Warrior[0];
         private readonly System.Collections.Generic.Dictionary<Warrior, uint> _leverServed =
@@ -740,6 +743,27 @@ namespace Sinbinder.Gameplay
             }
             if (p.x < BridgeAt.x - RiverHalf && p.z > 15f) return new Vector3(ForestTrail[0].x, 0f, ForestTrail[0].y - 6f);
             return null;
+        }
+
+        /// <summary>Offer the physical lever to the same F resolver as doors and chests.
+        /// No AOS order is manufactured for the player; NPC and tutorial paths stay intact.</summary>
+        public static void OfferInteractions(System.Action<float, string, System.Action> offer)
+        {
+            var road = Instance;
+            if (road == null || road._playerLever == null || !SinbinderPlayer.Exists ||
+                !AtLever(SinbinderPlayer.Where) || !road.LeverSettled || offer == null) return;
+            offer(Gaze.Miss(road._playerLever),
+                BridgeRaised ? Loc.T("F — опустить мост") : Loc.T("F — поднять мост"),
+                road.PullPlayerLever);
+        }
+
+        private bool LeverSettled => BridgeRaised ? BridgeFullyUp : BridgeFullyDown;
+
+        private void PullPlayerLever()
+        {
+            if (!SinbinderPlayer.Exists || SinbinderPlayer.Instance.IsDead ||
+                _playerLever == null || !AtLever(SinbinderPlayer.Where) || !LeverSettled) return;
+            PullLever(SinbinderPlayer.Instance.DisplayName);
         }
 
         public void PullLever(string who)

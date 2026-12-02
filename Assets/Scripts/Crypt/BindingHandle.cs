@@ -31,8 +31,8 @@ namespace Sinbinder.Crypt
 
                 string foretell = _device.Foretell();
                 return string.IsNullOrEmpty(foretell)
-                    ? Loc.F("{0} — дёрнуть на {1}.", Label, _key)
-                    : Loc.F("{0} Дёрнуть на {1}.", foretell, _key);
+                    ? Loc.F("{0} — дёрнуть на {1}.", Label, InteractionKey)
+                    : Loc.F("{0} Дёрнуть на {1}.", foretell, InteractionKey);
             }
         }
 

@@ -1327,6 +1327,14 @@ namespace Sinbinder.Gameplay
         public static bool NearShrine(Vector3 at, float reach = 3.4f) => Flat(at - ShrineAt).magnitude <= reach;
         public static bool NearGate(Vector3 at, float reach = 3.6f) => Flat(at - GateFront).magnitude <= reach;
 
+        public static float GateInteractionScore()
+        {
+            var road = Instance;
+            if (road == null) return Gaze.Away;
+            if (!Gaze.Eyes) return Gaze.Miss(GateFront, 1f);
+            return Mathf.Min(Gaze.Miss(road._doorLeft), Gaze.Miss(road._doorRight));
+        }
+
         /// <summary>
         /// Дорога разведана с начала — серым, как свой лагерь (<see cref="FogOfWar"/>, KnownHome).
         /// Неразведанное туман войны красит чёрным, и с начала дороги не было видно ни форта,

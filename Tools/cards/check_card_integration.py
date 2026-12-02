@@ -28,7 +28,11 @@ assert 'CampCardPot.TryOpen(wallets, requestedStake, out var pot)' in table
 assert "if (Watching) Object.FindFirstObjectByType<UI.BattleLogUI>()?.Write(_status);" in table
 assert "_joinNext" in table and "Сыграть после этой раздачи" in table
 assert "if (_playedByHuman && _round.Hands.Count > 1" in table
-assert "F — карты: смотреть или сыграть" in gear
+# Opening the table must compete in the same resolver as other F targets.
+assert "CardTable.OfferInteractions(Offer);" in gear
+assert 'offer(Gaze.Miss(table.transform), Loc.T("F — карты: смотреть или сыграть"), table.SitDown);' in table
+assert "else if (Sinbinder.Core.Controls.Down(Sinbinder.Core.Act.Interact) && Near" not in table
+assert "CardTable.OwnsEscape" in gear
 assert "Gameplay.CardTable.OwnsEscape" in pause
 assert 'Loc.T("Ставлю медяк' not in table
 assert "foreach (var hand in _hands) hand.Cards.Add(_deck[_drawn++])" in rules

@@ -16,6 +16,8 @@ namespace Sinbinder.Crypt
         [SerializeField] private Slot _slot = Slot.Soul;
         [SerializeField] private BindingDevice _device;
 
+        protected override Transform InteractionVisual => _shown != null ? _shown.transform : transform;
+
         public override string Label
             => _slot == Slot.Soul ? Loc.T("Гнездо души") : Loc.T("Ложе тела");
 

@@ -39,6 +39,14 @@ namespace Sinbinder.Gameplay
             Instance != null && SinbinderPlayer.Exists
             && CampFocus.GroundDistance(SinbinderPlayer.Where, Instance.transform.position) <= Reach;
 
+        public static void OfferInteractions(System.Action<float, string, System.Action> offer)
+        {
+            if (offer == null || !Near || OwnsEscape || !CampLife.Enabled ||
+                RaidEvent.Running || OpeningReveal.Busy || !Instance.isActiveAndEnabled) return;
+            var table = Instance;
+            offer(Gaze.Miss(table.transform), Loc.T("F — карты: смотреть или сыграть"), table.SitDown);
+        }
+
         private CampCardRound _round;
         private CampCardPot _pot;
         private readonly List<Warrior> _roundWarriors = new();
@@ -331,14 +339,7 @@ namespace Sinbinder.Gameplay
                 if (Input.GetKeyDown(KeyCode.N) && (_round == null || _round.Finished))
                     NewDeal(true);
             }
-            else if (Sinbinder.Core.Controls.Down(Sinbinder.Core.Act.Interact) && Near && !UI.Modal.Any &&
-                     !UI.GearPanel.Open && !UI.PauseMenu.IsOpen)
-            {
-                var pause = GamePauseController.Instance;
-                var camera = Dialogue.DialogueCameraController.Instance;
-                if ((pause == null || !pause.IsPaused) && camera != null && !camera.InDialogue)
-                    SitDown();
-            }
+
 
             if (GamePauseController.Instance != null && GamePauseController.Instance.IsPaused)
                 return;

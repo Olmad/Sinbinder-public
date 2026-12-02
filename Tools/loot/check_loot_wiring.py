@@ -41,7 +41,10 @@ assert "public static void OnMapLoaded(string sceneName)" in b
 assert 'public List<SavedFallenBag> FallenBags' in save_type
 assert 'FallenBag.Forget()' in prologue
 assert 'foreach (var sack in FallenBag.InReach())' in gear
-assert 'Gaze.Miss(sack.transform.position + Vector3.up * 0.5f' in gear
+assert 'Offer(Gaze.Miss(sack.transform), sack.Prompt, sack.Take);' in gear
+# The actual bag model, prompt and transfer form one offer.
+gaze = (base/"Assets/Scripts/Gameplay/Gaze.cs").read_text(encoding="utf-8")
+assert 'public static float Miss(Transform' in gaze
 assert 'public const float AwayLifetime = 60f;' in retention
 assert 'if (!Expired && !OnHomeMap' in retention
 assert 'if (now - _leftAt >= AwayLifetime)' in retention

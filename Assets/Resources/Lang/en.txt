@@ -17904,3 +17904,19 @@ msgstr "The shell does not change the soul's inclinations."
 #: Integrated PR #46
 msgid "Самый сильный сдвиг — в сторону добродетели или греха: {0}."
 msgstr "Greatest shift toward virtue or sin: {0}."
+
+#: Integrated PR #48
+msgid "F — опустить мост"
+msgstr "F — lower the bridge"
+
+#: Integrated PR #48
+msgid "F — поднять мост"
+msgstr "F — raise the bridge"
+
+#: Integrated PR #48
+msgid "F — открыть совет"
+msgstr "F — open the council"
+
+#: Integrated PR #48
+msgid "F — открыть ворота склепа"
+msgstr "F — open the crypt gate"

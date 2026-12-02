@@ -50,13 +50,13 @@ namespace Sinbinder.Crypt
                     int owed = Owed();
                     return owed == 0
                         ? Loc.T("Казна. Никому не должны.")
-                        : Loc.F("Казна. Есть кому заплатить — {0}.", _key);
+                        : Loc.F("Казна. Есть кому заплатить — {0}.", InteractionKey);
                 }
 
                 if (_filled) return Flat(Label);
 
                 return CryptUpgrades.AnyBrought
-                    ? Loc.F("Пустое гнездо. Поставить {0} — {1}.", CryptUpgrades.Name(CryptUpgrades.FirstBrought()), _key)
+                    ? Loc.F("Пустое гнездо. Поставить {0} — {1}.", CryptUpgrades.Name(CryptUpgrades.FirstBrought()), InteractionKey)
                     : Loc.T("Пустое гнездо. Ставить пока нечего.");
             }
         }
