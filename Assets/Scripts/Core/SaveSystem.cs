@@ -94,6 +94,7 @@ namespace Sinbinder.Core
             };
 
             save.FallenBags = Gameplay.FallenBag.Snapshot();
+            save.HarvestableBodies = Gameplay.HarvestableBody.SnapshotWorldBodies();
             save.PersonalExpeditions = Gameplay.PersonalExpedition.SnapshotProgress();
             save.Survivors = Gameplay.Survivors.Snapshot();
             save.Sorties = Gameplay.Sorties.Count;
@@ -244,6 +245,7 @@ namespace Sinbinder.Core
             Arriving = false;
             StagedScene = null;
             Gameplay.FallenBag.OnMapLoaded(scene.name);
+            Gameplay.HarvestableBody.SetActiveMapScene(scene.name);
 
             // Уходящая сцена может доиграть кадр после LoadScene. Здесь
             // новая полка и устройство уже существуют, а старые ушли.
@@ -458,6 +460,7 @@ namespace Sinbinder.Core
                 save.Squad.Exists(m => m == null || (m.HasEquipmentLayout && InvalidEquipment(m.Equipment)) ||
                      (m.HasSoulSpectra && !SoulData.IsValidRosterSpectra(m.SoulSpectra))) ||
                 save.Shelf.Exists(s => !IsValidSoul(s)) ||
+                !Gameplay.HarvestableBody.AreValidWorldSnapshots(save.HarvestableBodies) ||
                 !SoulCustody.IsValid(save.SoulCustody, save.Shelf))
             {
                 Debug.LogWarning("[СОХРАНЕНИЕ] Повреждены данные отряда, снаряжения или душ.");
@@ -577,6 +580,9 @@ namespace Sinbinder.Core
                         emotionOwnerIds.TryAdd(savedId, SquadRoster.Members[i].WarriorId);
                 }
             }
+            Gameplay.HarvestableBody.RestoreWorldBodies(save.HarvestableBodies);
+            Gameplay.CombatManager.Instance?.ReplaceWorldBodies(
+                Gameplay.HarvestableBody.WorldBodiesSnapshot());
             Gameplay.FallenBag.Restore(save.FallenBags, RaidEvent.HostOf(save.Scene));
             Gameplay.PersonalExpedition.RestoreProgress(save.PersonalExpeditions);
             Gameplay.Survivors.Restore(save.Survivors);
