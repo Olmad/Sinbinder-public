@@ -26,7 +26,7 @@ carry = (base/"Assets/Scripts/Gameplay/LootCarrySystem.cs").read_text(encoding="
 chain = (base/"Assets/Scripts/Gameplay/LootChain.cs").read_text(encoding="utf-8")
 assert "private bool _lootCollected;" in harvestable
 assert "internal bool HasLoot => !_lootCollected" in harvestable
-assert "internal bool CanCarryRemains => !_collected && !_gatheringLoot;" in harvestable
+assert "internal bool CanCarryRemains => IsOnCurrentMap && !_collected && !_gatheringLoot;" in harvestable
 assert "if (_lootCollected || _gatheringLoot) return 0;" in harvestable
 assert "if (_lootCollected || _gatheringLoot || !_hasEquipment) return null;" in harvestable
 assert "internal void MarkBodyCarried()" in harvestable
@@ -50,7 +50,7 @@ assert 'FallenBag.Restore(save.FallenBags' in save
 assert 'FallenBag.Snapshot()' in save
 assert 'save.HarvestableBodies = Gameplay.HarvestableBody.SnapshotWorldBodies();' in save
 assert 'Gameplay.HarvestableBody.RestoreWorldBodies(save.HarvestableBodies);' in save
-assert 'Gameplay.HarvestableBody.SetActiveMapScene(scene.name);' in save
+assert 'Gameplay.HarvestableBody.SetActiveMapKey(scene.name);' in save
 assert 'public List<Gameplay.SavedHarvestableBody> HarvestableBodies' in save_type
 assert "Gameplay.FallenBag.OnMapLoaded(scene.name)" in save
 assert "public static void OnMapLoaded(string sceneName)" in b
@@ -77,9 +77,11 @@ assert "b.MarkCollected();" in remains
 assert "OnAnyDeath.GetInvocationList()" in combat
 assert "CombatManager.Instance.OnAnyDeath += OnAnyDeath" in soul_manager
 assert "StartSoulFade(killed.Warrior, killed.transform.position);" in soul_manager
-assert "MarkWorldBody(SceneManager.GetActiveScene().name)" in combat
+assert "MarkWorldBody(PersonalExpedition.CurrentMapKey)" in combat
 assert "SceneManager.activeSceneChanged += ActiveSceneChanged" in combat
 assert "ReplaceWorldBodies(HarvestableBody.WorldBodiesSnapshot())" in combat
+assert "SetActiveMapKey(PersonalExpedition.CurrentMapKey)" in combat
+assert "public string MapKey;" in harvestable
 assert "b.IsOnCurrentMap" in remains
 assert "body.IsOnCurrentMap" in gluttony
 assert "internal bool IsOnCurrentMap" in harvestable
