@@ -87,14 +87,22 @@ namespace Sinbinder.Gameplay
         /// <summary>Возьмёт ли воин вещь — и что скажет. Замену называет.</summary>
         public static bool WillTake(Warrior w, InventoryItem item, out string word)
         {
-            var soul = w.Soul;
-            bool weapon = item.AttackBonus > 0f;
-
             foreach (var carried in w.Carried)
                 if (carried == item) { word = Grammar.For(w.Gender, Loc.T("это уже на нём")); return false; }
 
             if (!Place(w, item, out _, out var old)) { word = Loc.T("это не надевают"); return false; }
 
+            if (!TakePermitted(w, item.AttackBonus > 0f, old, out word)) return false;
+            word = Glad(w, item) ? Loc.T("берёт охотно") : Loc.T("берёт");
+            if (old != null) word += Loc.F(", взамен отдаёт {0}", Lower(old));
+            return true;
+        }
+
+        // Same disposition check for real items and a read-only trophy
+        // admission probe. No temporary InventoryItem or GUID per AOS tick.
+        private static bool TakePermitted(Warrior w, bool weapon, InventoryItem old, out string word)
+        {
+            var soul = w.Soul;
             // Лишнего унылый не несёт, а сменить одно на другое — не лишнее.
             if (old == null && soul.Sin == SinType.Sloth && soul.Get(SinType.Sloth) > 40f)
             {
@@ -116,9 +124,20 @@ namespace Sinbinder.Gameplay
                 return false;
             }
 
-            word = Glad(w, item) ? Loc.T("берёт охотно") : Loc.T("берёт");
-            if (old != null) word += Loc.F(", взамен отдаёт {0}", Lower(old));
+            word = "";
             return true;
+        }
+
+        /// <summary>Can a newly generated corpse trophy reach a receiver
+        /// now? If the pack has room, the existing fallback always accepts
+        /// it. Otherwise Wear cannot displace an old item, so only a free
+        /// compatible slot and the same WillTake disposition can succeed.</summary>
+        internal static bool CanReceiveTrophy(Warrior w, PlayerInventory store)
+        {
+            if (w == null || w.Soul == null || w.IsDead) return false;
+            if (store != null && store.Count < store.MaxSlots) return true;
+            return w.FreePlaceFor(LootChain.TrophySlot) != GearSlot.None
+                && TakePermitted(w, LootChain.TrophyAttack > 0f, null, out _);
         }
 
         private static string Lower(InventoryItem item) => Loc.Name(item.Name).ToLowerInvariant();

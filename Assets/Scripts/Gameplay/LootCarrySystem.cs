@@ -35,7 +35,7 @@ namespace Sinbinder.Gameplay
                 switch (warrior.Soul.Sin)
                 {
                     case SinType.Greed:
-                        var bodyWithGold = bodies.Find(b => b != null && b.Foe && b.GoldValue > 0 && b.CanLoot(warrior));
+                        var bodyWithGold = bodies.Find(b => b != null && b.Foe && b.GoldValue > 0 && b.CanLoot(warrior, takeEquipment: false));
                         if (bodyWithGold != null)
                         {
                             var (gold, _) = bodyWithGold.GatherSelectedLoot(warrior, true, false, out _, out _, out int kept);
@@ -50,7 +50,7 @@ namespace Sinbinder.Gameplay
 
                     case SinType.Pride:
                         var bodyWithEquip = bodies.Find(b => b != null && b.Foe && b.HasEquipment &&
-                            !string.IsNullOrWhiteSpace(b.EquipmentName) && b.CanLoot(warrior));
+                            !string.IsNullOrWhiteSpace(b.EquipmentName) && b.CanLoot(warrior, takeGold: false));
                         if (bodyWithEquip != null)
                         {
                             SquadGear.Place(warrior, LootChain.Trophy(bodyWithEquip.EquipmentName), out _, out var old);
