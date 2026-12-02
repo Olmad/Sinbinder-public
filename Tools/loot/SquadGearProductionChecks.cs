@@ -186,6 +186,8 @@ internal static class SquadGearProductionChecks
     {
         ResetInventory();
         var npc = WarriorFor(Team.Enemy, SinType.Wrath, 80f);
+        npc.SeedGear(GearSlot.Weapon, Weapon("NPC main", 2f));
+        npc.SeedGear(GearSlot.Offhand, Shield("NPC shield"));
         var body = Body("NPC sword", foe: false);
         Check(!body.CanLoot(npc), "NPC without pack and without a free slot cannot target equipment");
         Check(body.GatherLoot(npc).equipment == null && body.HasEquipment,
