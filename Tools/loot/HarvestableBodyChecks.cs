@@ -13,6 +13,7 @@ internal static class HarvestableBodyChecks
         OtherTeams(check);
         InvalidOrUnavailable(check);
         BodyAndLootCustody(check);
+        FriendlyBodyNegativeControl(check);
         ReentrantInventoryChange(check);
         PostBattleShare(check);
         SingleGluttonyAndDefault(check);
@@ -259,6 +260,25 @@ internal static class HarvestableBodyChecks
         check(terminal.IsCollected && !terminal.HasLoot && !terminal.CanLoot(warrior) &&
               loot.gold == 0 && loot.equipment == null && terminal.GoldValue == 10 && terminal.HasEquipment,
             "negative control: terminal MarkCollected still blocks loot without deleting stored values");
+        ResetInventory();
+    }
+
+
+    private static void FriendlyBodyNegativeControl(Action<bool, string> check)
+    {
+        ResetInventory();
+        OpenInventory();
+        var greed = new Warrior { Team = Team.Player, Soul = new SoulData { Sin = SinType.Greed }, Kept = 3 };
+        var pride = new Warrior { Team = Team.Player, Soul = new SoulData { Sin = SinType.Pride } };
+        var glutton = new Warrior { Team = Team.Player, Soul = new SoulData { Sin = SinType.Gluttony } };
+        var ally = Body(10, "Allied Sword", foe: false);
+        var result = LootCarrySystem.DistributeLoot(
+            new System.Collections.Generic.List<Warrior> { greed, pride, glutton },
+            new System.Collections.Generic.List<HarvestableBody> { ally });
+        check(result.Bodies.Count == 0 && result.Gold == 0 && result.Equipment.Count == 0 &&
+              !ally.IsCollected && ally.GoldValue == 10 && ally.HasEquipment && ally.HasLoot &&
+              !ally.CanLoot(greed),
+            "friendly corpse is a negative control: automatic enemy loot and body carry leave it untouched");
         ResetInventory();
     }
 
