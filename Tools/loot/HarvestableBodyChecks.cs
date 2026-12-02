@@ -483,6 +483,7 @@ namespace Sinbinder.Gameplay
 {
     public enum Team { Player, Enemy, Neutral }
 
+    // Unity-backed Warrior boundary is a test double; production SquadGear and inventory classes are linked.
     public class Warrior
     {
         private readonly InventoryItem[] _worn = new InventoryItem[6];
