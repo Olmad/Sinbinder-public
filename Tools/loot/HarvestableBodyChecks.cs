@@ -479,6 +479,15 @@ internal static class HarvestableBodyChecks
               terminalRestored.HasEquipment,
             "negative control: terminal MarkCollected remains terminal after save/load");
 
+        var devoured = Body(0, null, foe: true);
+        devoured.gameObject.name = "Body_Devoured";
+        devoured.MarkWorldBody("ExpeditionA");
+        string devouredId = devoured.WorldId;
+        devoured.MarkCollected();
+        UnityEngine.Object.Destroy(devoured.gameObject);
+        check(!HarvestableBody.SnapshotWorldBodies().Exists(record => record.Id == devouredId),
+            "devoured world body is removed from persistent map state");
+
         // A body without a world identity is deliberately absent from the map snapshot.
         var localOnly = Body(1, "Local", foe: true);
         check(!localOnly.IsWorldBody && HarvestableBody.SnapshotWorldBodies().Count == 1,

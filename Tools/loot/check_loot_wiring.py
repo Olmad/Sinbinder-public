@@ -72,7 +72,9 @@ combat = (base / "Assets/Scripts/Gameplay/CombatManager.cs").read_text(encoding=
 soul_manager = (base / "Assets/Scripts/Gameplay/SoulManager.cs").read_text(encoding="utf-8")
 assert "public List<HarvestableBody> Bodies = new();" in carry
 assert "loot.Bodies.Add(body);" in carry and "loot.Bodies.Add(anyBody);" in carry
-assert "body.MarkCollected();" in gluttony
+devour = gluttony.split("IEnumerator DevourRoutine()", 1)[1].split("IEnumerator VomitRoutine()", 1)[0]
+assert "body.MarkCollected();" in devour
+assert "Destroy(body.gameObject);" in devour
 assert "b.MarkCollected();" in remains
 assert "OnAnyDeath.GetInvocationList()" in combat
 assert "CombatManager.Instance.OnAnyDeath += OnAnyDeath" in soul_manager

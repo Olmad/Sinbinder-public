@@ -80,6 +80,7 @@ namespace Sinbinder.Gameplay
                 {
                     _warrior.Heal(_warrior.MaxHP * DevourHealPercent);
                     body.MarkCollected();
+                    Destroy(body.gameObject); // World bodies persist across maps; devoured bodies must leave the registry.
                     Debug.Log($"[GLUTTONY] {_warrior.DisplayName} пожирает труп.");
                     break;
                 }
