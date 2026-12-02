@@ -501,10 +501,14 @@ namespace Sinbinder.UI
             if (_title != null)
                 _title.text = Loc.F("{0}. Кого {1} возьмёт.", Loc.Name(_chosen.Name), leader)
                     + Loc.T("  Esc — назад")
-                    + (risk == "" ? "" : "\n" + risk)
-                    + (string.IsNullOrEmpty(warning) ? "" : "\n" + warning);
+                    + (risk == "" ? "" : "\n" + risk);
 
             Rows(out float y);
+
+            // Capacity feedback belongs to the measured scroll content, not the
+            // fixed title. Long localized warnings must never cover the first fighter.
+            if (!string.IsNullOrEmpty(warning))
+                y -= TextBlock(y, Loc.T("Предупреждение"), warning) + 8f;
 
             var members = new List<SquadRoster.Member>();
             foreach (var m in SquadRoster.Members)
