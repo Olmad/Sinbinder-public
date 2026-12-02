@@ -17884,3 +17884,23 @@ msgstr "3 · What do you remember about your comrades?"
 #: Dialogue/TalkLines.cs, AOS Engine/MemoryRecord.cs, UI/GearPanel.cs
 msgid "4 · Что ты помнишь о товарищах?"
 msgstr "4 · What do you remember about your comrades?"
+
+#: Integrated PR #41
+msgid "Последний отчёт"
+msgstr "Latest report"
+
+#: Integrated PR #46
+msgid "Выраженной склонности не останется."
+msgstr "No dominant inclination will remain."
+
+#: Integrated PR #46
+msgid "Главная склонность после связывания: {0}."
+msgstr "Dominant inclination after binding: {0}."
+
+#: Integrated PR #46
+msgid "Оболочка не меняет склонности души."
+msgstr "The shell does not change the soul's inclinations."
+
+#: Integrated PR #46
+msgid "Самый сильный сдвиг — в сторону добродетели или греха: {0}."
+msgstr "Greatest shift toward virtue or sin: {0}."
