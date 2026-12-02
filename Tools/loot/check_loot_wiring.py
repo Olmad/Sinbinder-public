@@ -21,6 +21,18 @@ assert "if (_items.Count > 0 || _memento != null)" in b
 assert "if (inventory == null)" in b
 assert "public bool TrySpendPocket(int gold)" in warrior
 assert "public static void SyncPocket(Warrior warrior)" in roster
+harvestable = (base/"Assets/Scripts/Gameplay/HarvestableBody.cs").read_text(encoding="utf-8")
+carry = (base/"Assets/Scripts/Gameplay/LootCarrySystem.cs").read_text(encoding="utf-8")
+chain = (base/"Assets/Scripts/Gameplay/LootChain.cs").read_text(encoding="utf-8")
+assert "private bool _lootCollected;" in harvestable
+assert "internal bool HasLoot => !_lootCollected" in harvestable
+assert "internal bool CanCarryRemains => !_collected && !_gatheringLoot;" in harvestable
+assert "if (_lootCollected || _gatheringLoot) return 0;" in harvestable
+assert "if (_lootCollected || _gatheringLoot || !_hasEquipment) return null;" in harvestable
+assert "internal void MarkBodyCarried()" in harvestable
+assert "body.MarkBodyCarried();" in carry and "anyBody.MarkBodyCarried();" in carry
+assert "body.MarkCollected()" not in carry and "anyBody.MarkCollected()" not in carry
+assert "(!b.IsCollected || b.HasLoot)" in chain
 retention = (base/"Assets/Scripts/Gameplay/FallenBagRetention.cs").read_text(encoding="utf-8")
 gear = (base/"Assets/Scripts/UI/GearPanel.cs").read_text(encoding="utf-8")
 save = (base/"Assets/Scripts/Core/SaveSystem.cs").read_text(encoding="utf-8")
