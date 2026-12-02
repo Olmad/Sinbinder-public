@@ -14,6 +14,7 @@ internal static class HarvestableBodyChecks
         InvalidOrUnavailable(check);
         GoldTargetFeasibility(check);
         EquipmentTargetFeasibility(check);
+        RealSquadGearAdmission(check);
         ReentrantInventoryChange(check);
         PostBattleShare(check);
         ResetInventory();
@@ -29,7 +30,7 @@ internal static class HarvestableBodyChecks
         check(body.CanLoot(warrior) && body.HasLoot, "AOS player warrior can target a resource-bearing enemy corpse");
 
         var loot = body.GatherLoot(warrior);
-        check(loot.gold == 13 && warrior.PocketGold == 10 && store.Gold == 29 && body.GoldValue == 0,
+        check(loot.gold == 13 && warrior.PocketGold == 11 && store.Gold == 28 && body.GoldValue == 0,
             "accepted player gold is conserved across corpse, split pocket and wallet");
         check(loot.equipment == "Sword" && warrior.Equipped?.Name == "Sword" && !body.HasEquipment && store.Count == 0,
             "accepted trophy is equipped once and does not create an inventory copy");
@@ -64,7 +65,8 @@ internal static class HarvestableBodyChecks
         full.RemoveItem(full.GetAllItems()[0].Id);
         loot = body.GatherLoot(warrior);
         check(loot.gold == 0 && loot.equipment == "Helmet" && !body.HasEquipment &&
-              full.GetAllItems().Exists(item => item.Name == "Helmet") && full.Count == full.MaxSlots,
+              warrior.IsWearing("Helmet") && full.GetAllItems().Exists(item => item.Name.StartsWith("Fixture", StringComparison.Ordinal)) &&
+              full.Count == full.MaxSlots,
             "a newly free pack slot receives only the remaining trophy");
 
         ResetInventory();
@@ -208,7 +210,9 @@ internal static class HarvestableBodyChecks
             "R04b: full pack and unavailable equipment slot suppress futile target, not loot");
         store.RemoveItem(store.GetAllItems()[0].Id);
         check(body.CanLoot(refused) && body.GatherLoot(refused).equipment == "Sword" &&
-            !body.HasEquipment && store.Count == store.MaxSlots,
+            !body.HasEquipment && refused.IsWearing("Sword") &&
+            store.GetAllItems().Exists(item => item.Name.StartsWith("Fixture", StringComparison.Ordinal)) &&
+            store.Count == store.MaxSlots,
             "R04b: same corpse becomes executable when pack has space");
 
         var armed = new Warrior { Team = Team.Player, EquipmentSlotFree = true };
@@ -230,6 +234,92 @@ internal static class HarvestableBodyChecks
         npc.EquipmentSlotFree = true;
         check(body.CanLoot(npc) && body.GatherLoot(npc).equipment == "Sword" && !body.HasLoot,
             "R04b: NPC can accept into its own free slot after conditions change");
+    }
+
+
+    private static void RealSquadGearAdmission(Action<bool, string> check)
+    {
+        ResetInventory();
+        var store = OpenInventory();
+        FillInventory(store);
+
+        var full = new Warrior { Team = Team.Player };
+        var blocked = Body(0, "Blocked trophy", foe: true);
+        check(!SquadGear.CanReceiveTrophy(full, store) && !blocked.CanLoot(full) &&
+              blocked.HasEquipment && store.Count == store.MaxSlots,
+            "real SquadGear: full pack plus both occupied hands is not an AOS loot target");
+
+        var offhand = new Warrior { Team = Team.Player };
+        var displacedOffhand = offhand.Worn(GearSlot.Offhand);
+        offhand.Drop(displacedOffhand);
+        var offhandItem = LootChain.Trophy("Offhand trophy");
+        check(offhand.FreePlaceFor(GearSlot.Weapon) == GearSlot.Offhand &&
+              SquadGear.CanReceiveTrophy(offhand, store) &&
+              SquadGear.WillTake(offhand, offhandItem, out _) &&
+              SquadGear.Pick(offhand, offhandItem, store, out _) &&
+              offhand.IsWearing("Offhand trophy") && store.Count == store.MaxSlots,
+            "real SquadGear: full pack accepts a weapon in the free offhand exactly once");
+
+        var sloth = new Warrior { Team = Team.Player, Soul = new SoulData { Sin = SinType.Sloth }, EquipmentSlotFree = true };
+        sloth.Soul.Set(SinType.Sloth, 80f);
+        var slothBlocked = Body(0, "Sloth blocked", foe: true);
+        check(!SquadGear.CanReceiveTrophy(sloth, store) && !slothBlocked.CanLoot(sloth) &&
+              slothBlocked.HasEquipment,
+            "real SquadGear: full pack plus Sloth refusal is excluded before AOS execution");
+
+        store.RemoveItem(store.GetAllItems()[0].Id);
+        var slothFallback = Body(0, "Sloth fallback", foe: true);
+        var slothLoot = slothFallback.GatherLoot(sloth);
+        check(slothLoot.equipment == "Sloth fallback" && !slothFallback.HasEquipment &&
+              store.GetAllItems().Exists(item => item.Name == "Sloth fallback") &&
+              !sloth.IsWearing("Sloth fallback"),
+            "real SquadGear: Sloth refusal still falls back to the available pack slot");
+
+        store.RemoveItem(store.GetAllItems()[0].Id);
+        var pride = new Warrior { Team = Team.Player, Soul = new SoulData { Sin = SinType.Pride } };
+        pride.Soul.Set(SinType.Pride, 80f);
+        var prideOld = pride.Worn(GearSlot.Offhand);
+        string prideOldId = prideOld.Id;
+        var pridePreview = LootChain.Trophy("Pride preview");
+        var prideBody = Body(0, "Pride refusal", foe: true);
+        check(SquadGear.CanReceiveTrophy(pride, store) &&
+              SquadGear.Place(pride, pridePreview, out _, out var prideDisplaced) &&
+              prideDisplaced != null && !SquadGear.WillTake(pride, pridePreview, out _),
+            "real SquadGear: Pride refuses the actual replacement item");
+        var prideLoot = prideBody.GatherLoot(pride);
+        check(prideLoot.equipment == "Pride refusal" &&
+              store.GetAllItems().Exists(item => item.Name == "Pride refusal") &&
+              pride.Worn(GearSlot.Offhand)?.Id == prideOldId,
+            "real SquadGear: refused Pride replacement goes to the bag and preserves old gear");
+
+        store.RemoveItem(store.GetAllItems()[0].Id);
+        var greed = new Warrior { Team = Team.Player, Soul = new SoulData { Sin = SinType.Greed } };
+        greed.Soul.Set(SinType.Greed, 80f);
+        string greedOldId = greed.Worn(GearSlot.Offhand).Id;
+        var greedPreview = LootChain.Trophy("Greed preview");
+        var greedBody = Body(0, "Greed refusal", foe: true);
+        check(SquadGear.CanReceiveTrophy(greed, store) &&
+              !SquadGear.WillTake(greed, greedPreview, out _),
+            "real SquadGear: Greed refuses to surrender a valuable replaced weapon");
+        var greedLoot = greedBody.GatherLoot(greed);
+        check(greedLoot.equipment == "Greed refusal" &&
+              store.GetAllItems().Exists(item => item.Name == "Greed refusal") &&
+              greed.Worn(GearSlot.Offhand)?.Id == greedOldId,
+            "real SquadGear: refused Greed replacement falls back to the bag without losing old gear");
+
+        var npcFull = new Warrior { Team = Team.Enemy };
+        var npcBlocked = Body(0, "NPC blocked", foe: false);
+        check(!SquadGear.CanReceiveTrophy(npcFull, null) && !npcBlocked.CanLoot(npcFull) &&
+              npcBlocked.HasEquipment,
+            "real SquadGear: NPC without a bag and without a free slot cannot receive a trophy");
+
+        var npcFree = new Warrior { Team = Team.Enemy, EquipmentSlotFree = true };
+        var npcBody = Body(0, "NPC free", foe: false);
+        var npcLoot = npcBody.GatherLoot(npcFree);
+        check(npcLoot.equipment == "NPC free" && npcFree.IsWearing("NPC free") &&
+              !npcBody.HasLoot,
+            "real SquadGear: NPC without a bag receives once into a compatible free slot");
+        ResetInventory();
     }
 
     private static void ReentrantInventoryChange(Action<bool, string> check)
@@ -260,6 +350,7 @@ internal static class HarvestableBodyChecks
         ResetInventory();
         var greed = new Warrior { Team = Team.Player, Soul = new SoulData { Sin = SinType.Greed }, Kept = 3 };
         var pride = new Warrior { Team = Team.Player, Soul = new SoulData { Sin = SinType.Pride } };
+        pride.Soul.Set(SinType.Pride, 80f);
         var glutton = new Warrior { Team = Team.Player, Soul = new SoulData { Sin = SinType.Gluttony } };
         var body = Body(10, "Sword", foe: true);
         var bodies = new System.Collections.Generic.List<HarvestableBody> { body };
@@ -271,7 +362,7 @@ internal static class HarvestableBodyChecks
         {
             LootChain.Share(squad, bodies);
             check(body.GoldValue == 10 && body.HasEquipment && !body.IsCollected &&
-                  greed.PocketGold == 0 && pride.Equipped == null,
+                  greed.PocketGold == 0 && !pride.IsWearing("Sword"),
                 "missing wallet and rejected trophy survive complete post-battle distribution including remains choice");
 
             var store = OpenInventory();
@@ -354,12 +445,26 @@ namespace UnityEngine
     }
 
     internal static class Debug { public static void Log(string text) { } }
-    internal static class Mathf { public static int Min(int a, int b) => Math.Min(a, b); }
+    internal static class Mathf
+    {
+        public static int Min(int a, int b) => Math.Min(a, b);
+        public static bool Approximately(float a, float b) => Math.Abs(a - b) < 0.00001f;
+    }
+    public struct Vector3 { public float x, y, z; }
+    public class Transform { public Vector3 position { get; set; } }
 }
 
 namespace Sinbinder.Core
 {
-    public sealed class SoulData { public SinType Sin = SinType.Wrath; }
+    public sealed class SoulData
+    {
+        private readonly System.Collections.Generic.Dictionary<SinType, float> _spectra = new();
+        public SinType Sin = SinType.Wrath;
+        public int Level = 1;
+        public float Get(SinType sin) => _spectra.TryGetValue(sin, out var value) ? value : 0f;
+        public void Set(SinType sin, float value) => _spectra[sin] = value;
+        public static string GetSinName(SinType sin) => sin.ToString();
+    }
     internal static class Loc
     {
         public static string T(string text) => text;
@@ -380,55 +485,120 @@ namespace Sinbinder.Gameplay
 
     public class Warrior
     {
+        private readonly InventoryItem[] _worn = new InventoryItem[6];
+        private readonly System.Collections.Generic.List<InventoryItem> _carried = new();
+        private SoulData _soul = new();
+        private int _kept;
+
+        public Warrior() => FillGear();
+
         public string DisplayName => "Fixture";
         public bool Gender => false;
         public Team Team;
         public bool IsDead;
-        public SoulData Soul = new();
-        public int Kept;
-        public bool EquipmentSlotFree;
+        public SoulData Soul
+        {
+            get => _soul;
+            set
+            {
+                _soul = value ?? new SoulData();
+                _soul.Set(SinType.Greed, _kept * 20f);
+            }
+        }
+        public int Kept
+        {
+            get => _kept;
+            set
+            {
+                _kept = value;
+                _soul.Set(SinType.Greed, value * 20f);
+            }
+        }
         public int PocketGold { get; private set; }
-        public InventoryItem Equipped { get; private set; }
+        public int UnpaidMissions { get; set; }
+        public InventoryItem Equipped => Worn(GearSlot.Weapon) ?? Worn(GearSlot.Offhand);
+        public System.Collections.Generic.List<InventoryItem> Carried => _carried;
+        public UnityEngine.Transform transform { get; } = new();
+
+        public bool EquipmentSlotFree
+        {
+            get => FreePlaceFor(GearSlot.Weapon) != GearSlot.None;
+            set
+            {
+                if (value) ClearGear();
+                else if (_carried.Count == 0) FillGear();
+            }
+        }
 
         public void Pocket(int gold) => PocketGold = checked(PocketGold + gold);
+        public int EmptyPocket() { int value = PocketGold; PocketGold = 0; return value; }
+        public void PaySalary(int amount) { UnpaidMissions = System.Math.Max(0, UnpaidMissions - 1); }
 
-        public bool Give(InventoryItem item)
+        public InventoryItem Worn(GearSlot slot)
+            => (int)slot >= 0 && (int)slot < _worn.Length ? _worn[(int)slot] : null;
+
+        public GearSlot FreePlaceFor(InventoryItem item)
+            => item == null ? GearSlot.None : FreePlaceFor(item.Slot);
+
+        internal GearSlot FreePlaceFor(GearSlot own)
         {
-            if (!EquipmentSlotFree || Equipped != null) return false;
-            Equipped = item;
+            if (!EquippedItem.IsSupported(own)) return GearSlot.None;
+            if (Worn(own) == null) return own;
+            if (own == GearSlot.Weapon && Worn(GearSlot.Offhand) == null) return GearSlot.Offhand;
+            return GearSlot.None;
+        }
+
+        public bool Give(InventoryItem item) => Wear(item, FreePlaceFor(item));
+
+        public bool Wear(InventoryItem item, GearSlot slot)
+        {
+            if (item == null || !item.Fits(slot) || Worn(slot) != null || _carried.Contains(item)) return false;
+            _worn[(int)slot] = item;
+            _carried.Add(item);
             return true;
+        }
+
+        public bool Drop(InventoryItem item)
+        {
+            if (item == null) return false;
+            bool removed = false;
+            for (int i = 1; i < _worn.Length; i++)
+            {
+                if (!ReferenceEquals(_worn[i], item)) continue;
+                _worn[i] = null;
+                removed = true;
+            }
+            if (removed) _carried.Remove(item);
+            return removed;
+        }
+
+        public bool IsWearing(string name) => _carried.Exists(item => item.Name == name);
+
+        private void FillGear()
+        {
+            ClearGear();
+            Wear(new InventoryItem("Fixture main", "", ItemType.Equipment,
+                temptationSin: SinType.Greed, temptationValue: 20f, attack: 1f, slot: GearSlot.Weapon), GearSlot.Weapon);
+            Wear(new InventoryItem("Fixture offhand", "", ItemType.Equipment,
+                temptationSin: SinType.Greed, temptationValue: 20f, attack: 1f, slot: GearSlot.Weapon), GearSlot.Offhand);
+        }
+
+        private void ClearGear()
+        {
+            foreach (var item in new System.Collections.Generic.List<InventoryItem>(_carried))
+                Drop(item);
         }
     }
 
-    public sealed class SinbinderPlayer : Warrior { }
+    public sealed class SinbinderPlayer : Warrior
+    {
+        public static SinbinderPlayer Instance { get; set; }
+        public static bool Exists => Instance != null;
+    }
     public sealed class Damageable
     {
         public Warrior Warrior;
         public bool IsDead => Warrior == null || Warrior.IsDead;
-    }
-
-    internal static class SquadGear
-    {
-        public static bool Place(Warrior warrior, InventoryItem item, out GearSlot slot, out InventoryItem old)
-        {
-            slot = GearSlot.Weapon;
-            old = warrior.Equipped;
-            return true;
-        }
-        public static string GoldWord(int gold) => gold.ToString();
-        internal static PlayerInventory LastStore { get; private set; }
-        public static int Kept(Warrior warrior, int gold) => warrior.Kept;
-
-        internal static bool CanReceiveTrophy(Warrior warrior, PlayerInventory store)
-            => (store != null && store.Count < store.MaxSlots)
-                || (warrior.EquipmentSlotFree && warrior.Equipped == null);
-
-        public static bool Pick(Warrior warrior, InventoryItem item, PlayerInventory store, out string word)
-        {
-            LastStore = store;
-            word = "";
-            return warrior.Give(item);
-        }
     }
 
     internal static class BodyWorth
@@ -436,6 +606,26 @@ namespace Sinbinder.Gameplay
         public static int Gold(ShellType shell, SoulData soul) => 0;
         public static bool HasEquipment(ShellType shell, SoulData soul) => false;
         public static string Equipment(ShellType shell, SoulData soul) => null;
+    }
+
+    internal static class SquadRoster
+    {
+        public static void SyncEquipment(Warrior warrior) { }
+        public static void SyncPocket(Warrior warrior) { }
+    }
+
+    internal static class Audio
+    {
+        internal static class Sfx { public static void Coins(UnityEngine.Vector3 position) { } }
+    }
+}
+
+namespace Sinbinder.AOS
+{
+    internal sealed class MemoryProcessor
+    {
+        public static MemoryProcessor Instance { get; set; }
+        public void RecordInteraction(Sinbinder.Gameplay.Warrior from, Sinbinder.Gameplay.Warrior to, string what) { }
     }
 }
 
