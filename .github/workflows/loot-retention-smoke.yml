@@ -64,4 +64,5 @@ jobs:
           dotnet-version: "8.0.x"
       - run: dotnet run -c Release --project Tools/loot/LootChecks.csproj
       - run: dotnet run -c Release --project Tools/loot/BagTimeChecks.csproj
+      - run: dotnet run -c Release --project Tools/loot/SquadGearProductionChecks.csproj
       - run: python3 Tools/loot/check_loot_wiring.py
