@@ -245,7 +245,7 @@ namespace Sinbinder.Core
             Arriving = false;
             StagedScene = null;
             Gameplay.FallenBag.OnMapLoaded(scene.name);
-            Gameplay.HarvestableBody.SetActiveMapScene(scene.name);
+            Gameplay.HarvestableBody.SetActiveMapKey(scene.name);
 
             // Уходящая сцена может доиграть кадр после LoadScene. Здесь
             // новая полка и устройство уже существуют, а старые ушли.
