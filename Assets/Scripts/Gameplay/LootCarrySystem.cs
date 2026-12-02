@@ -69,7 +69,7 @@ namespace Sinbinder.Gameplay
                         var body = bodies.Find(b => b != null && b.Foe && b.CanCarryRemains);
                         if (body != null)
                         {
-                            body.MarkCollected();
+                            body.MarkBodyCarried();
                             loot.Bodies.Add(body);
                             Debug.Log($"[CARRY] {warrior.DisplayName} (Чревоугодный) тащит труп");
                         }
@@ -87,7 +87,7 @@ namespace Sinbinder.Gameplay
                         var anyBody = bodies.Find(b => b != null && b.Foe && b.CanCarryRemains);
                         if (anyBody != null)
                         {
-                            anyBody.MarkCollected();
+                            anyBody.MarkBodyCarried();
                             loot.Bodies.Add(anyBody);
                             Debug.Log($"[CARRY] {warrior.DisplayName} берёт труп");
                         }
