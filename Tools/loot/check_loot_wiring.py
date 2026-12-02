@@ -81,6 +81,9 @@ assert "MarkWorldBody(PersonalExpedition.CurrentMapKey)" in combat
 assert "SceneManager.activeSceneChanged += ActiveSceneChanged" in combat
 assert "ReplaceWorldBodies(HarvestableBody.WorldBodiesSnapshot())" in combat
 assert "SetActiveMapKey(PersonalExpedition.CurrentMapKey)" in combat
+assert "public string Name;" in harvestable
+assert "Name = body.gameObject.name" in harvestable
+assert 'gameObject.name = string.IsNullOrEmpty(record.Name) ? "Body_" + record.Id : record.Name;' in harvestable
 assert "public string MapKey;" in harvestable
 assert "b.IsOnCurrentMap" in remains
 assert "body.IsOnCurrentMap" in gluttony

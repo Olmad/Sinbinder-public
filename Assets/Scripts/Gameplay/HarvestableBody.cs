@@ -15,6 +15,8 @@ namespace Sinbinder.Gameplay
     public sealed class SavedHarvestableBody
     {
         public string Id;
+        // Remains.Who uses the GameObject name as the carried body's player-facing identity.
+        public string Name;
         public string MapKey;
         public Vector3 Position;
         public int Shell;
@@ -112,6 +114,7 @@ namespace Sinbinder.Gameplay
                 saved.Add(new SavedHarvestableBody
                 {
                     Id = body._worldId,
+                    Name = body.gameObject.name,
                     MapKey = body._worldMapKey,
                     Position = body.transform.position,
                     Shell = (int)body._shell,
@@ -190,6 +193,7 @@ namespace Sinbinder.Gameplay
         {
             _worldBody = true;
             _worldId = record.Id;
+            gameObject.name = string.IsNullOrEmpty(record.Name) ? "Body_" + record.Id : record.Name;
             _worldMapKey = record.MapKey;
             _shell = (ShellType)record.Shell;
             _goldValue = record.GoldValue;

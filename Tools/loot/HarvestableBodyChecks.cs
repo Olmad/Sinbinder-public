@@ -397,8 +397,10 @@ internal static class HarvestableBodyChecks
         var store = OpenInventory();
         FillInventory(store);
         var warrior = new Warrior { Team = Team.Player, Kept = 3 };
-        var baseline = Body(10, "Sword", foe: true); // scene-owned baseline body
+        var transientControl = Body(10, "Sword", foe: true); // unregistered scene-local control
+        transientControl.gameObject.name = "Body_TransientControl";
         var candidate = Body(10, "Sword", foe: true);
+        candidate.gameObject.name = "Body_SwordGuard";
         candidate.MarkWorldBody("ExpeditionA");
         candidate.transform.position = new UnityEngine.Vector3(3f, 4f, 5f);
         candidate.MarkBodyCarried();
@@ -413,6 +415,8 @@ internal static class HarvestableBodyChecks
         var snapshot = HarvestableBody.SnapshotWorldBodies();
         string bodyId = candidate.WorldId;
         check(snapshot.Count == 1 && snapshot[0].Id == bodyId &&
+              snapshot[0].Name == "Body_SwordGuard" &&
+              !snapshot.Exists(record => record.Name == transientControl.gameObject.name) &&
               snapshot[0].MapKey == "ExpeditionA" && snapshot[0].GoldValue == 0 &&
               snapshot[0].HasEquipment && snapshot[0].BodyCollected &&
               snapshot[0].Position.x == 3f && snapshot[0].Position.y == 4f &&
@@ -428,7 +432,7 @@ internal static class HarvestableBodyChecks
             "returning to the home map restores the same body's loot eligibility");
 
         // Simulate process unload and load from the captured save data.
-        UnityEngine.Object.Destroy(baseline.gameObject);
+        UnityEngine.Object.Destroy(transientControl.gameObject);
         UnityEngine.Object.Destroy(candidate.gameObject);
         HarvestableBody.SetActiveMapKey("Camp");
         check(HarvestableBody.RestoreWorldBodies(snapshot),
@@ -437,7 +441,8 @@ internal static class HarvestableBodyChecks
         check(restored.WorldId == bodyId && restored.IsCollected && restored.HasLoot &&
               restored.GoldValue == 0 && restored.HasEquipment &&
               restored.transform.position.x == 3f && restored.transform.position.y == 4f &&
-              restored.transform.position.z == 5f && restored.gameObject.Persistent &&
+              restored.transform.position.z == 5f && restored.gameObject.name == "Body_SwordGuard" &&
+              restored.gameObject.Persistent &&
               !restored.IsOnCurrentMap && !restored.CanLoot(warrior),
             "restore preserves body identity and remaining loot without exposing it on another map");
 
