@@ -286,3 +286,27 @@ assert "public static ExpeditionBattleCheckpoint Copy(" in checkpoint
 assert "Завершено ходов AOS" in ui
 assert "AOS-бой остановлен" in ui
 print("PASS: truly incremental AOS battle with durable round boundaries, safe load and UI")
+
+// Party-capacity feedback must be a measured block in the same scroll content
+// as the roster. The legacy fixed-title implementation is an intentional
+// negative control: it must fail this structural guard.
+party = ui.split("private void ShowParty(string warning)",1)[1].split("private static string PartyLine",1)[0]
+def has_party_warning_scroll_block(source):
+    return ('TextBlock(y, Loc.T("Предупреждение"), warning)' in source and
+            '(string.IsNullOrEmpty(warning) ? "" : "\\n" + warning)' not in source)
+
+legacy_party = '''
+_title.text = header + (string.IsNullOrEmpty(warning) ? "" : "\\n" + warning);
+Rows(out float y);
+'''
+assert not has_party_warning_scroll_block(legacy_party), "legacy fixed-title warning must fail"
+assert has_party_warning_scroll_block(party), "capacity warning must be rendered in scroll content"
+notice = 'y -= TextBlock(y, Loc.T("Предупреждение"), warning) + 8f;'
+assert party.index(notice) < party.index("var members = new List<SquadRoster.Member>();")
+assert "private float TextBlock(float y, string title, string body)" in ui
+assert "text.horizontalOverflow = HorizontalWrapMode.Wrap" in ui
+assert "Grow(y, height);" in ui
+lang = (r/"Assets/Resources/Lang/en.txt").read_text(encoding="utf-8")
+assert 'msgid "Предупреждение"\nmsgstr "Warning"' in lang
+assert 'msgid "Свободных мест в отряде нет. Сначала снимите выбор с другого бойца."\nmsgstr "The squad is full. Deselect another fighter first."' in lang
+print("PASS: party-capacity warning is measured before roster rows; legacy header overlap is negative control (source guard only, not Unity)")
