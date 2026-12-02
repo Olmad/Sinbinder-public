@@ -48,6 +48,10 @@ assert 'if (!b._retention.OnHomeMap && left <= 0f)' in b
 assert 'if (b != null && b._onMap && !b._retired' in b
 assert 'FallenBag.Restore(save.FallenBags' in save
 assert 'FallenBag.Snapshot()' in save
+assert 'save.HarvestableBodies = Gameplay.HarvestableBody.SnapshotWorldBodies();' in save
+assert 'Gameplay.HarvestableBody.RestoreWorldBodies(save.HarvestableBodies);' in save
+assert 'Gameplay.HarvestableBody.SetActiveMapScene(scene.name);' in save
+assert 'public List<Gameplay.SavedHarvestableBody> HarvestableBodies' in save_type
 assert "Gameplay.FallenBag.OnMapLoaded(scene.name)" in save
 assert "public static void OnMapLoaded(string sceneName)" in b
 assert 'public List<SavedFallenBag> FallenBags' in save_type
@@ -73,6 +77,13 @@ assert "b.MarkCollected();" in remains
 assert "OnAnyDeath.GetInvocationList()" in combat
 assert "CombatManager.Instance.OnAnyDeath += OnAnyDeath" in soul_manager
 assert "StartSoulFade(killed.Warrior, killed.transform.position);" in soul_manager
+assert "MarkWorldBody(SceneManager.GetActiveScene().name)" in combat
+assert "SceneManager.activeSceneChanged += ActiveSceneChanged" in combat
+assert "ReplaceWorldBodies(HarvestableBody.WorldBodiesSnapshot())" in combat
+assert "b.IsOnCurrentMap" in remains
+assert "body.IsOnCurrentMap" in gluttony
+assert "internal bool IsOnCurrentMap" in harvestable
+assert "DontDestroyOnLoad(gameObject)" in harvestable
 loot_context = context.split("private static List<HarvestableBody> GetNearbyLoot(Warrior self)", 1)[1]
 loot_context = loot_context.split("private static float CalculateDanger", 1)[0]
 loot_action = wrapper.split("private void ExecuteLoot()", 1)[1].split("private void ExecuteSaveAlly()", 1)[0]
