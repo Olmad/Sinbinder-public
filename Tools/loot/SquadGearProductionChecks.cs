@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Reflection;
 using Sinbinder.Core;
 using Sinbinder.Gameplay;
@@ -22,6 +23,7 @@ internal static class SquadGearProductionChecks
         OffhandAndReplacement();
         RefusalFallsBackToPack();
         ReplacementRollbackAndExistingTransfers();
+        PostBattleResourceSelectionAndRepeat();
         NpcWithoutPack();
         NoPerTickItemAllocation();
         NegativeControl();
@@ -191,6 +193,53 @@ internal static class SquadGearProductionChecks
         Check(!SquadGear.Take(greedy, valuable, handStore, out _) &&
               ReferenceEquals(greedy.Worn(GearSlot.Weapon), valuable),
             "existing WillGive refusal still blocks taking valuable worn equipment");
+    }
+
+    private static void PostBattleResourceSelectionAndRepeat()
+    {
+        var store = OpenInventory();
+        Fill(store);
+        var pride = WarriorFor(Team.Player, SinType.Pride, 80f);
+        var old = Weapon("Post-battle old sword", 2f);
+        pride.SeedGear(GearSlot.Weapon, old);
+        pride.SeedGear(GearSlot.Offhand, Shield("Post-battle shield"));
+        var body = Body("Post-battle trophy");
+        var squad = new List<Damageable> { new Damageable { Warrior = pride } };
+        var bodies = new List<HarvestableBody> { body };
+
+        Check(BaselineEquipmentTarget(body, pride),
+            "baseline #45 advertises the same Pride trophy despite full pack and refusal");
+        LootChain.Enabled = true;
+        try
+        {
+            LootChain.Share(squad, bodies);
+            Check(body.HasEquipment && !body.IsCollected && store.Count == store.MaxSlots &&
+                  ReferenceEquals(pride.Worn(GearSlot.Weapon), old),
+                "candidate post-battle selection skips impossible Pride replacement while pack is full");
+
+            Check(store.RemoveItem(store.GetAllItems()[0].Id),
+                "post-battle retry frees exactly one pack slot");
+            LootChain.Share(squad, bodies);
+            Check(!body.HasEquipment && !body.IsCollected &&
+                  ReferenceEquals(pride.Worn(GearSlot.Weapon), old) &&
+                  store.GetAllItems().Exists(item => item.Name == "Post-battle trophy"),
+                "Pride refusal transfers the remaining trophy to the newly available pack slot");
+
+            LootChain.Share(squad, bodies);
+            Check(store.GetAllItems().FindAll(item => item.Name == "Post-battle trophy").Count == 1 &&
+                  ReferenceEquals(pride.Worn(GearSlot.Weapon), old),
+                "repeated post-battle Share cannot duplicate the accepted trophy or replace refused gear");
+        }
+        finally { LootChain.Enabled = false; ResetInventory(); }
+
+        var greed = WarriorFor(Team.Player, SinType.Greed, 0f);
+        body = Body("Gear-only Greed decoy");
+        Check(BaselineEquipmentTarget(body, greed),
+            "baseline #45 advertises a gear-only body to Greed's gold-only selection");
+        var greedResult = LootCarrySystem.DistributeLoot(
+            new List<Warrior> { greed }, new List<HarvestableBody> { body });
+        Check(greedResult.Gold == 0 && greedResult.Equipment.Count == 0 && body.HasEquipment,
+            "candidate Greed selection excludes gear-only bodies and preserves the trophy");
     }
 
     private static void NpcWithoutPack()
