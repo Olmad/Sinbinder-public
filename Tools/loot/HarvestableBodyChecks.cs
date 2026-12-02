@@ -252,13 +252,21 @@ internal static class HarvestableBodyChecks
         var offhand = new Warrior { Team = Team.Player };
         var displacedOffhand = offhand.Worn(GearSlot.Offhand);
         offhand.Drop(displacedOffhand);
-        var offhandItem = LootChain.Trophy("Offhand trophy");
+        var offhandItem = LootChain.Trophy("Offhand preview");
+        var offhandBody = Body(0, "Offhand trophy", foe: true);
         check(offhand.FreePlaceFor(GearSlot.Weapon) == GearSlot.Offhand &&
               SquadGear.CanReceiveTrophy(offhand, store) &&
-              SquadGear.WillTake(offhand, offhandItem, out _) &&
-              SquadGear.Pick(offhand, offhandItem, store, out _) &&
-              offhand.IsWearing("Offhand trophy") && store.Count == store.MaxSlots,
-            "real SquadGear: full pack accepts a weapon in the free offhand exactly once");
+              SquadGear.Place(offhand, offhandItem, out var offhandSlot, out var offhandOld) &&
+              offhandSlot == GearSlot.Offhand && offhandOld == null &&
+              SquadGear.WillTake(offhand, offhandItem, out _),
+            "real SquadGear: full pack resolves the free offhand as a compatible destination");
+        var offhandLoot = offhandBody.GatherLoot(offhand);
+        string offhandId = offhand.Worn(GearSlot.Offhand)?.Id;
+        var offhandRetry = offhandBody.GatherLoot(offhand);
+        check(offhandLoot.equipment == "Offhand trophy" && offhand.IsWearing("Offhand trophy") &&
+              !string.IsNullOrEmpty(offhandId) && offhand.Worn(GearSlot.Offhand)?.Id == offhandId &&
+              offhandRetry.equipment == null && store.Count == store.MaxSlots,
+            "real SquadGear: offhand transfer keeps the same item ID and repeated loot does not duplicate");
 
         var sloth = new Warrior { Team = Team.Player, Soul = new SoulData { Sin = SinType.Sloth }, EquipmentSlotFree = true };
         sloth.Soul.Set(SinType.Sloth, 80f);
@@ -274,6 +282,18 @@ internal static class HarvestableBodyChecks
               store.GetAllItems().Exists(item => item.Name == "Sloth fallback") &&
               !sloth.IsWearing("Sloth fallback"),
             "real SquadGear: Sloth refusal still falls back to the available pack slot");
+
+        store.RemoveItem(store.GetAllItems()[0].Id);
+        var rollback = new Warrior { Team = Team.Player };
+        string rollbackOldId = rollback.Worn(GearSlot.Offhand).Id;
+        rollback.RejectNextGive = true;
+        var rollbackBody = Body(0, "Rollback trophy", foe: true);
+        var rollbackLoot = rollbackBody.GatherLoot(rollback);
+        check(rollbackLoot.equipment == "Rollback trophy" && !rollbackBody.HasLoot &&
+              rollback.Worn(GearSlot.Offhand)?.Id == rollbackOldId &&
+              !store.GetAllItems().Exists(item => item.Id == rollbackOldId) &&
+              store.GetAllItems().Exists(item => item.Name == "Rollback trophy"),
+            "real SquadGear Wear rollback restores the displaced item when Give rejects, then preserves the new trophy in the bag");
 
         store.RemoveItem(store.GetAllItems()[0].Id);
         var pride = new Warrior { Team = Team.Player, Soul = new SoulData { Sin = SinType.Pride } };
@@ -499,6 +519,7 @@ namespace Sinbinder.Gameplay
         public bool Gender => false;
         public Team Team;
         public bool IsDead;
+        public bool RejectNextGive { get; set; }
         public SoulData Soul
         {
             get => _soul;
@@ -551,7 +572,11 @@ namespace Sinbinder.Gameplay
             return GearSlot.None;
         }
 
-        public bool Give(InventoryItem item) => Wear(item, FreePlaceFor(item));
+        public bool Give(InventoryItem item)
+        {
+            if (RejectNextGive) { RejectNextGive = false; return false; }
+            return Wear(item, FreePlaceFor(item));
+        }
 
         public bool Wear(InventoryItem item, GearSlot slot)
         {
