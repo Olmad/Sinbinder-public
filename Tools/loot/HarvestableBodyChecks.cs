@@ -18,6 +18,7 @@ internal static class HarvestableBodyChecks
         PostBattleShare(check);
         SingleGluttonyAndDefault(check);
         BodyCarryOrderPermutations(check);
+        WorldBodyPersistence(check);
         ResetInventory();
     }
 
@@ -387,6 +388,101 @@ internal static class HarvestableBodyChecks
         }
     }
 
+    private static void WorldBodyPersistence(Action<bool, string> check)
+    {
+        ResetInventory();
+        HarvestableBody.RestoreWorldBodies(new System.Collections.Generic.List<SavedHarvestableBody>());
+        HarvestableBody.SetActiveMapScene("ExpeditionA");
+
+        var store = OpenInventory();
+        FillInventory(store);
+        var warrior = new Warrior { Team = Team.Player, Kept = 3 };
+        var baseline = Body(10, "Sword", foe: true); // scene-owned baseline body
+        var candidate = Body(10, "Sword", foe: true);
+        candidate.MarkWorldBody("ExpeditionA");
+        candidate.transform.position = new UnityEngine.Vector3(3f, 4f, 5f);
+        candidate.MarkBodyCarried();
+
+        // Same input: full pack, accepted gold, refused equipment, body already carried.
+        var first = candidate.GatherLoot(warrior);
+        check(first.gold == 10 && first.equipment == null && candidate.GoldValue == 0 &&
+              candidate.HasEquipment && candidate.IsCollected && candidate.HasLoot &&
+              store.Gold == 7 && warrior.PocketGold == 3,
+            "baseline/candidate same input: accepted gold transfers once while refused equipment remains on carried body");
+
+        var snapshot = HarvestableBody.SnapshotWorldBodies();
+        string bodyId = candidate.WorldId;
+        check(snapshot.Count == 1 && snapshot[0].Id == bodyId &&
+              snapshot[0].Scene == "ExpeditionA" && snapshot[0].GoldValue == 0 &&
+              snapshot[0].HasEquipment && snapshot[0].BodyCollected &&
+              snapshot[0].Position.x == 3f && snapshot[0].Position.y == 4f &&
+              snapshot[0].Position.z == 5f,
+            "candidate snapshot stores stable body identity, map, position, custody and remaining resources");
+
+        // A map transition keeps the same runtime body, but it must not be lootable elsewhere.
+        HarvestableBody.SetActiveMapScene("Camp");
+        check(!candidate.IsOnCurrentMap && !candidate.CanLoot(warrior),
+            "off-map body is retained but excluded from AOS loot eligibility");
+        HarvestableBody.SetActiveMapScene("ExpeditionA");
+        check(candidate.IsOnCurrentMap && candidate.CanLoot(warrior),
+            "returning to the home map restores the same body's loot eligibility");
+
+        // Simulate process unload and load from the captured save data.
+        UnityEngine.Object.Destroy(baseline.gameObject);
+        UnityEngine.Object.Destroy(candidate.gameObject);
+        HarvestableBody.SetActiveMapScene("Camp");
+        check(HarvestableBody.RestoreWorldBodies(snapshot),
+            "valid body snapshot restores after the scene-owned baseline object is gone");
+        var restored = HarvestableBody.WorldBodiesSnapshot()[0];
+        check(restored.WorldId == bodyId && restored.IsCollected && restored.HasLoot &&
+              restored.GoldValue == 0 && restored.HasEquipment &&
+              restored.transform.position.x == 3f && restored.transform.position.y == 4f &&
+              restored.transform.position.z == 5f && restored.gameObject.Persistent &&
+              !restored.IsOnCurrentMap && !restored.CanLoot(warrior),
+            "restore preserves body identity and remaining loot without exposing it on another map");
+
+        HarvestableBody.SetActiveMapScene("ExpeditionA");
+        store.RemoveItem(store.GetAllItems()[0].Id);
+        var retry = restored.GatherLoot(warrior);
+        var accepted = store.GetAllItems().Find(item => item.Name == "Sword");
+        string itemId = accepted?.Id;
+        check(retry.gold == 0 && retry.equipment == "Sword" && !restored.HasEquipment &&
+              !restored.HasLoot && itemId != null && store.Count == store.MaxSlots &&
+              store.Gold == 7 && warrior.PocketGold == 3,
+            "after load, freeing one slot accepts the same remaining trophy without repeating gold");
+
+        var delivered = HarvestableBody.SnapshotWorldBodies();
+        UnityEngine.Object.Destroy(restored.gameObject);
+        HarvestableBody.RestoreWorldBodies(delivered);
+        var afterDelivery = HarvestableBody.WorldBodiesSnapshot()[0];
+        var repeated = afterDelivery.GatherLoot(warrior);
+        check(repeated.gold == 0 && repeated.equipment == null &&
+              store.GetAllItems().FindAll(item => item.Id == itemId).Count == 1 &&
+              store.Gold == 7 && warrior.PocketGold == 3,
+            "post-delivery save/load preserves the accepted InventoryItem ID and cannot duplicate it");
+
+        HarvestableBody.RestoreWorldBodies(new System.Collections.Generic.List<SavedHarvestableBody>());
+        var terminal = Body(5, "Axe", foe: true);
+        terminal.MarkWorldBody("ExpeditionA");
+        terminal.MarkCollected();
+        var terminalSnapshot = HarvestableBody.SnapshotWorldBodies();
+        UnityEngine.Object.Destroy(terminal.gameObject);
+        HarvestableBody.RestoreWorldBodies(terminalSnapshot);
+        var terminalRestored = HarvestableBody.WorldBodiesSnapshot()[0];
+        check(terminalRestored.IsCollected && !terminalRestored.HasLoot &&
+              !terminalRestored.CanLoot(warrior) && terminalRestored.GoldValue == 5 &&
+              terminalRestored.HasEquipment,
+            "negative control: terminal MarkCollected remains terminal after save/load");
+
+        // A body without a world identity is deliberately absent from the map snapshot.
+        var localOnly = Body(1, "Local", foe: true);
+        check(!localOnly.IsWorldBody && HarvestableBody.SnapshotWorldBodies().Count == 1,
+            "negative control: transient/test bodies are not promoted into persistent map loot");
+        HarvestableBody.RestoreWorldBodies(new System.Collections.Generic.List<SavedHarvestableBody>());
+        HarvestableBody.SetActiveMapScene(null);
+        ResetInventory();
+    }
+
     private static void FillInventory(PlayerInventory store)
     {
         for (int i = 0; i < store.MaxSlots; i++)
@@ -426,12 +522,56 @@ namespace UnityEngine
     internal static class Object
     {
         public static T FindFirstObjectByType<T>() where T : class => null;
+        public static void DontDestroyOnLoad(GameObject value)
+        {
+            if (value != null) value.Persistent = true;
+        }
+        public static void Destroy(GameObject value)
+        {
+            if (value == null) return;
+            value.Destroyed = true;
+            if (value.Component is HarvestableBody body)
+                body.RemoveFromWorldRegistryForTests();
+        }
+    }
+    public sealed class GameObject
+    {
+        public string name;
+        public Transform transform { get; } = new();
+        public bool Persistent;
+        public bool Destroyed;
+        internal MonoBehaviour Component;
+        public GameObject(string name = "") { this.name = name; }
+        public T AddComponent<T>() where T : MonoBehaviour, new()
+        {
+            var component = new T();
+            component.Attach(this);
+            return component;
+        }
+    }
+    public sealed class Transform
+    {
+        public Vector3 position;
+    }
+    public struct Vector3
+    {
+        public float x, y, z;
+        public Vector3(float x, float y, float z) { this.x = x; this.y = y; this.z = z; }
     }
     public class MonoBehaviour
     {
-        protected object gameObject { get; } = new();
-        protected void DontDestroyOnLoad(object value) { }
-        protected void Destroy(object value) { }
+        public GameObject gameObject { get; private set; }
+        public Transform transform => gameObject.transform;
+        protected MonoBehaviour()
+        {
+            gameObject = new GameObject();
+            gameObject.Component = this;
+        }
+        internal void Attach(GameObject value)
+        {
+            gameObject = value;
+            value.Component = this;
+        }
     }
 
     internal static class Debug { public static void Log(string text) { } }
