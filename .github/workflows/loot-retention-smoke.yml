@@ -1,9 +1,11 @@
 name: Corpse bag retention
+# Isolated R01 candidate CI trigger; no gameplay code changes.
 on:
   push:
     branches:
       - feature/server-prototype
       - "feature/sinbinder-canonical-integration-*"
+      - "ci/r01-body-loot-smoke-20261202"
     paths:
       - "Assets/Scripts/Gameplay/FallenBag.cs"
       - "Assets/Scripts/Gameplay/FallenBagRetention.cs"
