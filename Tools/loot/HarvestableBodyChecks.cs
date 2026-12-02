@@ -13,6 +13,7 @@ internal static class HarvestableBodyChecks
         OtherTeams(check);
         InvalidOrUnavailable(check);
         GoldTargetFeasibility(check);
+        EquipmentTargetFeasibility(check);
         ReentrantInventoryChange(check);
         PostBattleShare(check);
         ResetInventory();
@@ -91,7 +92,7 @@ internal static class HarvestableBodyChecks
         var loot = body.GatherLoot(neutral);
         check(loot.gold == 8 && neutral.PocketGold == 8 && store.Gold == 15 && body.GoldValue == 0,
             "neutral keeps its gold in its own pocket without funding the protagonist");
-        check(loot.equipment == null && body.HasEquipment && store.Count == 0 && SquadGear.LastStore == null,
+        check(loot.equipment == null && body.HasEquipment && store.Count == 0 && !body.CanLoot(neutral),
             "neutral has no gear fallback to the protagonist pack");
 
         var enemy = new Warrior { Team = Team.Enemy, EquipmentSlotFree = true };
@@ -193,6 +194,42 @@ internal static class HarvestableBodyChecks
         check(loot.gold == 0 && loot.equipment == "Sword" && body.GoldValue == 10 &&
               !body.CanLoot(gear) && body.HasLoot,
             "R04: accepted gear leaves blocked gold intact and stops futile gold targeting");
+    }
+
+    private static void EquipmentTargetFeasibility(Action<bool, string> check)
+    {
+        var store = OpenInventory();
+        for (int i = 0; i < store.MaxSlots; i++)
+            store.AddItem(new InventoryItem("Stored gear " + i, "", ItemType.Equipment));
+        var refused = new Warrior { Team = Team.Player };
+        var body = Body(0, "Sword", foe: true);
+        check(body.HasLoot && !body.CanLoot(refused) && body.GatherLoot(refused).equipment == null &&
+            body.HasEquipment && store.Count == store.MaxSlots,
+            "R04b: full pack and unavailable equipment slot suppress futile target, not loot");
+        store.RemoveItem(store.GetAllItems()[0].Id);
+        check(body.CanLoot(refused) && body.GatherLoot(refused).equipment == "Sword" &&
+            !body.HasEquipment && store.Count == store.MaxSlots,
+            "R04b: same corpse becomes executable when pack has space");
+
+        var armed = new Warrior { Team = Team.Player, EquipmentSlotFree = true };
+        body = Body(0, "Knife", foe: true);
+        check(body.CanLoot(armed) && body.GatherLoot(armed).equipment == "Knife" &&
+            armed.Equipped?.Name == "Knife" && !body.HasLoot,
+            "R04b: full pack does not prevent a free equipment slot receiving a trophy");
+        var mixed = Body(5, "Relic", foe: true);
+        check(mixed.CanLoot(refused) && !mixed.CanLoot(refused, takeGold: false) &&
+            mixed.CanLoot(refused, takeEquipment: false),
+            "R04b: mixed body advertises only its executable selected resource");
+        check(mixed.GatherLoot(refused).gold == 5 && mixed.HasEquipment && !mixed.CanLoot(refused),
+            "R04b: after gold transfer blocked trophy remains and no longer attracts AOS");
+
+        ResetInventory();
+        var npc = new Warrior { Team = Team.Enemy };
+        body = Body(0, "Sword", foe: false);
+        check(!body.CanLoot(npc) && body.HasLoot, "R04b: NPC cannot rely on protagonist pack");
+        npc.EquipmentSlotFree = true;
+        check(body.CanLoot(npc) && body.GatherLoot(npc).equipment == "Sword" && !body.HasLoot,
+            "R04b: NPC can accept into its own free slot after conditions change");
     }
 
     private static void ReentrantInventoryChange(Action<bool, string> check)
@@ -381,6 +418,10 @@ namespace Sinbinder.Gameplay
         public static string GoldWord(int gold) => gold.ToString();
         internal static PlayerInventory LastStore { get; private set; }
         public static int Kept(Warrior warrior, int gold) => warrior.Kept;
+
+        internal static bool CanReceiveTrophy(Warrior warrior, PlayerInventory store)
+            => (store != null && store.Count < store.MaxSlots)
+                || (warrior.EquipmentSlotFree && warrior.Equipped == null);
 
         public static bool Pick(Warrior warrior, InventoryItem item, PlayerInventory store, out string word)
         {

@@ -80,18 +80,18 @@ namespace Sinbinder.Gameplay
             return _equipmentName;
         }
 
-        internal bool CanLoot(Warrior collector)
+        internal bool CanLoot(Warrior collector, bool takeGold = true, bool takeEquipment = true)
         {
             if (!HasLoot || collector == null || collector.Soul == null || collector.IsDead ||
                 (collector.Team == Team.Player && !Foe)) return false;
 
-            // A resource can remain on a corpse without being receivable right now.
-            // Keep equipment eligibility unchanged here; the equipment admission
-            // gate is a separate R04 task. Gold-only targets must have a valid split.
-            if (HasLootEquipment) return true;
+            // Advertise only a resource this collector can actually receive.
+            // A blocked resource remains intact and becomes eligible again
+            // if a slot, wallet or disposition changes.
             bool sharesWithPlayer = collector.Team == Team.Player;
             var store = sharesWithPlayer ? PlayerInventory.Instance : null;
-            return TryGoldSplit(collector, sharesWithPlayer, store, out _, out _);
+            return (takeGold && TryGoldSplit(collector, sharesWithPlayer, store, out _, out _))
+                || (takeEquipment && HasLootEquipment && SquadGear.CanReceiveTrophy(collector, store));
         }
 
         /// <summary>Переносит имущество. Само тело остаётся доступно для других действий.</summary>
@@ -106,7 +106,7 @@ namespace Sinbinder.Gameplay
             equipped = false;
             refusal = "";
             keptGold = 0;
-            if (!CanLoot(collector)) return (0, null);
+            if (!CanLoot(collector, takeGold, takeEquipment)) return (0, null);
 
             // Inventory callbacks can observe the corpse during a transfer.
             _gatheringLoot = true;
@@ -115,7 +115,8 @@ namespace Sinbinder.Gameplay
                 bool sharesWithPlayer = collector.Team == Team.Player;
                 var store = sharesWithPlayer ? PlayerInventory.Instance : null;
                 int gold = takeGold ? TransferGold(collector, sharesWithPlayer, store, out keptGold) : 0;
-                if (!takeEquipment || !HasLootEquipment) return (gold, null);
+                if (!takeEquipment || !HasLootEquipment || !SquadGear.CanReceiveTrophy(collector, store))
+                    return (gold, null);
 
                 var trophy = LootChain.Trophy(_equipmentName);
                 equipped = SquadGear.Pick(collector, trophy, store, out refusal);

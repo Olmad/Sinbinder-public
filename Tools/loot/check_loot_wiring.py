@@ -65,3 +65,19 @@ assert "CollectGold(" not in loot_action and "CollectEquipment(" not in loot_act
 assert "MarkCollected(" not in loot_action
 assert "!b.IsCollected && b.Shell != ShellType.Ghost" in remains
 print("PASS: AOS shares loot eligibility and records only an accepted transfer; remains are independent")
+
+# R04b source guard: the actual receiving code, not the fixture's gear stub.
+body = (base/"Assets/Scripts/Gameplay/HarvestableBody.cs").read_text(encoding="utf-8")
+gear_rules = (base/"Assets/Scripts/Gameplay/SquadGear.cs").read_text(encoding="utf-8")
+carry = (base/"Assets/Scripts/Gameplay/LootCarrySystem.cs").read_text(encoding="utf-8")
+chain = (base/"Assets/Scripts/Gameplay/LootChain.cs").read_text(encoding="utf-8")
+probe = gear_rules.split("internal static bool CanReceiveTrophy", 1)[1].split("private static string Lower", 1)[0]
+assert "store.Count < store.MaxSlots" in probe
+assert "w.FreePlaceFor(LootChain.TrophySlot)" in probe and "TakePermitted(w, LootChain.TrophyAttack > 0f, null, out _)" in probe
+assert "new InventoryItem" not in probe and "LootChain.Trophy(" not in probe
+assert "TakePermitted(w, item.AttackBonus > 0f, old, out word)" in gear_rules
+assert "attack: TrophyAttack, slot: TrophySlot" in chain
+assert "CanLoot(collector, takeGold, takeEquipment)" in body
+assert "SquadGear.CanReceiveTrophy(collector, store)" in body
+assert "b.CanLoot(warrior, takeEquipment: false)" in carry and "b.CanLoot(warrior, takeGold: false)" in carry
+print("PASS: equipment feasibility shares actual receiving rules and resource-specific post-battle selection")
