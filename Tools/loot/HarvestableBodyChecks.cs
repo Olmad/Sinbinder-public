@@ -392,7 +392,7 @@ internal static class HarvestableBodyChecks
     {
         ResetInventory();
         HarvestableBody.RestoreWorldBodies(new System.Collections.Generic.List<SavedHarvestableBody>());
-        HarvestableBody.SetActiveMapScene("ExpeditionA");
+        HarvestableBody.SetActiveMapKey("ExpeditionA");
 
         var store = OpenInventory();
         FillInventory(store);
@@ -413,24 +413,24 @@ internal static class HarvestableBodyChecks
         var snapshot = HarvestableBody.SnapshotWorldBodies();
         string bodyId = candidate.WorldId;
         check(snapshot.Count == 1 && snapshot[0].Id == bodyId &&
-              snapshot[0].Scene == "ExpeditionA" && snapshot[0].GoldValue == 0 &&
+              snapshot[0].MapKey == "ExpeditionA" && snapshot[0].GoldValue == 0 &&
               snapshot[0].HasEquipment && snapshot[0].BodyCollected &&
               snapshot[0].Position.x == 3f && snapshot[0].Position.y == 4f &&
               snapshot[0].Position.z == 5f,
             "candidate snapshot stores stable body identity, map, position, custody and remaining resources");
 
         // A map transition keeps the same runtime body, but it must not be lootable elsewhere.
-        HarvestableBody.SetActiveMapScene("Camp");
+        HarvestableBody.SetActiveMapKey("Camp");
         check(!candidate.IsOnCurrentMap && !candidate.CanLoot(warrior),
             "off-map body is retained but excluded from AOS loot eligibility");
-        HarvestableBody.SetActiveMapScene("ExpeditionA");
+        HarvestableBody.SetActiveMapKey("ExpeditionA");
         check(candidate.IsOnCurrentMap && candidate.CanLoot(warrior),
             "returning to the home map restores the same body's loot eligibility");
 
         // Simulate process unload and load from the captured save data.
         UnityEngine.Object.Destroy(baseline.gameObject);
         UnityEngine.Object.Destroy(candidate.gameObject);
-        HarvestableBody.SetActiveMapScene("Camp");
+        HarvestableBody.SetActiveMapKey("Camp");
         check(HarvestableBody.RestoreWorldBodies(snapshot),
             "valid body snapshot restores after the scene-owned baseline object is gone");
         var restored = HarvestableBody.WorldBodiesSnapshot()[0];
@@ -441,7 +441,7 @@ internal static class HarvestableBodyChecks
               !restored.IsOnCurrentMap && !restored.CanLoot(warrior),
             "restore preserves body identity and remaining loot without exposing it on another map");
 
-        HarvestableBody.SetActiveMapScene("ExpeditionA");
+        HarvestableBody.SetActiveMapKey("ExpeditionA");
         store.RemoveItem(store.GetAllItems()[0].Id);
         var retry = restored.GatherLoot(warrior);
         var accepted = store.GetAllItems().Find(item => item.Name == "Sword");
@@ -478,8 +478,15 @@ internal static class HarvestableBodyChecks
         var localOnly = Body(1, "Local", foe: true);
         check(!localOnly.IsWorldBody && HarvestableBody.SnapshotWorldBodies().Count == 1,
             "negative control: transient/test bodies are not promoted into persistent map loot");
+
         HarvestableBody.RestoreWorldBodies(new System.Collections.Generic.List<SavedHarvestableBody>());
-        HarvestableBody.SetActiveMapScene(null);
+        var stale = Body(2, "Stale", foe: true);
+        stale.MarkWorldBody("OtherMap");
+        HarvestableBody.RestoreWorldBodies(new System.Collections.Generic.List<SavedHarvestableBody>());
+        check(stale.IsCollected && !stale.IsWorldBody && !stale.HasLoot && !stale.CanLoot(warrior),
+            "negative control: a body absent from the loaded snapshot is retired before deferred destruction");
+
+        HarvestableBody.SetActiveMapKey(null);
         ResetInventory();
     }
 
