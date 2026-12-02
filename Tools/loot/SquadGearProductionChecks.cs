@@ -34,14 +34,16 @@ internal static class SquadGearProductionChecks
         ResetInventory();
         var sloth = WarriorFor(Team.Player, SinType.Sloth, 80f);
         var body = Body("Sloth trophy");
-        Check(!body.CanLoot(sloth), "no-pack Sloth refusal is not advertised to AOS");
+        Check(BaselineEquipmentTarget(body, sloth), "baseline #45 advertises the same refused trophy");
+        Check(!body.CanLoot(sloth), "candidate #51 suppresses the no-pack Sloth refusal target");
         var refused = body.GatherLoot(sloth);
         Check(refused.gold == 0 && refused.equipment == null && body.HasEquipment,
             "no-pack Sloth refusal preserves the trophy");
 
         var wrath = WarriorFor(Team.Player, SinType.Wrath, 80f);
         body = Body("Wrath trophy");
-        Check(body.CanLoot(wrath), "no-pack free weapon slot is feasible for Wrath");
+        Check(BaselineEquipmentTarget(body, wrath) && body.CanLoot(wrath),
+            "baseline and candidate both preserve a no-pack free weapon slot for Wrath");
         var accepted = body.GatherLoot(wrath);
         Check(accepted.equipment == "Wrath trophy" &&
               wrath.Worn(GearSlot.Weapon)?.Name == "Wrath trophy" && !body.HasEquipment,
@@ -55,13 +57,15 @@ internal static class SquadGearProductionChecks
         var sloth = WarriorFor(Team.Player, SinType.Sloth, 80f);
         var body = Body("Refused sword");
 
-        Check(!body.CanLoot(sloth), "full pack plus Sloth refusal is not a reachable equipment target");
+        Check(BaselineEquipmentTarget(body, sloth), "baseline #45 advertises full-pack Sloth refusal");
+        Check(!body.CanLoot(sloth), "candidate #51 suppresses full-pack Sloth refusal");
         var refused = body.GatherLoot(sloth);
         Check(refused.equipment == null && body.HasEquipment && store.Count == store.MaxSlots,
             "full pack refusal keeps the original corpse equipment");
 
         Check(store.RemoveItem(store.GetAllItems()[0].Id), "test frees exactly one pack slot");
-        Check(body.CanLoot(sloth), "same corpse becomes reachable after pack capacity changes");
+        Check(BaselineEquipmentTarget(body, sloth) && body.CanLoot(sloth),
+            "baseline and candidate both restore the same corpse after one pack slot frees");
         var retry = body.GatherSelectedLoot(sloth, false, true,
             out bool equipped, out string refusal, out _);
         Check(retry.equipment == "Refused sword" && !equipped &&
@@ -84,7 +88,8 @@ internal static class SquadGearProductionChecks
 
         Check(SquadGear.WillTake(warrior, Trophy("Probe"), out _),
             "neutral disposition would accept a replacement if storage existed");
-        Check(!body.CanLoot(warrior), "full pack plus no free gear slot cannot replace an old item");
+        Check(BaselineEquipmentTarget(body, warrior) && !body.CanLoot(warrior),
+            "same full-pack/occupied-slot input: baseline advertises, candidate rejects impossible replacement");
         var refused = body.GatherLoot(warrior);
         Check(refused.equipment == null && body.HasEquipment &&
               ReferenceEquals(warrior.Worn(GearSlot.Weapon), oldWeapon) &&
@@ -104,7 +109,8 @@ internal static class SquadGearProductionChecks
 
         Check(warrior.FreePlaceFor(GearSlot.Weapon) == GearSlot.Offhand,
             "production-compatible weapon placement finds the free offhand");
-        Check(body.CanLoot(warrior), "full pack still permits a compatible free offhand");
+        Check(BaselineEquipmentTarget(body, warrior) && body.CanLoot(warrior),
+            "baseline and candidate both preserve a compatible free offhand");
         var loot = body.GatherLoot(warrior);
         Check(loot.equipment == "Offhand trophy" &&
               ReferenceEquals(warrior.Worn(GearSlot.Weapon), main) &&
@@ -118,7 +124,8 @@ internal static class SquadGearProductionChecks
         replacer.SeedGear(GearSlot.Weapon, old);
         replacer.SeedGear(GearSlot.Offhand, Shield("Old replacement shield"));
         body = Body("Replacement trophy");
-        Check(body.CanLoot(replacer), "bag room makes a displaced item storable");
+        Check(BaselineEquipmentTarget(body, replacer) && body.CanLoot(replacer),
+            "baseline and candidate both preserve replacement when bag room can hold the displaced item");
         var replaced = body.GatherLoot(replacer);
         Check(replaced.equipment == "Replacement trophy" &&
               replacer.Worn(GearSlot.Weapon)?.Name == "Replacement trophy" &&
@@ -135,7 +142,8 @@ internal static class SquadGearProductionChecks
         pride.SeedGear(GearSlot.Offhand, Shield("Proud old shield"));
         var body = Body("New trophy");
 
-        Check(body.CanLoot(pride), "pack capacity is a valid fallback despite WillTake refusal");
+        Check(BaselineEquipmentTarget(body, pride) && body.CanLoot(pride),
+            "baseline and candidate both preserve the valid pack fallback after Pride refuses to wear");
         var result = body.GatherSelectedLoot(pride, false, true,
             out bool equipped, out string refusal, out _);
         Check(result.equipment == "New trophy" && !equipped &&
@@ -192,13 +200,15 @@ internal static class SquadGearProductionChecks
         npc.SeedGear(GearSlot.Weapon, Weapon("NPC main", 2f));
         npc.SeedGear(GearSlot.Offhand, Shield("NPC shield"));
         var body = Body("NPC sword", foe: false);
-        Check(!body.CanLoot(npc), "NPC without pack and without a free slot cannot target equipment");
+        Check(BaselineEquipmentTarget(body, npc) && !body.CanLoot(npc),
+            "same NPC/no-pack/occupied-slot input: baseline advertises, candidate rejects impossible replacement");
         Check(body.GatherLoot(npc).equipment == null && body.HasEquipment,
             "NPC with no receiving path preserves equipment");
 
         npc = WarriorFor(Team.Enemy, SinType.Wrath, 80f);
         body = Body("NPC free-slot sword", foe: false);
-        Check(body.CanLoot(npc), "NPC without pack can target a free compatible weapon slot");
+        Check(BaselineEquipmentTarget(body, npc) && body.CanLoot(npc),
+            "baseline and candidate both preserve NPC direct equipment reception in a free slot");
         var received = body.GatherLoot(npc);
         Check(received.equipment == "NPC free-slot sword" &&
               npc.Worn(GearSlot.Weapon)?.Name == "NPC free-slot sword" && !body.HasEquipment,
@@ -210,8 +220,8 @@ internal static class SquadGearProductionChecks
         body = Body("NPC replacement", foe: false);
         Check(SquadGear.WillTake(npc, Trophy("NPC probe"), out _),
             "NPC would accept the replacement dispositionally");
-        Check(!body.CanLoot(npc) && body.HasEquipment,
-            "NPC without a pack cannot replace occupied gear because displaced gear has nowhere to go");
+        Check(BaselineEquipmentTarget(body, npc) && !body.CanLoot(npc) && body.HasEquipment,
+            "same NPC/no-pack replacement input: baseline advertises, candidate rejects and retains trophy");
     }
 
     private static void NoPerTickItemAllocation()
@@ -253,6 +263,14 @@ internal static class SquadGearProductionChecks
         bool freeSlotAllowed = predicate(allowed, full);
         ResetInventory();
         return fullBlocked && noPackBlocked && freeSlotAllowed;
+    }
+
+    private static bool BaselineEquipmentTarget(HarvestableBody body, Warrior collector)
+    {
+        // Exact #45 baseline branch for a gear-bearing corpse: once collector
+        // validity passes, HasLootEquipment was advertised without receiver checks.
+        return body.HasLoot && collector != null && collector.Soul != null && !collector.IsDead &&
+               !(collector.Team == Team.Player && !body.Foe) && body.HasEquipment;
     }
 
     private static HarvestableBody Body(string equipment, bool foe = true)
