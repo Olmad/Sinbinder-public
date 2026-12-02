@@ -63,6 +63,11 @@ aos = base / "Assets/Scripts/AOS Engine"
 context = (aos / "CombatDecisionContext.cs").read_text(encoding="utf-8")
 wrapper = (aos / "AOSWarriorWrapper.cs").read_text(encoding="utf-8")
 remains = (base / "Assets/Scripts/Gameplay/Remains.cs").read_text(encoding="utf-8")
+gluttony = (base / "Assets/Scripts/Gameplay/GluttonySkills.cs").read_text(encoding="utf-8")
+assert "public List<HarvestableBody> Bodies = new();" in carry
+assert "loot.Bodies.Add(body);" in carry and "loot.Bodies.Add(anyBody);" in carry
+assert "body.MarkCollected();" in gluttony
+assert "b.MarkCollected();" in remains
 loot_context = context.split("private static List<HarvestableBody> GetNearbyLoot(Warrior self)", 1)[1]
 loot_context = loot_context.split("private static float CalculateDanger", 1)[0]
 loot_action = wrapper.split("private void ExecuteLoot()", 1)[1].split("private void ExecuteSaveAlly()", 1)[0]
