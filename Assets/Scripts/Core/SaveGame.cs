@@ -143,8 +143,8 @@ namespace Sinbinder.Core
     /// Снимок игры.
     ///
     /// Сохраняется <b>состояние склепа между вылазками</b>: отряд, полка
-    /// душ, казна, улучшения. Положение тел и текущий ход боя
-    /// остаются в сцене.
+    /// душ, казна, улучшения. Тела с остаточной добычей хранятся по карте;
+    /// текущий ход боя остаётся в сцене.
     ///
     /// Плоские поля и массивы: <c>JsonUtility</c> не умеет ни словари,
     /// ни свойства, ни вложенные обобщения. Узнаётся это обычно на пустом
@@ -197,6 +197,14 @@ namespace Sinbinder.Core
         /// Old saves without this field are treated as having no bags.
         /// </summary>
         public List<SavedFallenBag> FallenBags = new List<SavedFallenBag>();
+
+        /// <summary>
+        /// Map-scoped enemy corpses and their remaining generated resources.
+        /// Body identity and custody survive scene transitions and save/load;
+        /// old saves without this field contain no persistent world bodies.
+        /// </summary>
+        public List<Gameplay.SavedHarvestableBody> HarvestableBodies =
+            new List<Gameplay.SavedHarvestableBody>();
 
         // Progress on two personally visitable expedition maps.
         // Absent on old save files: these locations start unvisited.
