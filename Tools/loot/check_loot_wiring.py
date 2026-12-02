@@ -81,3 +81,21 @@ assert "CanLoot(collector, takeGold, takeEquipment)" in body
 assert "SquadGear.CanReceiveTrophy(collector, store)" in body
 assert "b.CanLoot(warrior, takeEquipment: false)" in carry and "b.CanLoot(warrior, takeGold: false)" in carry
 print("PASS: equipment feasibility shares actual receiving rules and resource-specific post-battle selection")
+
+# R04b real receiver logic: the test project compiles production SquadGear.cs.
+gear = (base/"Assets/Scripts/Gameplay/SquadGear.cs").read_text(encoding="utf-8")
+warrior = (base/"Assets/Scripts/Gameplay/Warrior.cs").read_text(encoding="utf-8")
+assert "public static bool WillTake(Warrior w, InventoryItem item, out string word)" in gear
+assert "public static bool Place(Warrior w, InventoryItem item, out GearSlot slot, out InventoryItem displaced)" in gear
+assert "private static bool Wear(Warrior w, InventoryItem item, PlayerInventory store)" in gear
+assert "if (w.Give(item)) return true;" in gear
+assert "public bool Give(Inventory.InventoryItem item)" in warrior
+assert "internal Inventory.GearSlot FreePlaceFor(Inventory.GearSlot own)" in warrior
+context = (base/"Assets/Scripts/AOS Engine/CombatDecisionContext.cs").read_text(encoding="utf-8")
+wrapper = (base/"Assets/Scripts/AOS Engine/AOSWarriorWrapper.cs").read_text(encoding="utf-8")
+loot_context = context.split("private static List<HarvestableBody> GetNearbyLoot(Warrior self)", 1)[1].split("private static float CalculateDanger", 1)[0]
+loot_action = wrapper.split("private void ExecuteLoot()", 1)[1].split("private void ExecuteSaveAlly()", 1)[0]
+assert "body.CanLoot(self)" in loot_context and "body.CanLoot(_warrior)" in loot_action
+assert "LootChain.Trophy(" not in loot_context and "LootChain.Trophy(" not in loot_action
+print("PASS: real SquadGear receiver rules are compiled; AOS context and executor share CanLoot without per-tick trophy construction")
+
