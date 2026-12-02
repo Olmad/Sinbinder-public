@@ -485,6 +485,7 @@ namespace Sinbinder.Gameplay
 
     // Unity-backed Warrior boundary is a test double; production SquadGear and inventory classes are linked.
     // CI validation branch: same test content, no production gameplay changes.
+    // Synchronize after PR open so repository checks evaluate this exact candidate.
     public class Warrior
     {
         private readonly InventoryItem[] _worn = new InventoryItem[6];
