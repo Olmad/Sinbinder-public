@@ -130,7 +130,7 @@ namespace Sinbinder.Gameplay
         internal bool IsOnCurrentMap => true;
         public void Initialize(object shell, object soul) { }
         internal void MarkWorldBody(string sceneName) { }
-        internal static void SetActiveMapScene(string sceneName) { }
+        internal static void SetActiveMapKey(string mapKey) { }
         internal static void RegisterExistingWorldBodies(IEnumerable<HarvestableBody> bodies) { }
         internal static List<HarvestableBody> WorldBodiesSnapshot() => new();
     }
@@ -179,6 +179,7 @@ namespace Sinbinder.Gameplay
     internal sealed class PersonalExpedition
     {
         public static PersonalExpedition DialogueVisit { get; set; }
+        public static string CurrentMapKey => SceneManager.GetActiveScene().name;
         public HashSet<Warrior> Travellers { get; } = new();
         public HashSet<Warrior> Guards { get; } = new();
         public static bool Travels(Warrior warrior) => DialogueVisit?.Travellers.Contains(warrior) == true;
