@@ -198,6 +198,14 @@ namespace Sinbinder.Core
         /// </summary>
         public List<SavedFallenBag> FallenBags = new List<SavedFallenBag>();
 
+        /// <summary>
+        /// Map-scoped enemy corpses and their remaining generated resources.
+        /// Body identity and custody survive scene transitions and save/load;
+        /// old saves without this field contain no persistent world bodies.
+        /// </summary>
+        public List<Gameplay.SavedHarvestableBody> HarvestableBodies =
+            new List<Gameplay.SavedHarvestableBody>();
+
         // Progress on two personally visitable expedition maps.
         // Absent on old save files: these locations start unvisited.
         public List<Sinbinder.Gameplay.SavedPersonalExpedition> PersonalExpeditions =
