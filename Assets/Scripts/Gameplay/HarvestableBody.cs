@@ -143,8 +143,8 @@ namespace Sinbinder.Gameplay
         }
 
         /// <summary>
-        /// Terminal collection: the body and any unclaimed contents leave the world.
-        /// Used by devouring, altar processing and completed AOS loot cleanup.
+        /// Terminal collection closes both body and resource actions.
+        /// Used by devouring and altar processing; body-only carrying uses MarkBodyCarried.
         /// </summary>
         public void MarkCollected()
         {
