@@ -287,9 +287,9 @@ assert "Завершено ходов AOS" in ui
 assert "AOS-бой остановлен" in ui
 print("PASS: truly incremental AOS battle with durable round boundaries, safe load and UI")
 
-// Party-capacity feedback must be a measured block in the same scroll content
-// as the roster. The legacy fixed-title implementation is an intentional
-// negative control: it must fail this structural guard.
+# Party-capacity feedback must be a measured block in the same scroll content
+# as the roster. The legacy fixed-title implementation is an intentional
+# negative control: it must fail this structural guard.
 party = ui.split("private void ShowParty(string warning)",1)[1].split("private static string PartyLine",1)[0]
 def has_party_warning_scroll_block(source):
     return ('TextBlock(y, Loc.T("Предупреждение"), warning)' in source and
