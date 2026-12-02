@@ -15,6 +15,7 @@ namespace Sinbinder.Gameplay
         [SerializeField] private string _equipmentName;
 
         private bool _collected = false;
+        private bool _lootCollected;
         private bool _gatheringLoot;
 
         public ShellType Shell => _shell;
@@ -22,10 +23,11 @@ namespace Sinbinder.Gameplay
         public bool HasEquipment => _hasEquipment;
         public string EquipmentName => _equipmentName;
         public bool IsCollected => _collected;
-        internal bool HasLoot => !_collected && !_gatheringLoot && (_goldValue > 0 || HasLootEquipment);
+        internal bool HasLoot => !_lootCollected && !_gatheringLoot && (_goldValue > 0 || HasLootEquipment);
 
-        // Carrying a body may not hide resources whose transfer was rejected.
-        internal bool CanCarryRemains => !_collected && !_gatheringLoot && _goldValue <= 0 && !HasLootEquipment;
+        // Body custody and resource custody are independent. Carrying a corpse
+        // must not erase its untransferred gold or equipment.
+        internal bool CanCarryRemains => !_collected && !_gatheringLoot;
 
         private bool HasLootEquipment => _hasEquipment && !string.IsNullOrWhiteSpace(_equipmentName);
 
@@ -65,7 +67,7 @@ namespace Sinbinder.Gameplay
 
         public int CollectGold()
         {
-            if (_collected || _gatheringLoot) return 0;
+            if (_lootCollected || _gatheringLoot) return 0;
             int gold = _goldValue;
             _goldValue = 0;
             Debug.Log($"[LOOT] +{gold} золота");
@@ -74,7 +76,7 @@ namespace Sinbinder.Gameplay
 
         public string CollectEquipment()
         {
-            if (_collected || _gatheringLoot || !_hasEquipment) return null;
+            if (_lootCollected || _gatheringLoot || !_hasEquipment) return null;
             _hasEquipment = false;
             Debug.Log($"[LOOT] +{_equipmentName}");
             return _equipmentName;
@@ -140,7 +142,21 @@ namespace Sinbinder.Gameplay
             return gold;
         }
 
+        /// <summary>
+        /// Terminal collection: the body and any unclaimed contents leave the world.
+        /// Used by devouring, altar processing and completed AOS loot cleanup.
+        /// </summary>
         public void MarkCollected()
+        {
+            _collected = true;
+            _lootCollected = true;
+        }
+
+        /// <summary>
+        /// Carry only the body. Remaining contents stay claimable by Greed/Pride/AOS
+        /// until their existing transfer path accepts them.
+        /// </summary>
+        internal void MarkBodyCarried()
         {
             _collected = true;
         }
