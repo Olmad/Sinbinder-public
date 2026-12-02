@@ -80,4 +80,11 @@ assert "attack: TrophyAttack, slot: TrophySlot" in chain
 assert "CanLoot(collector, takeGold, takeEquipment)" in body
 assert "SquadGear.CanReceiveTrophy(collector, store)" in body
 assert "b.CanLoot(warrior, takeEquipment: false)" in carry and "b.CanLoot(warrior, takeGold: false)" in carry
+# R04b production receiver harness compiles real SquadGear/Inventory/body code.
+# Warrior is the only equipment-runtime boundary in that harness, so guard the
+# exact production FreePlaceFor/Give/Wear contract independently.
+assert "public bool Give(Inventory.InventoryItem item) => Wear(item, FreePlaceFor(item));" in warrior
+assert "public bool Wear(Inventory.InventoryItem item, Inventory.GearSlot slot)" in warrior
+assert "if (item == null || !item.Fits(slot) || Worn(slot) != null)" in warrior
+assert "if (_carried.Contains(item)) return false;" in warrior
 print("PASS: equipment feasibility shares actual receiving rules and resource-specific post-battle selection")
