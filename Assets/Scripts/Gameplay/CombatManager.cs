@@ -28,8 +28,31 @@ namespace Sinbinder.Gameplay
 
         void Awake()
         {
-            if (Instance == null) { Instance = this; DontDestroyOnLoad(gameObject); }
+            if (Instance == null)
+            {
+                Instance = this;
+                DontDestroyOnLoad(gameObject);
+                HarvestableBody.SetActiveMapScene(SceneManager.GetActiveScene().name);
+                HarvestableBody.RegisterExistingWorldBodies(
+                    Object.FindObjectsByType<HarvestableBody>(FindObjectsSortMode.None));
+                ReplaceWorldBodies(HarvestableBody.WorldBodiesSnapshot());
+            }
             else Destroy(gameObject);
+        }
+
+        void OnEnable() => SceneManager.activeSceneChanged += ActiveSceneChanged;
+        void OnDisable() => SceneManager.activeSceneChanged -= ActiveSceneChanged;
+
+        private static void ActiveSceneChanged(Scene previous, Scene next)
+            => HarvestableBody.SetActiveMapScene(next.name);
+
+        internal void ReplaceWorldBodies(List<HarvestableBody> bodies)
+        {
+            _bodiesOnField.RemoveAll(body => body == null || body.IsWorldBody);
+            if (bodies == null) return;
+            foreach (var body in bodies)
+                if (body != null && !_bodiesOnField.Contains(body))
+                    _bodiesOnField.Add(body);
         }
 
         public void RegisterPlayerUnit(Damageable unit) => Register(unit, _playerUnits);
@@ -79,6 +102,7 @@ namespace Sinbinder.Gameplay
         private void SyncBattleScope()
         {
             var scene = SceneManager.GetActiveScene();
+            HarvestableBody.SetActiveMapScene(scene.name);
             var visit = PersonalExpedition.DialogueVisit;
             bool tug = Lords.Active;
             if (scene == _battleScene && ReferenceEquals(visit, _battleVisit) && tug == _battleTug) return;
@@ -252,6 +276,7 @@ namespace Sinbinder.Gameplay
             var harvestableBody = bodyObj.AddComponent<HarvestableBody>();
             harvestableBody.Initialize(killed.Warrior.Shell, killed.Warrior.Soul);
             harvestableBody.Foe = killed.Warrior.Team != Team.Player;
+            harvestableBody.MarkWorldBody(SceneManager.GetActiveScene().name);
             _bodiesOnField.Add(harvestableBody);
             return harvestableBody;
         }
