@@ -12,8 +12,12 @@ internal static class HarvestableBodyChecks
         ReceiverFailure(check);
         OtherTeams(check);
         InvalidOrUnavailable(check);
+        BodyAndLootCustody(check);
+        FriendlyBodyNegativeControl(check);
         ReentrantInventoryChange(check);
         PostBattleShare(check);
+        SingleGluttonyAndDefault(check);
+        BodyCarryOrderPermutations(check);
         ResetInventory();
     }
 
@@ -132,7 +136,7 @@ internal static class HarvestableBodyChecks
         blocked.MarkCollected();
         loot = blocked.GatherLoot(warrior);
         check(!blocked.HasLoot && !blocked.CanLoot(warrior) && loot.gold == 0 && loot.equipment == null,
-            "a corpse already taken for remains cannot yield resources afterward");
+            "terminal MarkCollected still prevents loot after remains/devour consumption");
 
         var corrupt = new HarvestableBody { Foe = true };
         corrupt.Initialize(ShellType.Living, -1, true, "");
@@ -186,9 +190,9 @@ internal static class HarvestableBodyChecks
         try
         {
             LootChain.Share(squad, bodies);
-            check(body.GoldValue == 10 && body.HasEquipment && !body.IsCollected &&
+            check(body.GoldValue == 10 && body.HasEquipment && body.IsCollected && body.HasLoot &&
                   greed.PocketGold == 0 && pride.Equipped == null,
-                "missing wallet and rejected trophy survive complete post-battle distribution including remains choice");
+                "Gluttony carries the body while unavailable wallet and rejected trophy remain recoverable");
 
             var store = OpenInventory();
             for (int i = 0; i < store.MaxSlots; i++)
@@ -196,8 +200,8 @@ internal static class HarvestableBodyChecks
                     throw new InvalidOperationException("fill failed");
             LootChain.Share(squad, bodies);
             check(body.GoldValue == 0 && greed.PocketGold == 3 && store.Gold == 7 &&
-                  body.HasEquipment && !body.IsCollected && store.Count == store.MaxSlots,
-                "full bag consumes only accepted gold; refused trophy remains recoverable");
+                  body.HasEquipment && body.IsCollected && body.HasLoot && store.Count == store.MaxSlots,
+                "full bag consumes accepted gold; carried body retains refused trophy for retry");
 
             LootChain.Share(squad, bodies);
             check(greed.PocketGold == 3 && store.Gold == 7 && body.HasEquipment,
@@ -227,6 +231,167 @@ internal static class HarvestableBodyChecks
                 "pride equips only the trophy without consuming gold");
         }
         finally { LootChain.Enabled = false; ResetInventory(); }
+    }
+
+
+    private static void BodyAndLootCustody(Action<bool, string> check)
+    {
+        ResetInventory();
+        var store = OpenInventory();
+        var warrior = new Warrior { Team = Team.Player, Kept = 3, EquipmentSlotFree = true };
+        var carried = Body(10, "Sword", foe: true);
+        carried.MarkBodyCarried();
+        check(carried.IsCollected && carried.HasLoot && carried.CanLoot(warrior) && !carried.CanCarryRemains,
+            "body-only carry removes the corpse from Remains without closing loot custody");
+
+        var loot = carried.GatherLoot(warrior);
+        check(loot.gold == 10 && loot.equipment == "Sword" && carried.GoldValue == 0 &&
+              !carried.HasEquipment && warrior.PocketGold == 3 && store.Gold == 7 &&
+              warrior.Equipped?.Name == "Sword" && !carried.HasLoot,
+            "carried body still transfers its real gold and equipment exactly once");
+        loot = carried.GatherLoot(warrior);
+        check(loot.gold == 0 && loot.equipment == null && warrior.PocketGold == 3 &&
+              store.Gold == 7 && store.Count == 0,
+            "repeat transfer from a carried body cannot duplicate either resource");
+
+        var terminal = Body(10, "Sword", foe: true);
+        terminal.MarkCollected();
+        loot = terminal.GatherLoot(warrior);
+        check(terminal.IsCollected && !terminal.HasLoot && !terminal.CanLoot(warrior) &&
+              loot.gold == 0 && loot.equipment == null && terminal.GoldValue == 10 && terminal.HasEquipment,
+            "negative control: terminal MarkCollected still blocks loot without deleting stored values");
+        ResetInventory();
+    }
+
+
+    private static void FriendlyBodyNegativeControl(Action<bool, string> check)
+    {
+        ResetInventory();
+        OpenInventory();
+        var greed = new Warrior { Team = Team.Player, Soul = new SoulData { Sin = SinType.Greed }, Kept = 3 };
+        var pride = new Warrior { Team = Team.Player, Soul = new SoulData { Sin = SinType.Pride } };
+        var glutton = new Warrior { Team = Team.Player, Soul = new SoulData { Sin = SinType.Gluttony } };
+        var ally = Body(10, "Allied Sword", foe: false);
+        var result = LootCarrySystem.DistributeLoot(
+            new System.Collections.Generic.List<Warrior> { greed, pride, glutton },
+            new System.Collections.Generic.List<HarvestableBody> { ally });
+        check(result.Bodies.Count == 0 && result.Gold == 0 && result.Equipment.Count == 0 &&
+              !ally.IsCollected && ally.GoldValue == 10 && ally.HasEquipment && ally.HasLoot &&
+              !ally.CanLoot(greed),
+            "friendly corpse is a negative control: automatic enemy loot and body carry leave it untouched");
+        ResetInventory();
+    }
+
+    private static void SingleGluttonyAndDefault(Action<bool, string> check)
+    {
+        foreach (var sin in new[] { SinType.Gluttony, SinType.Lust })
+        foreach (bool full in new[] { false, true })
+        {
+            ResetInventory();
+            var store = OpenInventory();
+            if (full) FillInventory(store);
+            var carrier = new Warrior { Team = Team.Player, Soul = new SoulData { Sin = sin } };
+            var body = Body(10, "Sword", foe: true);
+            var result = LootCarrySystem.DistributeLoot(
+                new System.Collections.Generic.List<Warrior> { carrier },
+                new System.Collections.Generic.List<HarvestableBody> { body });
+            check(result.Bodies.Count == 1 && object.ReferenceEquals(result.Bodies[0], body) &&
+                  body.IsCollected && body.HasLoot && body.GoldValue == 10 && body.HasEquipment,
+                sin + (full ? " with full pack" : " with empty pack") +
+                " carries a resource-bearing corpse exactly once without consuming its contents");
+
+            result = LootCarrySystem.DistributeLoot(
+                new System.Collections.Generic.List<Warrior> { carrier },
+                new System.Collections.Generic.List<HarvestableBody> { body });
+            check(result.Bodies.Count == 0 && body.IsCollected && body.HasLoot,
+                sin + " repeated distribution does not carry the same body twice or erase its loot");
+        }
+        ResetInventory();
+    }
+
+    private static void BodyCarryOrderPermutations(Action<bool, string> check)
+    {
+        var orders = new[]
+        {
+            new[] { SinType.Greed, SinType.Pride, SinType.Gluttony },
+            new[] { SinType.Greed, SinType.Gluttony, SinType.Pride },
+            new[] { SinType.Pride, SinType.Greed, SinType.Gluttony },
+            new[] { SinType.Pride, SinType.Gluttony, SinType.Greed },
+            new[] { SinType.Gluttony, SinType.Greed, SinType.Pride },
+            new[] { SinType.Gluttony, SinType.Pride, SinType.Greed }
+        };
+
+        foreach (var order in orders)
+        foreach (bool full in new[] { false, true })
+        {
+            ResetInventory();
+            var store = OpenInventory();
+            if (full) FillInventory(store);
+
+            var greed = new Warrior { Team = Team.Player, Soul = new SoulData { Sin = SinType.Greed }, Kept = 3 };
+            var pride = new Warrior { Team = Team.Player, Soul = new SoulData { Sin = SinType.Pride } };
+            var glutton = new Warrior { Team = Team.Player, Soul = new SoulData { Sin = SinType.Gluttony } };
+            var bySin = new System.Collections.Generic.Dictionary<SinType, Warrior>
+            {
+                [SinType.Greed] = greed,
+                [SinType.Pride] = pride,
+                [SinType.Gluttony] = glutton
+            };
+            var squad = new System.Collections.Generic.List<Damageable>();
+            foreach (var sin in order) squad.Add(new Damageable { Warrior = bySin[sin] });
+
+            var body = Body(10, "Sword", foe: true);
+            var bodies = new System.Collections.Generic.List<HarvestableBody> { body };
+            LootChain.Enabled = true;
+            try
+            {
+                LootChain.Share(squad, bodies);
+                check(body.IsCollected && body.GoldValue == 0 && greed.PocketGold == 3 && store.Gold == 7,
+                    "order " + string.Join("-", order) + (full ? " full pack" : " empty pack") +
+                    " carries the body and transfers gold once");
+                if (full)
+                {
+                    check(body.HasEquipment && body.HasLoot && store.Count == store.MaxSlots,
+                        "order " + string.Join("-", order) + " full pack retains the refused trophy");
+                    LootChain.Share(squad, bodies);
+                    check(body.HasEquipment && greed.PocketGold == 3 && store.Gold == 7,
+                        "order " + string.Join("-", order) + " full-pack retry does not duplicate gold");
+
+                    store.RemoveItem(store.GetAllItems()[0].Id);
+                    LootChain.Share(squad, bodies);
+                    check(!body.HasEquipment && !body.HasLoot && store.Count == store.MaxSlots &&
+                          store.GetAllItems().FindAll(item => item.Name == "Sword").Count == 1 &&
+                          greed.PocketGold == 3 && store.Gold == 7,
+                        "order " + string.Join("-", order) + " accepts the same refused trophy after a slot opens");
+                    LootChain.Share(squad, bodies);
+                    check(store.GetAllItems().FindAll(item => item.Name == "Sword").Count == 1 &&
+                          greed.PocketGold == 3 && store.Gold == 7,
+                        "order " + string.Join("-", order) + " post-accept retry creates no duplicate");
+                }
+                else
+                {
+                    check(!body.HasEquipment && !body.HasLoot && store.Count == 1 &&
+                          store.GetAllItems().FindAll(item => item.Name == "Sword").Count == 1,
+                        "order " + string.Join("-", order) + " empty pack accepts the trophy once");
+                    LootChain.Share(squad, bodies);
+                    check(store.GetAllItems().FindAll(item => item.Name == "Sword").Count == 1 &&
+                          greed.PocketGold == 3 && store.Gold == 7,
+                        "order " + string.Join("-", order) + " empty-pack retry creates no duplicate");
+                }
+            }
+            finally
+            {
+                LootChain.Enabled = false;
+                ResetInventory();
+            }
+        }
+    }
+
+    private static void FillInventory(PlayerInventory store)
+    {
+        for (int i = 0; i < store.MaxSlots; i++)
+            if (!store.AddItem(new InventoryItem("Filler " + i, "", ItemType.Equipment)))
+                throw new InvalidOperationException("Failed to fill the production inventory");
     }
 
     private static HarvestableBody Body(int gold, string equipment, bool foe)

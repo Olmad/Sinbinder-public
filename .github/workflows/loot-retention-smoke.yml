@@ -4,6 +4,7 @@ on:
     branches:
       - feature/server-prototype
       - "feature/sinbinder-canonical-integration-*"
+      - "fix/r01-body-loot-separation-20261202"
     paths:
       - "Assets/Scripts/Gameplay/FallenBag.cs"
       - "Assets/Scripts/Gameplay/FallenBagRetention.cs"

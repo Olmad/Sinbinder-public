@@ -41,7 +41,8 @@ namespace Sinbinder.Gameplay
 
         /// <summary>
         /// Раздать добычу живым своим с тел врагов. Повторный вызов в том же
-        /// бою безвреден: собранное тело второй раз ничего не даёт.
+        /// бою безвреден: тело не переносят дважды, но его ещё не переданные
+        /// ресурсы остаются доступными для повторной попытки.
         /// </summary>
         public static void Share(List<Damageable> ours, List<HarvestableBody> bodies)
         {
@@ -55,7 +56,7 @@ namespace Sinbinder.Gameplay
                 squad.Add(d.Warrior);
             }
 
-            var foes = bodies.FindAll(b => b != null && b.Foe && !b.IsCollected);
+            var foes = bodies.FindAll(b => b != null && b.Foe && (!b.IsCollected || b.HasLoot));
             if (squad.Count == 0 || foes.Count == 0) return;
 
             var loot = LootCarrySystem.DistributeLoot(squad, foes);

@@ -21,6 +21,18 @@ assert "if (_items.Count > 0 || _memento != null)" in b
 assert "if (inventory == null)" in b
 assert "public bool TrySpendPocket(int gold)" in warrior
 assert "public static void SyncPocket(Warrior warrior)" in roster
+harvestable = (base/"Assets/Scripts/Gameplay/HarvestableBody.cs").read_text(encoding="utf-8")
+carry = (base/"Assets/Scripts/Gameplay/LootCarrySystem.cs").read_text(encoding="utf-8")
+chain = (base/"Assets/Scripts/Gameplay/LootChain.cs").read_text(encoding="utf-8")
+assert "private bool _lootCollected;" in harvestable
+assert "internal bool HasLoot => !_lootCollected" in harvestable
+assert "internal bool CanCarryRemains => !_collected && !_gatheringLoot;" in harvestable
+assert "if (_lootCollected || _gatheringLoot) return 0;" in harvestable
+assert "if (_lootCollected || _gatheringLoot || !_hasEquipment) return null;" in harvestable
+assert "internal void MarkBodyCarried()" in harvestable
+assert "body.MarkBodyCarried();" in carry and "anyBody.MarkBodyCarried();" in carry
+assert "body.MarkCollected()" not in carry and "anyBody.MarkCollected()" not in carry
+assert "(!b.IsCollected || b.HasLoot)" in chain
 retention = (base/"Assets/Scripts/Gameplay/FallenBagRetention.cs").read_text(encoding="utf-8")
 gear = (base/"Assets/Scripts/UI/GearPanel.cs").read_text(encoding="utf-8")
 save = (base/"Assets/Scripts/Core/SaveSystem.cs").read_text(encoding="utf-8")
@@ -51,6 +63,16 @@ aos = base / "Assets/Scripts/AOS Engine"
 context = (aos / "CombatDecisionContext.cs").read_text(encoding="utf-8")
 wrapper = (aos / "AOSWarriorWrapper.cs").read_text(encoding="utf-8")
 remains = (base / "Assets/Scripts/Gameplay/Remains.cs").read_text(encoding="utf-8")
+gluttony = (base / "Assets/Scripts/Gameplay/GluttonySkills.cs").read_text(encoding="utf-8")
+combat = (base / "Assets/Scripts/Gameplay/CombatManager.cs").read_text(encoding="utf-8")
+soul_manager = (base / "Assets/Scripts/Gameplay/SoulManager.cs").read_text(encoding="utf-8")
+assert "public List<HarvestableBody> Bodies = new();" in carry
+assert "loot.Bodies.Add(body);" in carry and "loot.Bodies.Add(anyBody);" in carry
+assert "body.MarkCollected();" in gluttony
+assert "b.MarkCollected();" in remains
+assert "OnAnyDeath.GetInvocationList()" in combat
+assert "CombatManager.Instance.OnAnyDeath += OnAnyDeath" in soul_manager
+assert "StartSoulFade(killed.Warrior, killed.transform.position);" in soul_manager
 loot_context = context.split("private static List<HarvestableBody> GetNearbyLoot(Warrior self)", 1)[1]
 loot_context = loot_context.split("private static float CalculateDanger", 1)[0]
 loot_action = wrapper.split("private void ExecuteLoot()", 1)[1].split("private void ExecuteSaveAlly()", 1)[0]
