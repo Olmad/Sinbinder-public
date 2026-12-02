@@ -6028,6 +6028,8 @@ static class Bench
 
     static void Main(string[] args)
     {
+        PerkNullChecks.Run();
+        if (args.Length > 0 && args[0] == "perk-null") return;
         Debug.Mute = true;
         if (args.Length > 0 && args[0] == "генератор") { GeneratorReport(); return; }
         if (args.Length == 1 && args[0] == "--trait-spectra")
