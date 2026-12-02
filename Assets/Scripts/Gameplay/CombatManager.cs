@@ -32,7 +32,7 @@ namespace Sinbinder.Gameplay
             {
                 Instance = this;
                 DontDestroyOnLoad(gameObject);
-                HarvestableBody.SetActiveMapScene(SceneManager.GetActiveScene().name);
+                HarvestableBody.SetActiveMapKey(PersonalExpedition.CurrentMapKey);
                 HarvestableBody.RegisterExistingWorldBodies(
                     Object.FindObjectsByType<HarvestableBody>(FindObjectsSortMode.None));
                 ReplaceWorldBodies(HarvestableBody.WorldBodiesSnapshot());
@@ -44,7 +44,7 @@ namespace Sinbinder.Gameplay
         void OnDisable() => SceneManager.activeSceneChanged -= ActiveSceneChanged;
 
         private static void ActiveSceneChanged(Scene previous, Scene next)
-            => HarvestableBody.SetActiveMapScene(next.name);
+            => HarvestableBody.SetActiveMapKey(next.name);
 
         internal void ReplaceWorldBodies(List<HarvestableBody> bodies)
         {
@@ -102,7 +102,7 @@ namespace Sinbinder.Gameplay
         private void SyncBattleScope()
         {
             var scene = SceneManager.GetActiveScene();
-            HarvestableBody.SetActiveMapScene(scene.name);
+            HarvestableBody.SetActiveMapKey(PersonalExpedition.CurrentMapKey);
             var visit = PersonalExpedition.DialogueVisit;
             bool tug = Lords.Active;
             if (scene == _battleScene && ReferenceEquals(visit, _battleVisit) && tug == _battleTug) return;
@@ -276,7 +276,7 @@ namespace Sinbinder.Gameplay
             var harvestableBody = bodyObj.AddComponent<HarvestableBody>();
             harvestableBody.Initialize(killed.Warrior.Shell, killed.Warrior.Soul);
             harvestableBody.Foe = killed.Warrior.Team != Team.Player;
-            harvestableBody.MarkWorldBody(SceneManager.GetActiveScene().name);
+            harvestableBody.MarkWorldBody(PersonalExpedition.CurrentMapKey);
             _bodiesOnField.Add(harvestableBody);
             return harvestableBody;
         }
