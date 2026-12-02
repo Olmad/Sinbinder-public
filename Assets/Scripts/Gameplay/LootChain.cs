@@ -94,10 +94,13 @@ namespace Sinbinder.Gameplay
         /// гордого он и поднят. Тешит, а не велит: искушение — один голос
         /// в голосовании (TemptationResolver), как любой другой.
         /// </summary>
+        internal const GearSlot TrophySlot = GearSlot.Weapon;
+        internal const float TrophyAttack = 1f;
+
         public static InventoryItem Trophy(string name)
             => new InventoryItem(name,
                    Loc.N("Снято с павшего. Тому, кто взял, — знак, что победил он."),
                    ItemType.Equipment, temptationSin: SinType.Pride, temptationValue: 20f,
-                   attack: 1f);
+                   attack: TrophyAttack, slot: TrophySlot);
     }
 }

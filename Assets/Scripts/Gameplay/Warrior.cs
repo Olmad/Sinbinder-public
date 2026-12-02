@@ -597,9 +597,11 @@ namespace Sinbinder.Gameplay
         /// </summary>
         public Inventory.GearSlot FreePlaceFor(Inventory.InventoryItem item)
         {
-            if (item == null) return Inventory.GearSlot.None;
+            return item == null ? Inventory.GearSlot.None : FreePlaceFor(item.Slot);
+        }
 
-            var own = item.Slot;
+        internal Inventory.GearSlot FreePlaceFor(Inventory.GearSlot own)
+        {
             if (!Inventory.EquippedItem.IsSupported(own)) return Inventory.GearSlot.None;
             if (Worn(own) == null) return own;
             if (own == Inventory.GearSlot.Weapon && Worn(Inventory.GearSlot.Offhand) == null)
