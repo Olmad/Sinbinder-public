@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="SquadGearProductionChecks.cs" />
+    <Compile Include="SquadGearProductionStubs.cs" />
+    <Compile Include="../../Assets/Scripts/Gameplay/HarvestableBody.cs" />
+    <Compile Include="../../Assets/Scripts/Gameplay/LootCarrySystem.cs" />
+    <Compile Include="../../Assets/Scripts/Gameplay/LootChain.cs" />
+    <Compile Include="../../Assets/Scripts/Gameplay/SquadGear.cs" />
+    <Compile Include="../../Assets/Scripts/Inventory/InventoryItem.cs" />
+    <Compile Include="../../Assets/Scripts/Inventory/PlayerInventory.cs" />
+    <Compile Include="../../Assets/Scripts/Inventory/StorageItem.cs" />
+    <Compile Include="../../Assets/Scripts/Core/Soul/ShellType.cs" />
+    <Compile Include="../../Assets/Scripts/Core/Soul/SinType.cs" />
+  </ItemGroup>
+</Project>
