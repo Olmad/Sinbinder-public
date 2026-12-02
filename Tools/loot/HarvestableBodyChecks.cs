@@ -189,9 +189,9 @@ internal static class HarvestableBodyChecks
         try
         {
             LootChain.Share(squad, bodies);
-            check(body.GoldValue == 10 && body.HasEquipment && !body.IsCollected &&
+            check(body.GoldValue == 10 && body.HasEquipment && body.IsCollected && body.HasLoot &&
                   greed.PocketGold == 0 && pride.Equipped == null,
-                "missing wallet and rejected trophy survive complete post-battle distribution including remains choice");
+                "Gluttony carries the body while unavailable wallet and rejected trophy remain recoverable");
 
             var store = OpenInventory();
             for (int i = 0; i < store.MaxSlots; i++)
@@ -199,8 +199,8 @@ internal static class HarvestableBodyChecks
                     throw new InvalidOperationException("fill failed");
             LootChain.Share(squad, bodies);
             check(body.GoldValue == 0 && greed.PocketGold == 3 && store.Gold == 7 &&
-                  body.HasEquipment && !body.IsCollected && store.Count == store.MaxSlots,
-                "full bag consumes only accepted gold; refused trophy remains recoverable");
+                  body.HasEquipment && body.IsCollected && body.HasLoot && store.Count == store.MaxSlots,
+                "full bag consumes accepted gold; carried body retains refused trophy for retry");
 
             LootChain.Share(squad, bodies);
             check(greed.PocketGold == 3 && store.Gold == 7 && body.HasEquipment,
