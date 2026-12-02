@@ -15,7 +15,7 @@ namespace Sinbinder.Gameplay
     public sealed class SavedHarvestableBody
     {
         public string Id;
-        public string Scene;
+        public string MapKey;
         public Vector3 Position;
         public int Shell;
         public int GoldValue;
@@ -31,10 +31,10 @@ namespace Sinbinder.Gameplay
         internal const float LootSearchRadius = 8f;
 
         private static readonly List<HarvestableBody> WorldBodies = new();
-        private static string _activeMapScene;
+        private static string _activeMapKey;
 
         [SerializeField] private string _worldId;
-        [SerializeField] private string _worldScene;
+        [SerializeField] private string _worldMapKey;
         [SerializeField] private bool _worldBody;
         [SerializeField] private ShellType _shell;
         [SerializeField] private int _goldValue;
@@ -53,8 +53,8 @@ namespace Sinbinder.Gameplay
         internal bool HasLoot => !_lootCollected && !_gatheringLoot && (_goldValue > 0 || HasLootEquipment);
         internal bool IsWorldBody => _worldBody;
         internal string WorldId => _worldId;
-        internal bool IsOnCurrentMap => !_worldBody || string.IsNullOrEmpty(_activeMapScene) ||
-            string.Equals(_worldScene, _activeMapScene, StringComparison.Ordinal);
+        internal bool IsOnCurrentMap => !_worldBody || string.IsNullOrEmpty(_activeMapKey) ||
+            string.Equals(_worldMapKey, _activeMapKey, StringComparison.Ordinal);
 
         // Body custody and resource custody are independent. Carrying a corpse
         // must not erase its untransferred gold or equipment.
@@ -66,11 +66,11 @@ namespace Sinbinder.Gameplay
         private static void ResetWorldRegistry()
         {
             WorldBodies.Clear();
-            _activeMapScene = null;
+            _activeMapKey = null;
         }
 
-        internal static void SetActiveMapScene(string sceneName)
-            => _activeMapScene = sceneName ?? "";
+        internal static void SetActiveMapKey(string mapKey)
+            => _activeMapKey = mapKey ?? "";
 
         internal static List<HarvestableBody> WorldBodiesSnapshot()
         {
@@ -86,11 +86,11 @@ namespace Sinbinder.Gameplay
                     WorldBodies.Add(body);
         }
 
-        internal void MarkWorldBody(string sceneName)
+        internal void MarkWorldBody(string mapKey)
         {
-            if (string.IsNullOrWhiteSpace(sceneName)) return;
+            if (string.IsNullOrWhiteSpace(mapKey)) return;
             _worldBody = true;
-            _worldScene = sceneName;
+            _worldMapKey = mapKey;
             if (string.IsNullOrEmpty(_worldId)) _worldId = Guid.NewGuid().ToString("N");
             if (!WorldBodies.Contains(this)) WorldBodies.Add(this);
             UnityEngine.Object.DontDestroyOnLoad(gameObject);
@@ -112,7 +112,7 @@ namespace Sinbinder.Gameplay
                 saved.Add(new SavedHarvestableBody
                 {
                     Id = body._worldId,
-                    Scene = body._worldScene,
+                    MapKey = body._worldMapKey,
                     Position = body.transform.position,
                     Shell = (int)body._shell,
                     GoldValue = body._goldValue,
@@ -133,7 +133,7 @@ namespace Sinbinder.Gameplay
             foreach (var record in saved)
             {
                 if (record == null || string.IsNullOrWhiteSpace(record.Id) ||
-                    string.IsNullOrWhiteSpace(record.Scene) || record.GoldValue < 0 ||
+                    string.IsNullOrWhiteSpace(record.MapKey) || record.GoldValue < 0 ||
                     !Enum.IsDefined(typeof(ShellType), record.Shell) ||
                     (record.HasEquipment && string.IsNullOrWhiteSpace(record.EquipmentName)) ||
                     !ids.Add(record.Id))
@@ -169,18 +169,28 @@ namespace Sinbinder.Gameplay
 
             foreach (var body in existing.Values)
                 if (body != null && !restored.Contains(body))
+                {
+                    body.RetireWorldBody();
                     UnityEngine.Object.Destroy(body.gameObject);
+                }
 
             WorldBodies.Clear();
             WorldBodies.AddRange(restored);
             return true;
         }
 
+        private void RetireWorldBody()
+        {
+            _collected = true;
+            _lootCollected = true;
+            _worldBody = false;
+        }
+
         private void ApplyWorldSnapshot(SavedHarvestableBody record)
         {
             _worldBody = true;
             _worldId = record.Id;
-            _worldScene = record.Scene;
+            _worldMapKey = record.MapKey;
             _shell = (ShellType)record.Shell;
             _goldValue = record.GoldValue;
             _hasEquipment = record.HasEquipment;
