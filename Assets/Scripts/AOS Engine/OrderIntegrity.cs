@@ -151,8 +151,34 @@ namespace Sinbinder.AOS
         }
     }
 
+    public enum GroupOrderState { Unordered, Pending, Matching, Independent, Hesitating, Blocked, Refused }
+
     public static class OrderIntegrity
     {
+        // A path failure can remain relevant immediately after the order
+        // was cleared by the executor. Never bury that fact in "in formation".
+        public static GroupOrderState GroupState(bool hasOrder, bool blocked, bool current,
+            bool refused, bool hesitated, bool matching)
+        {
+            if (blocked) return GroupOrderState.Blocked;
+            if (!hasOrder) return GroupOrderState.Unordered;
+            if (!current) return GroupOrderState.Pending;
+            if (hesitated) return GroupOrderState.Hesitating;
+            if (refused) return GroupOrderState.Refused;
+            return matching ? GroupOrderState.Matching : GroupOrderState.Independent;
+        }
+
+        public static int GroupPriority(GroupOrderState state)
+        {
+            switch (state)
+            {
+                case GroupOrderState.Refused: return 3;
+                case GroupOrderState.Blocked: return 2;
+                case GroupOrderState.Hesitating: return 1;
+                default: return 0;
+            }
+        }
+
         // Only a settled, checked route for the same outstanding order
         // may be called blocked. Waiting or being outside range is not proof.
         public static bool ConfirmedNoPassage(bool sameRequest, bool settled,

@@ -374,27 +374,38 @@ WitnessGriefChecks.Run(Check);
         Contains(aosWrapper, "LastDecisionCommandRevision = _warrior.CommandRevision;", "each real vote stamps the current command");
         Contains(aosWrapper, "LastDecisionCommandRevision == _warrior.CommandRevision", "verdict freshness compares exact revision");
         Contains(ui, "if (who.HasCommand && !wrapper.HasCurrentCommandDecision)", "selected unit shows pending verdict for a new order");
-        Contains(ui, "if (d == null || !d.HasCurrentCommandDecision) return false;", "group refuses only for current order");
+        Contains(ui, "current && d.LastDecisionDetail.RefusedCommand", "group refuses only for current order");
         // Group UI must distinguish an undeliberated order from a genuine
         // non-refusal; otherwise "in formation" implies obedience prematurely.
         string panelSource = File.ReadAllText(ui);
         int groupStart = panelSource.IndexOf("private void Group(Warrior shown)", StringComparison.Ordinal);
-        int groupEnd = panelSource.IndexOf("private static bool Disagrees(Warrior w)", groupStart, StringComparison.Ordinal);
+        int groupEnd = panelSource.IndexOf("private static GroupOrderState GroupState", groupStart, StringComparison.Ordinal);
         Check(groupStart >= 0 && groupEnd > groupStart, "group verdict summary exists in production panel");
         string groupSource = panelSource.Substring(groupStart, groupEnd - groupStart);
-        int unorderedBranch = groupSource.IndexOf("if (!w.HasCommand)", StringComparison.Ordinal);
-        int pendingBranch = groupSource.IndexOf("else if (d == null || !d.HasCurrentCommandDecision)", StringComparison.Ordinal);
-        int disagreementBranch = groupSource.IndexOf("else if (Disagrees(w))", StringComparison.Ordinal);
-        int decidedBranch = groupSource.IndexOf("else decided++;", StringComparison.Ordinal);
-        Check(unorderedBranch >= 0 && pendingBranch > unorderedBranch &&
-              disagreementBranch > pendingBranch && decidedBranch > disagreementBranch,
-            "unordered, pending, refused and decided squad members have separate branches");
-        Check(groupSource.Contains("unordered++;") && groupSource.Contains("pending++;") &&
-              // Author 16.11: the original "в строю" wording is restored for
-              // unordered and agreeing warriors; pending verdicts stay separate.
-              groupSource.Contains("ожидают решения") && groupSource.Contains("в строю") &&
+        foreach (GroupOrderState state in Enum.GetValues(typeof(GroupOrderState)))
+            Check(groupSource.Contains("case GroupOrderState." + state + ":"), "group renders " + state);
+        Check(groupSource.Contains("ожидают решения") && groupSource.Contains("в строю") &&
               groupSource.Contains("int calm = unordered + decided;"),
-            "group feedback never presents missing orders as accepted or executed");
+            "author-approved calm wording is preserved, pending remains separate");
+        Check(OrderIntegrity.GroupState(false, true, false, false, false, false) == GroupOrderState.Blocked,
+            "just-cleared blocked order remains visible");
+        Check(OrderIntegrity.GroupState(false, false, true, true, true, true) == GroupOrderState.Unordered,
+            "cleared order cannot reuse stale verdict");
+        Check(OrderIntegrity.GroupState(true, false, false, true, true, true) == GroupOrderState.Pending,
+            "new order ignores stale refusal and matching flags");
+        Check(OrderIntegrity.GroupState(true, false, true, true, true, false) == GroupOrderState.Hesitating,
+            "hesitation is not refusal");
+        Check(OrderIntegrity.GroupState(true, false, true, true, false, false) == GroupOrderState.Refused,
+            "current genuine refusal stays distinct");
+        Check(OrderIntegrity.GroupState(true, false, true, false, false, true) == GroupOrderState.Matching &&
+              OrderIntegrity.GroupState(true, false, true, false, false, false) == GroupOrderState.Independent,
+            "matching choice and autonomous disagreement are not physical execution");
+        Check(OrderIntegrity.GroupPriority(GroupOrderState.Refused) > OrderIntegrity.GroupPriority(GroupOrderState.Blocked) &&
+              OrderIntegrity.GroupPriority(GroupOrderState.Blocked) > OrderIntegrity.GroupPriority(GroupOrderState.Hesitating) &&
+              OrderIntegrity.GroupPriority(GroupOrderState.Hesitating) > OrderIntegrity.GroupPriority(GroupOrderState.Pending),
+            "portrait priority exposes the most relevant problem");
+        Contains(ui, "OrderIntegrity.GroupState(w.HasCommand", "production group uses tested state classifier");
+        Contains(ui, "OrderIntegrity.GroupPriority(state)", "production portrait uses tested priority");
         Contains(tooltip, "if (hasDecision && !waitingForCommand && !blocked)", "tooltip hides old decision while order pending or path failure is shown");
         Contains(tooltip, "Новый приказ отдан. Ожидаем решения воина.", "tooltip explains pending status without promising obedience");
         // Neutral match warriors have an attitude prefix. It must not hide

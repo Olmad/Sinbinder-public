@@ -238,30 +238,37 @@ namespace Sinbinder.UI
             Set(_voicesTitle, Loc.F("Выбрано {0} · для Суда выберите одного", Many(all.Count)), Bone);
 
             var odd = new System.Collections.Generic.List<string>();
-            int accepted = 0;
-            int pending = 0;
-            int unordered = 0;
-            int independent = 0;
+            int decided = 0, pending = 0, unordered = 0, independent = 0;
             foreach (var w in all)
             {
                 if (w == shown) continue;
                 var d = w.GetComponent<AOSWarriorWrapper>();
-                if (!w.HasCommand) unordered++;
-                else if (d != null && d.OrderBlocked)
-                    odd.Add(Loc.F("{0}: нет прохода", Loc.Name(w.DisplayName)));
-                else if (d == null || !d.HasCurrentCommandDecision) pending++;
-                else if (Disagrees(w))
-                    odd.Add(Loc.F("{0} {1}", Loc.Name(w.DisplayName),
-                        d.LastDecisionDetail.Hesitated ? Grammar.For(w.Gender, Loc.T("медлит"))
-                                                       : Grammar.Pick(w.Gender, Loc.T("не подчинился приказу"), Loc.T("не подчинилась приказу"))));
-                else if (AOSDecisionAdvice.Fulfilled(d.LastDecisionDetail, d.LastContext)) accepted++;
-                else independent++;
+                switch (GroupState(w, d))
+                {
+                    case GroupOrderState.Blocked:
+                        odd.Add(Loc.F("{0}: нет прохода", Loc.Name(w.DisplayName)));
+                        break;
+                    case GroupOrderState.Refused:
+                        odd.Add(Loc.F("{0}: {1}", Loc.Name(w.DisplayName),
+                            PhraseGenerator.Doing(d.LastDecisionDetail.Action).ToLowerInvariant()));
+                        break;
+                    case GroupOrderState.Hesitating:
+                        odd.Add(Loc.F("{0} {1}", Loc.Name(w.DisplayName),
+                            Grammar.For(w.Gender, Loc.T("медлит"))));
+                        break;
+                    case GroupOrderState.Pending: pending++; break;
+                    case GroupOrderState.Matching: decided++; break;
+                    case GroupOrderState.Independent: independent++; break;
+                    case GroupOrderState.Unordered: unordered++; break;
+                }
             }
 
             if (pending > 0) odd.Add(Loc.F("ещё {0} — ожидают решения", Many(pending)));
-            if (accepted > 0) odd.Add(Loc.F("ещё {0} — выбор совпал с приказом", Many(accepted)));
             if (independent > 0) odd.Add(Loc.F("ещё {0} — решают сами", Many(independent)));
-            if (unordered > 0) odd.Add(Loc.F("ещё {0} — без приказа", Many(unordered)));
+            // Author 16.11: preserve the established calm group wording.
+            // It is a summary of the formation, not a claim of execution.
+            int calm = unordered + decided;
+            if (calm > 0) odd.Add(Loc.F("ещё {0} — в строю", Many(calm)));
             if (_groupLine != null)
             {
                 _groupLine.text = string.Join(" · ", odd);
@@ -269,12 +276,13 @@ namespace Sinbinder.UI
             }
         }
 
-        /// <summary>Отказал или колеблется — не согласен с приказом.</summary>
-        private static bool Disagrees(Warrior w)
+        private static GroupOrderState GroupState(Warrior w, AOSWarriorWrapper d)
         {
-            var d = w.GetComponent<AOSWarriorWrapper>();
-            if (d == null || !d.HasCurrentCommandDecision) return false;
-            return d.LastDecisionDetail.RefusedCommand || d.LastDecisionDetail.Hesitated;
+            bool current = d != null && d.HasCurrentCommandDecision;
+            return OrderIntegrity.GroupState(w.HasCommand, d != null && d.OrderBlocked, current,
+                current && d.LastDecisionDetail.RefusedCommand,
+                current && d.LastDecisionDetail.Hesitated,
+                current && AOSDecisionAdvice.Fulfilled(d.LastDecisionDetail, d.LastContext));
         }
 
         /// <summary>Сколько — словом: «пятеро», «один». Чисел о душах нет (42-INTERFACE §2).</summary>
@@ -348,21 +356,15 @@ namespace Sinbinder.UI
         /// </summary>
         private static Warrior Current()
         {
-            Warrior first = null, hesitant = null, blocked = null;
+            Warrior best = null;
+            int priority = -1;
             foreach (var w in Picked())
             {
-                var d = w.GetComponent<AOSWarriorWrapper>();
-                if (d != null && d.HasCurrentCommandDecision)
-                {
-                    if (d.OrderBlocked) { if (blocked == null) blocked = w; }
-                    else if (d.LastDecisionDetail.RefusedCommand) return w;
-                    else if (hesitant == null && d.LastDecisionDetail.Hesitated) hesitant = w;
-                }
-                if (first == null) first = w;
+                var state = GroupState(w, w.GetComponent<AOSWarriorWrapper>());
+                int rank = OrderIntegrity.GroupPriority(state);
+                if (rank > priority) { best = w; priority = rank; }
             }
-            if (blocked != null) return blocked;
-            if (hesitant != null) return hesitant;
-            if (first != null) return first;
+            if (best != null) return best;
 
             var manager = SelectionManager.Instance;
             if (manager == null) return null;
