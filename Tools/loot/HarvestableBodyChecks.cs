@@ -275,7 +275,7 @@ internal static class HarvestableBodyChecks
             var result = LootCarrySystem.DistributeLoot(
                 new System.Collections.Generic.List<Warrior> { carrier },
                 new System.Collections.Generic.List<HarvestableBody> { body });
-            check(result.Bodies.Count == 1 && ReferenceEquals(result.Bodies[0], body) &&
+            check(result.Bodies.Count == 1 && object.ReferenceEquals(result.Bodies[0], body) &&
                   body.IsCollected && body.HasLoot && body.GoldValue == 10 && body.HasEquipment,
                 sin + (full ? " with full pack" : " with empty pack") +
                 " carries a resource-bearing corpse exactly once without consuming its contents");
