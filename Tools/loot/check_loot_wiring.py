@@ -89,6 +89,9 @@ assert "public static bool WillTake(Warrior w, InventoryItem item, out string wo
 assert "public static bool Place(Warrior w, InventoryItem item, out GearSlot slot, out InventoryItem displaced)" in gear
 assert "private static bool Wear(Warrior w, InventoryItem item, PlayerInventory store)" in gear
 assert "if (w.Give(item)) return true;" in gear
+wear = gear.split("private static bool Wear(Warrior w, InventoryItem item, PlayerInventory store)", 1)[1].split("/// <summary>", 1)[0]
+assert wear.index("store.AddItem(old)") < wear.index("w.Drop(old)") < wear.index("w.Give(item)")
+assert "store.RemoveItem(old.Id)" in wear and "w.Give(old)" in wear
 assert "public bool Give(Inventory.InventoryItem item)" in warrior
 assert "internal Inventory.GearSlot FreePlaceFor(Inventory.GearSlot own)" in warrior
 context = (base/"Assets/Scripts/AOS Engine/CombatDecisionContext.cs").read_text(encoding="utf-8")
