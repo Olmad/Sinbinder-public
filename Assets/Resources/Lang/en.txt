@@ -17920,3 +17920,38 @@ msgstr "F — open the council"
 #: Integrated PR #48
 msgid "F — открыть ворота склепа"
 msgstr "F — open the crypt gate"
+
+
+#: UI/SelectedUnitPanelUI.cs
+msgid "Выбрано {0} · для Суда выберите одного"
+msgstr "Selected {0} · select one for Court"
+
+
+#: UI/SelectedUnitPanelUI.cs
+msgid "{0}: нет прохода"
+msgstr "{0}: no passage"
+
+
+#: UI/SelectedUnitPanelUI.cs
+msgid "не подчинился приказу"
+msgstr "refused the order"
+
+
+#: UI/SelectedUnitPanelUI.cs
+msgid "не подчинилась приказу"
+msgstr "refused the order"
+
+
+#: UI/SelectedUnitPanelUI.cs
+msgid "ещё {0} — выбор совпал с приказом"
+msgstr "{0} more — choice matches the order"
+
+
+#: UI/SelectedUnitPanelUI.cs
+msgid "ещё {0} — решают сами"
+msgstr "{0} more — deciding independently"
+
+
+#: UI/SelectedUnitPanelUI.cs
+msgid "ещё {0} — без приказа"
+msgstr "{0} more — no order"

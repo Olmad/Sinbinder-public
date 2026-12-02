@@ -235,37 +235,33 @@ namespace Sinbinder.UI
             if (_groupLine != null) _groupLine.text = "";
             if (all.Count < 2) return;
 
-            Set(_voicesTitle, Grammar.For(shown.Gender,
-                Loc.F("Выбрано {0} · что тянет его", Many(all.Count))), Bone);
-            if (_craftLine != null && Disagrees(shown))
-                _craftLine.text = Grammar.For(shown.Gender, Loc.T("громче всех не согласен"));
+            Set(_voicesTitle, Loc.F("Выбрано {0} · для Суда выберите одного", Many(all.Count)), Bone);
 
             var odd = new System.Collections.Generic.List<string>();
-            int decided = 0;
+            int accepted = 0;
             int pending = 0;
             int unordered = 0;
+            int independent = 0;
             foreach (var w in all)
             {
                 if (w == shown) continue;
                 var d = w.GetComponent<AOSWarriorWrapper>();
-                // No order, awaiting AOS, and a completed verdict are distinct
-                // states. A verdict alone does not prove physical execution.
-                if (!w.HasCommand)
-                    unordered++;
-                else if (d == null || !d.HasCurrentCommandDecision)
-                    pending++;
+                if (!w.HasCommand) unordered++;
+                else if (d != null && d.OrderBlocked)
+                    odd.Add(Loc.F("{0}: нет прохода", Loc.Name(w.DisplayName)));
+                else if (d == null || !d.HasCurrentCommandDecision) pending++;
                 else if (Disagrees(w))
                     odd.Add(Loc.F("{0} {1}", Loc.Name(w.DisplayName),
                         d.LastDecisionDetail.Hesitated ? Grammar.For(w.Gender, Loc.T("медлит"))
-                                                       : PhraseGenerator.Doing(d.LastDecisionDetail.Action).ToLowerInvariant()));
-                else decided++;
+                                                       : Grammar.Pick(w.Gender, Loc.T("не подчинился приказу"), Loc.T("не подчинилась приказу"))));
+                else if (AOSDecisionAdvice.Fulfilled(d.LastDecisionDetail, d.LastContext)) accepted++;
+                else independent++;
             }
 
             if (pending > 0) odd.Add(Loc.F("ещё {0} — ожидают решения", Many(pending)));
-            // Автор, 16.11: «верни старые» — без приказа и согласные снова «в строю».
-            // Ожидающие решения AOS по-прежнему отдельно: приказ отдан, голоса ещё не сказали.
-            int calm = unordered + decided;
-            if (calm > 0) odd.Add(Loc.F("ещё {0} — в строю", Many(calm)));
+            if (accepted > 0) odd.Add(Loc.F("ещё {0} — выбор совпал с приказом", Many(accepted)));
+            if (independent > 0) odd.Add(Loc.F("ещё {0} — решают сами", Many(independent)));
+            if (unordered > 0) odd.Add(Loc.F("ещё {0} — без приказа", Many(unordered)));
             if (_groupLine != null)
             {
                 _groupLine.text = string.Join(" · ", odd);
@@ -352,17 +348,19 @@ namespace Sinbinder.UI
         /// </summary>
         private static Warrior Current()
         {
-            Warrior first = null, hesitant = null;
+            Warrior first = null, hesitant = null, blocked = null;
             foreach (var w in Picked())
             {
                 var d = w.GetComponent<AOSWarriorWrapper>();
                 if (d != null && d.HasCurrentCommandDecision)
                 {
-                    if (d.LastDecisionDetail.RefusedCommand) return w;
-                    if (hesitant == null && d.LastDecisionDetail.Hesitated) hesitant = w;
+                    if (d.OrderBlocked) { if (blocked == null) blocked = w; }
+                    else if (d.LastDecisionDetail.RefusedCommand) return w;
+                    else if (hesitant == null && d.LastDecisionDetail.Hesitated) hesitant = w;
                 }
                 if (first == null) first = w;
             }
+            if (blocked != null) return blocked;
             if (hesitant != null) return hesitant;
             if (first != null) return first;
 
@@ -388,7 +386,7 @@ namespace Sinbinder.UI
             {
                 if (unit == null) continue;
                 var w = unit.GetComponentInParent<Warrior>();
-                if (w == null || w is SinbinderPlayer || list.Contains(w)) continue;
+                if (w == null || w is SinbinderPlayer || w.IsDead || w.Team != Team.Player || list.Contains(w)) continue;
                 list.Add(w);
             }
             return list;
