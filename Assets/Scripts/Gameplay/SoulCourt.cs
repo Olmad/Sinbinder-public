@@ -673,7 +673,8 @@ namespace Sinbinder.Gameplay
             CommandKind? given = null, bool? brief = null,
             IReadOnlyList<Vote> originalVotes = null,
             bool compelledByWhisper = false,
-            bool force = false)
+            bool force = false,
+            bool historicalOrder = false)
         {
             // Player choice controls only AUTOMATIC court calls. The first
             // instructional trial and intentional U / Shift+U review still work.
@@ -755,7 +756,9 @@ namespace Sinbinder.Gameplay
             // 1. Отказ — на поле, лицом к воину.
             camera.SaveCameraPosition();
             yield return camera.FocusOn(w.transform);
-            box.Say(null, Headline(w, verdict));
+            box.Say(null, historicalOrder
+                ? Loc.T("Прошлый приказ") + "\n" + Headline(w, verdict)
+                : Headline(w, verdict));
             Spoken++;
             yield return UI.Letterbox.Hold(2.8f);
 
@@ -1168,6 +1171,33 @@ namespace Sinbinder.Gameplay
                         Hex(ForOrderTone), forVoices, Hex(AgainstTone), againstVoices);
         }
 
+        // Same judge order and palette as the full Court. Net contribution
+        // compares the actual two alternatives; equal opposing votes cancel.
+        internal static bool TryCompactVotes(Decision d, IReadOnlyList<Vote> ballot,
+            out float lean, out int[] lights)
+        {
+            lean = 0f;
+            lights = null;
+            if (ballot == null || ballot.Count == 0) return false;
+            ActionType rival = Rival(d);
+            if (rival == ActionType.ObeyCommand) return false;
+            if (Voices.Length != CompactCourtBallot.JudgeCount) return false;
+            var recorded = new CompactCourtBallot();
+            foreach (var vote in ballot)
+            {
+                if (vote.Action != ActionType.ObeyCommand && vote.Action != rival) continue;
+                int judge = System.Array.IndexOf(Voices, vote.Module);
+                if (!recorded.Add(judge, vote.Action == rival, vote.Voice)) return false;
+            }
+            if (!recorded.TryRead(out float balance, out lights)) return false;
+            // The beam is the judges' actual net vote, not the final
+            // verdict imposed by items, perks or squad strategy.
+            lean = -MaxTilt * Mathf.Clamp(balance, -1f, 1f);
+            return true;
+        }
+
+        internal static string CompactJudge(int index) => Voices[index];
+
         /// <summary>Голос каждого модуля: минус — за приказ, плюс — против (как Net судьи).</summary>
         private static Dictionary<string, float> Sums(Warrior w, Decision d, DecisionContext c,
             IReadOnlyList<Vote> originalVotes = null)
@@ -1393,7 +1423,7 @@ namespace Sinbinder.Gameplay
         }
 
         /// <summary>Что душа выбрала вместо приказа — или что тянуло её прочь.</summary>
-        private static ActionType Rival(Decision d)
+        internal static ActionType Rival(Decision d)
         {
             if (!d.Hesitated && d.Action != ActionType.ObeyCommand) return d.Action;
             if (d.TopContender != ActionType.ObeyCommand) return d.TopContender;
@@ -1504,7 +1534,7 @@ namespace Sinbinder.Gameplay
                 Loc.T("Почему она послушалась? Решала не она одна — решала её душа. Вот её суд: судьи — тринадцать её голосов, перед ними — она сама."));
         }
 
-        private static string OrderWords(CommandKind kind)
+        internal static string OrderWords(CommandKind kind)
         {
             switch (kind)
             {
@@ -2841,7 +2871,7 @@ namespace Sinbinder.Gameplay
         }
 
         /// <summary>Цвет голоса: у греха — его цвет, у прочих — свой.</summary>
-        private static Color Glow(string module)
+        internal static Color Glow(string module)
         {
             switch (module)
             {

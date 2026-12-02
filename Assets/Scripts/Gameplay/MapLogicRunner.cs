@@ -81,7 +81,7 @@ namespace Sinbinder.Gameplay
                 if (CampFocus.GroundDistance(target.position, SinbinderPlayer.Where) > UseRange) continue;
                 string id = t.TargetId;
                 // No new keyboard binding or parallel F polling.
-                offer(Gaze.Miss(target.position + Vector3.up * 0.8f, 1f),
+                offer(Gaze.Miss(target),
                     Loc.T("F — взаимодействовать"), () => runner.Fire("OnInteractObject", id));
             }
         }

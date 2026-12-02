@@ -21,6 +21,131 @@ internal static class Program
 
     private static int Main(string[] args)
     {
+        // Exercise the same bounded order review history used by the live wrapper.
+        var history = new OrderReviewHistory<string>();
+        Check(!history.TryGet(false, 0u, out _, out _), "no invented historical order");
+        history.Record(false, 0u, "idle");
+        Check(!history.TryGet(false, 0u, out _, out _), "autonomous vote cannot create order review");
+        history.Record(true, 3u, "refused");
+        Check(history.TryGet(true, 3u, out var review, out bool historical) &&
+              review == "refused" && !historical, "active order uses recorded vote");
+        history.Record(false, 4u, "idle after order");
+        Check(history.TryGet(false, 4u, out review, out historical) &&
+              review == "refused" && historical, "autonomous tick preserves previous order");
+        Check(history.TryGet(true, 5u, out review, out historical) &&
+              review == "refused" && historical, "pending new order cannot masquerade as previous verdict");
+        history.Record(true, 5u, null);
+        Check(history.TryGet(true, 5u, out review, out historical) &&
+              review == "refused" && historical, "missing ballot does not erase last real order");
+        history.Record(true, 5u, "obeyed");
+        Check(history.TryGet(true, 5u, out review, out historical) &&
+              review == "obeyed" && !historical, "new actual vote replaces previous record");
+        history.Record(true, 5u, "hesitated");
+        Check(history.TryGet(true, 5u, out review, out historical) &&
+              review == "hesitated" && !historical, "reconsideration of same order updates review");
+        var pinned = new OrderReviewHistory<object>();
+        var shownVote = new object();
+        var laterVote = new object();
+        pinned.Record(true, 10u, shownVote);
+        Check(pinned.Pin(shownVote), "visible compact Court pins the exact vote");
+        pinned.Record(true, 10u, laterVote);
+        Check(pinned.TryGet(true, 10u, out var pinnedVote, out _) &&
+              ReferenceEquals(pinnedVote, shownVote), "later same-order tick cannot replace displayed vote");
+        Check(!pinned.Pin(new object()), "cannot pin a fabricated vote");
+        pinned.Record(true, 11u, laterVote);
+        Check(pinned.TryGet(true, 11u, out pinnedVote, out _) &&
+              ReferenceEquals(pinnedVote, laterVote), "a new voted order releases the old displayed record");
+        Check(CompactCourtMath.Brightness(0f, 100f) == 0 &&
+              CompactCourtMath.Brightness(20f, 100f) == 1 &&
+              CompactCourtMath.Brightness(-50f, 100f) == 2 &&
+              CompactCourtMath.Brightness(float.NaN, 100f) == 0,
+            "three levels of actual signed net contribution, no live mood");
+        var realBallot = new CompactCourtBallot();
+        for (int judge = 0; judge < CompactCourtBallot.JudgeCount; judge++)
+        {
+            realBallot.Add(judge, false, judge == 0 ? 100f : judge == 2 ? 30f : 0f);
+            realBallot.Add(judge, true, judge == 1 ? 40f : judge == 2 ? 30f : 0f);
+        }
+        Check(realBallot.TryRead(out float actualBalance, out var actualLights) &&
+              actualLights.Length == 13 && actualLights[0] == 2 && actualLights[1] == 1 &&
+              actualLights[2] == 0 && actualBalance < 0f,
+            "all thirteen recorded judges, equal contributions cancel and raw balance is preserved");
+        var incompleteBallot = new CompactCourtBallot();
+        incompleteBallot.Add(0, false, 1f);
+        Check(!incompleteBallot.TryRead(out _, out _), "missing recorded voices never become fabricated lights");
+        Check(!realBallot.Add(0, false, 2f) && !realBallot.TryRead(out _, out _),
+            "duplicate votes cannot distort the compact Court");
+        var invalidBallot = new CompactCourtBallot();
+        Check(!invalidBallot.Add(0, true, float.NaN) && !invalidBallot.TryRead(out _, out _),
+            "nonfinite data does not render weights");
+        var offscreen = new OrderReviewHistory<object>();
+        offscreen.Record(true, 20u, shownVote);
+        Check(offscreen.PrepareDisplay(shownVote), "reserve actual vote before first visible frame");
+        offscreen.Record(true, 20u, laterVote);
+        Check(offscreen.Pin(shownVote) && offscreen.TryGet(true, 20u, out pinnedVote, out _) &&
+              ReferenceEquals(pinnedVote, shownVote), "delayed visible frame still pins the actual displayed vote");
+        offscreen.PrepareDisplay(laterVote);
+        offscreen.Record(true, 21u, new object());
+        Check(!offscreen.Pin(laterVote), "new order invalidates pending old card");
+        Check(OrderIntegrity.ConfirmedNoPassage(true, true, false, false, false, false) &&
+              OrderIntegrity.ConfirmedNoPassage(true, true, false, true, false, false),
+            "only confirmed invalid or insufficient partial route is blocked");
+        Check(!OrderIntegrity.ConfirmedNoPassage(false, true, false, false, false, false) &&
+              !OrderIntegrity.ConfirmedNoPassage(true, false, false, false, false, false) &&
+              !OrderIntegrity.ConfirmedNoPassage(true, true, true, false, false, false) &&
+              !OrderIntegrity.ConfirmedNoPassage(true, true, false, true, true, false) &&
+              !OrderIntegrity.ConfirmedNoPassage(true, true, false, true, false, true),
+            "pending, stale, already reached and usable routes do not invent blockage");
+        Check(OrderIntegrity.RelevantPathFailure(4u, 4u, true) &&
+              OrderIntegrity.RelevantPathFailure(4u, 5u, false) &&
+              !OrderIntegrity.RelevantPathFailure(4u, 5u, true) &&
+              !OrderIntegrity.RelevantPathFailure(4u, 6u, false),
+            "route notice belongs only to that order including its immediate cancellation");
+        Check(OrderIntegrity.MayTeachReview(true, true, true, false) &&
+              !OrderIntegrity.MayTeachReview(true, true, true, true) &&
+              !OrderIntegrity.MayTeachReview(true, true, false, false) &&
+              !OrderIntegrity.MayTeachReview(true, false, true, false),
+            "brothers lesson is one-time and based on real vote, independent of verdict");
+        string reviewRoot = args.Length > 0 ? args[0] : ".";
+        string wrapperReview = File.ReadAllText(Path.Combine(reviewRoot, "Assets/Scripts/AOS Engine/AOSWarriorWrapper.cs"));
+        string selectionReview = File.ReadAllText(Path.Combine(reviewRoot, "Assets/Scripts/Gameplay/SelectionManager.cs"));
+        string panelReview = File.ReadAllText(Path.Combine(reviewRoot, "Assets/Scripts/UI/SelectedUnitPanelUI.cs"));
+        string courtReview = File.ReadAllText(Path.Combine(reviewRoot, "Assets/Scripts/Gameplay/SoulCourt.cs"));
+        Check(wrapperReview.Contains("new OrderReview(NaturalDecisionDetail, LastContext,") &&
+              wrapperReview.Contains("ballot.AsReadOnly(), LastDecisionOrderKind, LastWhisperCompelled)") &&
+              selectionReview.Contains("review.Context, review.Kind") &&
+              selectionReview.Contains("originalVotes: review.Ballot") &&
+              selectionReview.Contains("force: true, historicalOrder: historical"),
+            "manual Court reads original ordered snapshot including natural vote and whisper");
+        Check(panelReview.Contains("wrapper.TryGetOrderReview(out _, out historical)") &&
+              panelReview.Contains("Controls.Name(Act.Review)") &&
+              courtReview.Contains("Loc.T(\"Прошлый приказ\") + \"\\n\" + Headline(w, verdict)"),
+            "UI exposes remapped key and distinguishes historical review from active order");
+
+        Check(panelReview.Contains("if (!who.HasCommand && context.HasCommand)") &&
+              panelReview.Contains("Ожидаем самостоятельного решения") &&
+              panelReview.Contains("Loc.F(\"Выбор души: {0}\", PhraseGenerator.Doing(decision.Action))") &&
+              panelReview.Contains("decision.Action == ActionType.Idle ? Loc.T(\"Нет боевого намерения\")"),
+            "selected warrior shows actual autonomous choice rather than stale order or claimed execution");
+
+        string rescueHub = File.ReadAllText(Path.Combine(reviewRoot, "Assets/Scripts/AOS Engine/AOSEventHub.cs"));
+        string rescueBody = File.ReadAllText(Path.Combine(reviewRoot, "Assets/Scripts/Gameplay/Bodyguard.cs"));
+        Check(rescueBody.Contains("Loc.Name(target.Warrior.DisplayName)") &&
+              rescueBody.Contains("!FogOfWar.Hides(target.Warrior)") &&
+              rescueBody.IndexOf("guardBody.TakeInterceptedDamage", StringComparison.Ordinal) <
+              rescueBody.IndexOf("OnAllySaved(w.Guard, target.Warrior)", StringComparison.Ordinal) &&
+              rescueHub.Contains("memory.HasVividMemoryOf(saved.Id, \"AllySavedMe\", savior.Id)") &&
+              rescueHub.Contains("saved.Team == Team.Player && !FogOfWar.Hides(savior)"),
+            "rescue visibility follows actual interception and real remembered consequence, not intention");
+
+        Check(rescueHub.Contains("float? relationBefore = NoticeRelationship(saved, savior);") &&
+              rescueHub.Contains("float? relationBefore = NoticeRelationship(betrayedCommander, traitor);") &&
+              rescueHub.Contains("memory.HasVividMemoryOf(betrayedCommander.Id, \"AllyBetrayedMe\", traitor.Id)") &&
+              rescueHub.Contains("!FogOfWar.Hides(traitor)") &&
+              rescueHub.LastIndexOf("NoticeRelationship(betrayedCommander, traitor)", StringComparison.Ordinal) >
+              rescueHub.IndexOf("CreateMemory(w, \"WitnessedBetrayal\"", StringComparison.Ordinal),
+            "rescue and betrayal notices compare the actual directed relationship across real memory writes");
+
         // Exercise actual advice formatting and the production localization parser.
         string adviceRoot = args.Length > 0 ? args[0] : ".";
         string adviceSource = File.ReadAllText(Path.Combine(adviceRoot, "Assets/Scripts/UI/AOSDecisionAdvice.cs"));
@@ -60,6 +185,16 @@ internal static class Program
         SoulPastMemoryChecks.Run(Check, adviceRoot);
         LivePersonalitySaveChecks.Run(Check, adviceRoot);
         MemoryRestoreChecks.Run(Check, adviceRoot);
+        string talkMemorySource = File.ReadAllText(Path.Combine(adviceRoot, "Assets/Scripts/Dialogue/TalkLines.cs"));
+        string talkMenuSource = File.ReadAllText(Path.Combine(adviceRoot, "Assets/Scripts/UI/GearPanel.cs"));
+        Check(talkMemorySource.Contains("DescribeStrongestSocial(memory.GetMemories(w),") &&
+              talkMemorySource.Contains("!sameBody || !samePerson || match != null") &&
+              talkMemorySource.Contains("!FogOfWar.Hides(match)") &&
+              talkMenuSource.Contains("Dialogue.TalkLines.SocialMemory(_warrior)") &&
+              talkMenuSource.Contains("else if (!Dialogue.CampLines.Mute(_warrior)) Choose(4);") &&
+              talkMenuSource.Contains("KeyCode.Keypad4") &&
+              talkMenuSource.Contains("Act = () => Choose(4)"),
+            "social memories are accessible via existing conversation and cannot misname hidden or ambiguous people");
 
         Check(OrderIntegrity.SameKnownTarget("brother-a", "brother-a"), "known rescue target matches");
         Check(!OrderIntegrity.SameKnownTarget("brother-a", "stranger") &&
@@ -227,8 +362,8 @@ WitnessGriefChecks.Run(Check);
         Contains(tick, "yield break;", "stale decision can be discarded without executing");
         Contains(tick, "OrderIntegrity.ShouldPresentRefusal(", "production tick uses single-refusal-pause rule");
         string whisper = Path.Combine(root, "Assets/Scripts/Gameplay/Whisper.cs");
-        string aosWrapper = Path.Combine(root, "Assets/Scripts/AOS Engine/AOSWarriorWrapper.cs");
-        string ui = Path.Combine(root, "Assets/Scripts/UI/SelectedUnitPanelUI.cs");
+        string aosWrapper = Path.Combine(reviewRoot, "Assets/Scripts/AOS Engine/AOSWarriorWrapper.cs");
+        string ui = Path.Combine(reviewRoot, "Assets/Scripts/UI/SelectedUnitPanelUI.cs");
         Contains(whisper, "OrderIntegrity.WhisperApplies(", "whisper checks the production per-order guard");
         Contains(whisper, "OrderRevision = agreedOrder", "accepted whisper records exact order identity");
         Contains(aosWrapper, "NaturalDecisionDetail = decision;", "true 13-voice vote is preserved");
@@ -260,7 +395,7 @@ WitnessGriefChecks.Run(Check);
               groupSource.Contains("ожидают решения") && groupSource.Contains("в строю") &&
               groupSource.Contains("int calm = unordered + decided;"),
             "group feedback never presents missing orders as accepted or executed");
-        Contains(tooltip, "if (hasDecision && !waitingForCommand)", "tooltip hides old decision while order pending");
+        Contains(tooltip, "if (hasDecision && !waitingForCommand && !blocked)", "tooltip hides old decision while order pending or path failure is shown");
         Contains(tooltip, "Новый приказ отдан. Ожидаем решения воина.", "tooltip explains pending status without promising obedience");
         // Neutral match warriors have an attitude prefix. It must not hide
         // the first pending AOS verdict when no LastContext exists yet.

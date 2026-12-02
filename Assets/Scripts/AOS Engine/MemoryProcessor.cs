@@ -189,6 +189,23 @@ namespace Sinbinder.AOS
             return Vivid(_memories[warriorId]);
         }
 
+        /// <summary>Read-only check for a player-facing consequence. Use the
+        /// same identity and vividness rules as memory creation and retrieval.
+        /// A missing or ambiguous target is never evidence of remembrance.</summary>
+        public bool HasVividMemoryOf(string ownerId, string eventType, string targetId)
+        {
+            if (string.IsNullOrEmpty(ownerId) || string.IsNullOrEmpty(targetId)
+                || string.IsNullOrEmpty(eventType)
+                || !_memories.TryGetValue(ownerId, out var records)) return false;
+            if (_bodyPeople.TryGetValue(targetId, out var registered) && registered == null)
+                return false;
+            string person = PersonOf(targetId);
+            float now = Time.time;
+            return records.Any(m => m != null && m.EventType == eventType
+                && m.MatchesTarget(targetId, person)
+                && Mathf.Abs(m.GetCurrentStrength(now)) > 0.05f);
+        }
+
         public void CreateMemoryById(string warriorId, string eventType, string targetId, EmotionType emotion, float importance)
         {
             // A conflicted registry entry is not an ordinary legacy/unknown

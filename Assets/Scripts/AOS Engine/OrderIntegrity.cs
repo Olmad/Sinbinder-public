@@ -46,8 +46,126 @@ namespace Sinbinder.AOS
         public void Clear() => _last.Clear();
     }
 
+    /// <summary>One bounded review record per runtime warrior. Autonomous
+    /// votes must never erase an already recorded order decision. The
+    /// caller explicitly distinguishes a previous order from the active one.</summary>
+    public sealed class OrderReviewHistory<T> where T : class
+    {
+        private T _last;
+        private uint _revision;
+        private T _displayed;
+        private T _pendingDisplay;
+
+        public bool PrepareDisplay(T snapshot)
+        {
+            if (snapshot == null || !object.ReferenceEquals(_last, snapshot)) return false;
+            _pendingDisplay = snapshot;
+            return true;
+        }
+
+        public void CancelDisplay(T snapshot)
+        {
+            if (object.ReferenceEquals(_pendingDisplay, snapshot)) _pendingDisplay = null;
+        }
+
+        // Pin the exact vote the player actually saw, not a later tick.
+        public bool Pin(T snapshot)
+        {
+            if (snapshot == null || (!object.ReferenceEquals(_last, snapshot) &&
+                !object.ReferenceEquals(_pendingDisplay, snapshot))) return false;
+            _displayed = snapshot;
+            _pendingDisplay = null;
+            return true;
+        }
+
+        public void Record(bool hasOrder, uint revision, T snapshot)
+        {
+            if (!hasOrder || snapshot == null) return;
+            if (_revision != revision) { _displayed = null; _pendingDisplay = null; }
+            _last = snapshot;
+            _revision = revision;
+        }
+
+        public bool TryGet(bool hasOrder, uint revision, out T snapshot, out bool historical)
+        {
+            snapshot = _displayed ?? _last;
+            historical = snapshot != null && (!hasOrder || revision != _revision);
+            return snapshot != null;
+        }
+    }
+
+    // Pure presentation math: never reads live soul, mood or equipment.
+    public sealed class CompactCourtBallot
+    {
+        public const int JudgeCount = 13;
+        private readonly float[] _net = new float[JudgeCount];
+        private readonly bool[,] _seen = new bool[JudgeCount, 2];
+        private bool _invalid;
+
+        public bool Add(int judge, bool alternate, float voice)
+        {
+            int side = alternate ? 1 : 0;
+            if (judge < 0 || judge >= JudgeCount || float.IsNaN(voice) ||
+                float.IsInfinity(voice) || _seen[judge, side])
+            {
+                _invalid = true;
+                return false;
+            }
+            _seen[judge, side] = true;
+            _net[judge] += alternate ? voice : -voice;
+            return true;
+        }
+
+        public bool TryRead(out float balance, out int[] lights)
+        {
+            balance = 0f;
+            lights = null;
+            if (_invalid) return false;
+            float strongest = 0f, total = 0f, reach = 1f;
+            for (int i = 0; i < JudgeCount; i++)
+            {
+                if (!_seen[i, 0] || !_seen[i, 1] || float.IsNaN(_net[i]) ||
+                    float.IsInfinity(_net[i])) return false;
+                float magnitude = System.Math.Abs(_net[i]);
+                strongest = System.Math.Max(strongest, magnitude);
+                total += _net[i];
+                reach += magnitude;
+            }
+            if (float.IsNaN(total) || float.IsInfinity(total) || float.IsInfinity(reach)) return false;
+            lights = new int[JudgeCount];
+            for (int i = 0; i < JudgeCount; i++)
+                lights[i] = CompactCourtMath.Brightness(_net[i], strongest);
+            balance = total / reach;
+            return true;
+        }
+    }
+
+    public static class CompactCourtMath
+    {
+        public static int Brightness(float net, float strongest)
+        {
+            if (float.IsNaN(net) || float.IsInfinity(net) ||
+                float.IsNaN(strongest) || float.IsInfinity(strongest) ||
+                System.Math.Abs(net) <= 0.00001f || strongest <= 0.00001f) return 0;
+            return System.Math.Abs(net) >= strongest * 0.5f ? 2 : 1;
+        }
+    }
+
     public static class OrderIntegrity
     {
+        // Only a settled, checked route for the same outstanding order
+        // may be called blocked. Waiting or being outside range is not proof.
+        public static bool ConfirmedNoPassage(bool sameRequest, bool settled,
+            bool withinReach, bool pathFound, bool complete, bool partialEndInReach)
+            => sameRequest && settled && !withinReach &&
+                (!pathFound || (!complete && !partialEndInReach));
+
+        public static bool RelevantPathFailure(uint failedRevision, uint currentRevision, bool hasOrder)
+            => hasOrder ? failedRevision == currentRevision :
+                unchecked(failedRevision + 1u) == currentRevision;
+
+        public static bool MayTeachReview(bool bothAlive, bool kin, bool hasRealVote, bool alreadyTaught)
+            => bothAlive && kin && hasRealVote && !alreadyTaught;
         /// <summary>Unknown identity is never evidence of a personal relationship.</summary>
         public static bool SameKnownTarget(string expectedId, string actualId)
             => !string.IsNullOrEmpty(expectedId) && !string.IsNullOrEmpty(actualId)

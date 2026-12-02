@@ -31,7 +31,11 @@ namespace Sinbinder.UI
             public Collider Body;
             public Text Label;
             public RectTransform Plate;     // тёмная подложка под подписью
-            public bool Preview;            // весы до приказа: живут, пока игрок наводит
+            public bool Preview;
+            public bool Compact, Pinned;
+            public AOSWarriorWrapper Mind;
+            public AOSWarriorWrapper.OrderReview Review;
+            public uint Revision;            // весы до приказа: живут, пока игрок наводит
             public CommandKind Kind;
             public float Touched, NextLook;
             public RectTransform Root;
@@ -45,6 +49,7 @@ namespace Sinbinder.UI
 
         private const float Life = 3.5f, FadeOut = 0.5f, Cooldown = 10f, Size = 64f, Above = 0.35f;
         private const int Most = 2, MostForeseen = 8;
+        private const float CompactLife = 5f, CompactWidth = 316f, CompactHeight = 166f;
         private const float LookEvery = 0.3f;
         private static readonly Color Faint = new Color(0.70f, 0.65f, 0.55f);
 
@@ -67,6 +72,7 @@ namespace Sinbinder.UI
             }
         }
         private static readonly Dictionary<Warrior, float> NextFor = new();
+        private static readonly Dictionary<Warrior, uint> LastCompactRevision = new();
         private static Sprite _disc, _bowl;
         // Коромысло ходит на ту же долю наклона, что в зале (SoulCourt: 22° из 70°).
         private const float BeamGain = 22f / 70f;
@@ -75,7 +81,7 @@ namespace Sinbinder.UI
         private Canvas _canvas;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        private static void Rearm() { _instance = null; NextFor.Clear(); }
+        private static void Rearm() { _instance = null; NextFor.Clear(); LastCompactRevision.Clear(); }
 
         /// <summary>
         /// Показать весы этого решения над воином, если ему сейчас можно. <paramref name="force"/> —
@@ -88,7 +94,8 @@ namespace Sinbinder.UI
             if (w == null || w.IsDead || SoulCourt.Sitting) return;
             if (!force && !Transparency.Shows(Detail.Moments)) return;
             float now = Time.unscaledTime;
-            if (!force && NextFor.TryGetValue(w, out float next) && now < next) return;
+            if (!force && LastCompactRevision.TryGetValue(w, out uint previousRevision) &&
+                previousRevision == w.CommandRevision && NextFor.TryGetValue(w, out float next) && now < next) return;
             // The wrapper already captured the exact thirteen-voice ballot.
             // Only reuse it when BOTH the decision and context match:
             // an old verdict must never borrow a newer order's votes.
@@ -100,6 +107,22 @@ namespace Sinbinder.UI
                     originalVotes = mind.LastDecisionBallot;
             }
 
+            if (!force)
+            {
+                var mind = w.GetComponent<AOSWarriorWrapper>();
+                var review = mind != null ? mind.LatestOrderedVote : null;
+                if (review == null || !object.ReferenceEquals(review.Context, c) ||
+                    !mind.HasCurrentCommandDecision || !mind.LastDecisionDetail.Equals(d) ||
+                    review.Compelled || !SoulCourt.TryCompactVotes(review.Natural, review.Ballot,
+                        out float actualLean, out int[] lights)) return;
+                if (!mind.PrepareDisplayedReview(review)) return;
+                Get().AddCompact(w, mind, review, actualLean, lights);
+                LastCompactRevision[w] = w.CommandRevision;
+                NextFor[w] = now + Cooldown;
+                return;
+            }
+
+            if (originalVotes == null || originalVotes.Count == 0) return;
             if (!SoulCourt.Lean(w, d, c, out float lean, out string voice, out Color colour, out var verdict,
                 originalVotes)) return;
             NextFor[w] = now + Cooldown;
@@ -129,6 +152,7 @@ namespace Sinbinder.UI
             {
                 if (w == null || w.IsDead) continue;
                 if (shown++ >= MostForeseen) break;
+                if (self._marks.Exists(x => x.Who == w && x.Compact)) continue;
                 var m = self._marks.Find(x => x.Who == w && x.Preview && x.Kind == kind);
                 if (m != null)
                 {
@@ -281,6 +305,90 @@ namespace Sinbinder.UI
             return mark;
         }
 
+        private Mark AddCompact(Warrior w, AOSWarriorWrapper mind,
+            AOSWarriorWrapper.OrderReview review, float lean, int[] lights)
+        {
+            var d = review.Natural;
+            string choice = d.Hesitated ? Loc.T("Колеблется — приказ не исполнен")
+                : Loc.F("Приказ: {0}. Выбор: {1}.", SoulCourt.OrderWords(review.Kind), PhraseGenerator.Doing(d.Action));
+            // We do not equate loudest with decisive. Only a recorded
+            // counterfactual can identify a cause, trait or decisive judge.
+            string reason = Loc.T("Причина не установлена.");
+            if (d.Weighed && d.Decisive != Counterfactual.Factor.None)
+                reason = Loc.F("Причина: {0}", PhraseGenerator.Reason(w, review.Context, d));
+            else if (d.Weighed && !string.IsNullOrEmpty(d.DecisiveTrait))
+                reason = Loc.F("{0}: {1}", Traits.Title(d.DecisiveTrait, w.Gender),
+                    Grammar.For(w.Gender, Traits.Reason(d.DecisiveTrait)));
+            else if (d.Weighed && !string.IsNullOrEmpty(d.DecisiveVoice))
+                reason = Paint(SoulCourt.Glow(d.DecisiveVoice),
+                    Loc.F("Решающий голос: {0}", SelectedUnitPanelUI.VoiceName(d.DecisiveVoice, w.Soul)));
+            var m = Add(w, lean, "");
+            m.Compact = true;
+            m.Mind = mind;
+            m.Review = review;
+            m.Revision = mind.LastDecisionCommandRevision;
+            m.Root.sizeDelta = new Vector2(CompactWidth, CompactHeight);
+            m.Plate.gameObject.SetActive(false);
+            m.Label.gameObject.SetActive(false);
+            // Background and bounded text; no camera or time-scale change.
+            var back = Img("Короткий Суд", m.Root, new Vector2(0f, CompactHeight * 0.5f),
+                new Vector2(CompactWidth, CompactHeight), new Color(0.055f, 0.045f, 0.04f, 0.92f), null);
+            back.SetAsFirstSibling();
+            // Keep the existing scale artwork, lift it above two lines.
+            foreach (Transform child in m.Root)
+                if (child != back && child != m.Label.rectTransform && child != m.Plate)
+                    ((RectTransform)child).anchoredPosition += new Vector2(0f, 28f);
+            m.BeamAt += new Vector2(0f, 28f);
+            for (int i = 0; i < lights.Length; i++)
+            {
+                string judge = SoulCourt.CompactJudge(i);
+                float brightness = lights[i] == 2 ? 1f : lights[i] == 1 ? 0.45f : 0.12f;
+                Color tone = SoulCourt.Glow(judge) * brightness;
+                tone.a = 1f;
+                Img(judge, m.Root, new Vector2((i - 6) * 21f, 151f), new Vector2(13f, 13f), tone, Disc());
+            }
+            CompactText(m.Root, choice, 49f, 24f, 18);
+            CompactText(m.Root, reason, 25f, 24f, 17);
+            CompactText(m.Root, Loc.F("{0} — Суд души", Controls.Name(Act.Review)), 8f, 15f, 13);
+            CompactText(m.Root, Loc.T("Приказ"), 93f, 17f, 14, -108f, 90f);
+            CompactText(m.Root, Loc.T("Свой выбор"), 93f, 17f, 14, 108f, 90f);
+            return m;
+        }
+
+        private static void CompactText(RectTransform root, string words, float y,
+            float height, int size, float x = 0f, float width = CompactWidth - 12f)
+        {
+            var rt = Rect("Строка Суда", root, new Vector2(x, y), new Vector2(width, height));
+            var t = rt.gameObject.AddComponent<Text>();
+            t.font = UiStyle.BodyBold;
+            t.fontSize = size;
+            t.resizeTextForBestFit = true;
+            t.resizeTextMinSize = 12;
+            t.resizeTextMaxSize = size;
+            t.horizontalOverflow = HorizontalWrapMode.Wrap;
+            t.verticalOverflow = VerticalWrapMode.Truncate;
+            t.alignment = TextAnchor.MiddleCenter;
+            t.color = Faint;
+            t.supportRichText = true;
+            t.raycastTarget = false;
+            t.text = words;
+        }
+
+        // No selection: U may review the sole visible compact Court.
+        public static Warrior SoleVisibleReview()
+        {
+            if (_instance == null) return null;
+            Warrior result = null;
+            foreach (var m in _instance._marks)
+            {
+                if (!m.Compact || !m.Pinned || m.Who == null || m.Who.IsDead ||
+                    m.Who.Team != Team.Player || m.Group.alpha < 0.05f) continue;
+                if (result != null && result != m.Who) return null;
+                result = m.Who;
+            }
+            return result;
+        }
+
         // Показанные в этом кадре весы: место, ширина подписи (доли экрана).
         private readonly List<(Mark m, Vector2 p, float w)> _shown = new List<(Mark m, Vector2 p, float w)>();
 
@@ -294,7 +402,11 @@ namespace Sinbinder.UI
             {
                 var m = _marks[i];
                 float age = now - m.Born;
-                bool over = m.Preview ? now - m.Touched > 0.25f : age > Life;
+                float life = m.Compact ? CompactLife : Life;
+                bool over = m.Preview ? now - m.Touched > 0.25f : age > life;
+                if (m.Compact && m.Who != null &&
+                    ((m.Who.HasCommand && m.Who.CommandRevision != m.Revision) ||
+                     m.Who.Team != Team.Player || (m.Mind != null && m.Mind.OrderBlocked))) over = true;
                 if (m.Root == null || m.Who == null || m.Who.IsDead || over || SoulCourt.Sitting || eye == null)
                 {
                     Drop(i);
@@ -317,16 +429,21 @@ namespace Sinbinder.UI
                          && body.x > -0.02f && body.x < 1.02f && body.y > -0.02f && body.y < 1.02f;
                 float alpha = m.Preview
                     ? Mathf.Min(Mathf.Clamp01(age / 0.15f), Mathf.Clamp01(1f - (now - m.Touched - 0.1f) / 0.15f))
-                    : Mathf.Min(Mathf.Clamp01(age / 0.15f), Mathf.Clamp01((Life - age) / FadeOut));
+                    : Mathf.Min(Mathf.Clamp01(age / 0.15f), Mathf.Clamp01((life - age) / FadeOut));
                 m.Group.alpha = seen ? alpha : 0f;
                 if (!seen) continue;
+                if (m.Compact && !m.Pinned && alpha >= 0.05f)
+                {
+                    m.Pinned = m.Mind != null && m.Mind.PinDisplayedReview(m.Review);
+                    if (!m.Pinned) { Drop(i); continue; }
+                }
                 // По долям экрана, как подписи суда: пиксели экрана и кадра в пакетном прогоне
                 // расходятся. Не за край и не выше 80% высоты: на крупном плане (сон, миг решения)
                 // голова у верха кадра, и весы над ней уходили под чёрную полосу (прогон 06.11).
                 var area = ((RectTransform)_canvas.transform).rect;
                 float h = Mathf.Max(1f, area.height), wide = Mathf.Max(1f, area.width);
-                float ceiling = 0.80f - (Size + 40f) / h;
-                float half = Size * 1.5f / wide;
+                float ceiling = 0.80f - (m.Compact ? CompactHeight : Size + 40f) / h;
+                float half = (m.Compact ? CompactWidth * 0.5f : Size * 1.5f) / wide;
                 // Места над головой нет — весы сбоку, на высоте головы, а не на лбу (прогон 06.11).
                 // С запасом: пока камера едет, весы не прыгают с места на место.
                 bool room = m.Side == 1 ? v.y <= ceiling + 0.04f : v.y <= ceiling - 0.04f;
@@ -345,8 +462,8 @@ namespace Sinbinder.UI
                     spot = new Vector2(mid.x + Mathf.Sign(m.Side) * off,
                                        Mathf.Min(mid.y - (34f + Size * 0.5f) / h, ceiling));
                 }
-                float w = Mathf.Max(Size + 12f, m.Label.preferredWidth + 10f) / wide;
-                if (m.Plate != null)
+                float w = (m.Compact ? CompactWidth : Mathf.Max(Size + 12f, m.Label.preferredWidth + 10f)) / wide;
+                if (!m.Compact && m.Plate != null)
                 {
                     bool said = !string.IsNullOrEmpty(m.Label.text);
                     m.Plate.gameObject.SetActive(said);
@@ -370,13 +487,13 @@ namespace Sinbinder.UI
             float h = Mathf.Max(1f, area.height), wide = Mathf.Max(1f, area.width);
             // Высота весов с подписью — Size + 34 и обод; ещё 18 — зазор: при 42 вверху
             // циферблат нижних касался «послушается» верхних (прогон w0711za).
-            float tall = (Size + 52f) / h;
-            float roof = 0.80f - (Size + 40f) / h;
-            float half = Size * 1.5f / wide;
+            float tall = (_shown.Exists(x => x.m.Compact) ? CompactHeight + 12f : Size + 52f) / h;
             _shown.Reverse();   // _marks обходили с конца — теперь старшие первыми
             for (int a = 0; a < _shown.Count; a++)
             {
                 var (m, p, w) = _shown[a];
+                float roof = 0.80f - (m.Compact ? CompactHeight : Size + 40f) / h;
+                float half = (m.Compact ? CompactWidth * 0.5f : Size * 1.5f) / wide;
                 for (int pass = 0; pass < 4; pass++)
                 {
                     bool moved = false;
@@ -431,6 +548,9 @@ namespace Sinbinder.UI
 
         private void Drop(int i)
         {
+            var mark = _marks[i];
+            if (mark.Compact && !mark.Pinned && mark.Mind != null)
+                mark.Mind.CancelDisplayedReview(mark.Review);
             if (_marks[i].Root != null) Destroy(_marks[i].Root.gameObject);
             _marks.RemoveAt(i);
         }

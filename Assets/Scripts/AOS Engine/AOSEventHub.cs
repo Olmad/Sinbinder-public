@@ -101,8 +101,13 @@ namespace Sinbinder.AOS
             }
         }
 
+        private static float? NoticeRelationship(Warrior observer, Warrior target)
+            => observer != null && target != null && observer.Team == Team.Player
+                ? observer.Relationships?.ReadForNotice(observer.Id, target.Id) : null;
+
         public void OnAllySaved(Warrior savior, Warrior saved)
         {
+            float? relationBefore = NoticeRelationship(saved, savior);
             EmotionSystem.Instance?.TriggerEmotion(savior, EmotionType.Joy, 0.4f);
             EmotionSystem.Instance?.TriggerEmotion(saved, EmotionType.Joy, 0.5f);
 
@@ -122,6 +127,21 @@ namespace Sinbinder.AOS
 
             MemoryProcessor.Instance?.CreateMemory(saved, "AllySavedMe", savior.Id, EmotionType.Joy, 0.9f);
             MemoryProcessor.Instance?.CreateMemory(savior, "SavedAlly", saved.Id, EmotionType.Joy, 0.7f);
+
+            // Consequence, not intention: this runs after a credited rescue
+            // and only speaks of memory which really exists. No promise of a
+            // future rescue: memory is one voice in the next vote.
+            var memory = MemoryProcessor.Instance;
+            if (saved.Team == Team.Player && !FogOfWar.Hides(savior)
+                && memory != null && memory.HasVividMemoryOf(saved.Id, "AllySavedMe", savior.Id))
+            {
+                string who = Loc.Name(saved.DisplayName), other = Loc.Name(savior.DisplayName);
+                string line = Loc.F("{0}: помнит помощь воина {1}. Это может повлиять на решение прийти ему на помощь.", who, other);
+                string change = RelationshipSystem.DescribeChange(who, other, relationBefore,
+                    NoticeRelationship(saved, savior));
+                Object.FindFirstObjectByType<UI.BattleLogUI>()?.Write(
+                    string.IsNullOrEmpty(change) ? line : line + " " + change);
+            }
         }
 
         /// <summary>Отказ подчиниться. Раз в бою на воина — событие, а не шум.</summary>
@@ -217,6 +237,7 @@ namespace Sinbinder.AOS
             // об этом уже сказал вслух — здесь просто выходим.
             if (traitor == null || betrayedCommander == null) return;
 
+            float? relationBefore = NoticeRelationship(betrayedCommander, traitor);
             EmotionSystem.Instance?.TriggerEmotion(betrayedCommander, EmotionType.Anger, 0.8f);
             EmotionSystem.Instance?.TriggerEmotion(betrayedCommander, EmotionType.Sadness, 0.5f);
             MemoryProcessor.Instance?.CreateMemory(betrayedCommander, "AllyBetrayedMe", traitor.Id, EmotionType.Anger, 1.0f);
@@ -230,6 +251,23 @@ namespace Sinbinder.AOS
                     EmotionSystem.Instance?.TriggerEmotion(w, EmotionType.Anger, 0.4f);
                     MemoryProcessor.Instance?.CreateMemory(w, "WitnessedBetrayal", traitor.Id, EmotionType.Anger, 0.6f);
                 }
+            }
+
+            // One notice for the directly betrayed commander, not a flood
+            // of identical lines for every nearby witness. The relationship
+            // is read after all memory writes, including the commander's
+            // possible witness memory. No hidden enemy or invented effect.
+            var memory = MemoryProcessor.Instance;
+            if (betrayedCommander.Team == Team.Player && !betrayedCommander.IsDead
+                && !FogOfWar.Hides(traitor) && memory != null
+                && memory.HasVividMemoryOf(betrayedCommander.Id, "AllyBetrayedMe", traitor.Id))
+            {
+                string who = Loc.Name(betrayedCommander.DisplayName), other = Loc.Name(traitor.DisplayName);
+                string line = Loc.F("{0}: помнит предательство воина {1}. Это может повлиять на решение помочь ему в будущем.", who, other);
+                string change = RelationshipSystem.DescribeChange(who, other, relationBefore,
+                    NoticeRelationship(betrayedCommander, traitor));
+                Object.FindFirstObjectByType<UI.BattleLogUI>()?.Write(
+                    string.IsNullOrEmpty(change) ? line : line + " " + change);
             }
         }
 

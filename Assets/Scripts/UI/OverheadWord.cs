@@ -83,6 +83,14 @@ namespace Sinbinder.UI
             bool bright = Time.unscaledTime < _flashUntil;
             if (!bright) Lit.Remove(this);
 
+            if (word == Loc.T("Нет прохода"))
+            {
+                _text.text = word;
+                _text.color = new Color(0.90f, 0.86f, 0.78f, 0.95f);
+                _text.fontSize = 38;
+                return;
+            }
+
             var sin = warrior.Soul != null ? SinPalette.Of(warrior.Soul.Sin) : Color.gray;
             var dot = bright ? sin : sin * 0.72f;
             _text.text = $"<color=#{ColorUtility.ToHtmlStringRGB(dot)}>●</color> {word}";
@@ -122,6 +130,8 @@ namespace Sinbinder.UI
 
             var d = w.GetComponent<AOSWarriorWrapper>();
             if (d == null || d.LastContext == null) return null;
+            if (d.NoPassageNotice) return Loc.T("Нет прохода");
+            if (d.OrderBlocked) return null;
 
             var detail = d.LastDecisionDetail;
             // Можно шепнуть (60-TEMPTATION) — сказать как: без подсказки глагол «искушай» никто не найдёт.

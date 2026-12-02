@@ -16,26 +16,36 @@ namespace Sinbinder.Crypt
         [SerializeField] private Slot _slot = Slot.Soul;
         [SerializeField] private BindingDevice _device;
 
+        protected override Transform InteractionVisual => _shown != null ? _shown.transform : transform;
+
         public override string Label
             => _slot == Slot.Soul ? Loc.T("Гнездо души") : Loc.T("Ложе тела");
+
+        private bool Filled => _device != null && (_slot == Slot.Soul ? _device.HasSoul : _device.HasShell);
+        private bool AcceptsHeld => _slot == Slot.Soul ? CryptHands.HasSoul : CryptHands.HasShell;
+
+        private string HandsBlocked()
+            => Label + ": " + Loc.F("Руки заняты: {0}.", CryptHands.What);
+
+        private string WrongItem()
+            => Loc.F("{0}: сюда это не кладут. В руках {1}.", Label, CryptHands.What);
 
         protected override string Hint
         {
             get
             {
-                bool filled = _slot == Slot.Soul
-                    ? _device != null && _device.HasSoul
-                    : _device != null && _device.HasShell;
+                if (_device == null) return Label;
+                string key = Controls.Name(Act.Interact);
+                if (Filled)
+                    return CryptHands.Empty
+                        ? Loc.F("{0} занято — забрать на {1}.", Label, key)
+                        : HandsBlocked();
 
-                if (filled) return Loc.F("{0} занято — забрать на {1}.", Label, _key);
-
-                // 47-TEXTS §4, пп. 3–4 (автор: «да»): что сюда кладут и откуда
-                // взять — без загадки.
                 if (CryptHands.Empty)
                     return _slot == Slot.Soul
                         ? Loc.T("Гнездо души пусто: сюда кладут душу. Возьмите банку с полки и подойдите.")
                         : Loc.T("Ложе тела пусто: сюда кладут тело. Возьмите его со стойки с телами и подойдите.");
-                return Loc.F("{0} — положить на {1}.", Label, _key);
+                return AcceptsHeld ? Loc.F("{0} — положить на {1}.", Label, key) : WrongItem();
             }
         }
 
@@ -57,12 +67,11 @@ namespace Sinbinder.Crypt
             bool took = _slot == Slot.Soul ? _device.TakeSoulBack() : _device.TakeShellBack();
             if (took) { Say(Loc.F("{0}: забрано обратно.", Label)); return; }
 
-            // Ни положить, ни забрать — значит в руках не то. Сказать
-            // об этом надо словами: молчащий предмет читается как
-            // сломанный.
+            // An occupied socket cannot return its contents to full hands.
+            // A wrong item in an empty socket is a different refusal.
             Say(CryptHands.Empty
                 ? Loc.F("{0}: в руках пусто.", Label)
-                : Loc.F("{0}: сюда это не кладут. В руках {1}.", Label, CryptHands.What));
+                : Filled ? HandsBlocked() : WrongItem());
         }
 
         /// <summary>Что вышло и что теперь можно.</summary>

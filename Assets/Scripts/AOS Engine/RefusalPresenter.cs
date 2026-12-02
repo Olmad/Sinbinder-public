@@ -75,16 +75,9 @@ namespace Sinbinder.AOS
             // Событием отказ делается только у своего и только на виду.
             if (_warrior == null || _warrior.Team != Team.Player || FogOfWar.Hides(_warrior)) return;
 
-            StartCoroutine(Beat());
+            // Compact Court is emitted by the real recorded vote.
+            // No automatic slowdown or stop-frame lesson during combat.
             StartCoroutine(Glow());
-
-            // Первый такой отказ за игру — урок (решение автора, 26.10: отказ
-            // «нельзя НЕ заметить»). Мир встаёт сразу; замедление его не
-            // отпустит — оно возвращает скорость, только если её никто не менял.
-            Lesson.Refused(_warrior);
-
-            // Малые весы над головой — образ суда из сна (63-TEACHING, п. 3).
-            UI.ScalesOverhead.Show(_warrior, decision, context);
 
             // Огрызается не чаще раза в 12 с и ту же фразу — не раньше чем
             // через 40: вымотанный отказывает на каждом решении, и «я устал»

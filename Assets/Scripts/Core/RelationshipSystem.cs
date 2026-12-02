@@ -28,6 +28,27 @@ namespace Sinbinder.Core
             return Mathf.Clamp(totalScore, -100f, 100f);
         }
 
+        /// <summary>For a player-facing consequence, missing data is
+        /// unknown, not a neutral relationship. Read the same score the
+        /// AOS reads; never maintain a second relationship ledger.</summary>
+        public float? ReadForNotice(string warriorId, string targetId)
+        {
+            if (_memoryProcessor == null || string.IsNullOrEmpty(warriorId)
+                || string.IsNullOrEmpty(targetId) || warriorId == targetId) return null;
+            return GetRelationship(warriorId, targetId);
+        }
+
+        public static string DescribeChange(string observer, string target, float? before, float? after)
+        {
+            if (!before.HasValue || !after.HasValue
+                || float.IsNaN(before.Value) || float.IsInfinity(before.Value)
+                || float.IsNaN(after.Value) || float.IsInfinity(after.Value)
+                || System.Math.Abs(after.Value - before.Value) <= 0.0001f) return "";
+            return after.Value > before.Value
+                ? Loc.F("{0}: отношение к воину {1} улучшилось.", observer, target)
+                : Loc.F("{0}: отношение к воину {1} ухудшилось.", observer, target);
+        }
+
         [System.Obsolete("Use real events instead of direct manipulation.")]
         public void Change(string warriorId, string targetId, float amount)
         {
