@@ -1,4 +1,5 @@
 name: Corpse bag retention
+# Isolated R01 candidate CI trigger; no gameplay code changes.
 on:
   push:
     branches:
