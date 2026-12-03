@@ -2,6 +2,16 @@
 // Перевод: текст через Loc
 namespace Sinbinder.AOS
 {
+    /// <summary>Recorded adjustment actually applied to one candidate.</summary>
+    public readonly struct TraitContribution
+    {
+        public readonly string Name;
+        public readonly ActionType Action;
+        public readonly float Delta;
+        public TraitContribution(string name, ActionType action, float delta)
+        { Name = name; Action = action; Delta = delta; }
+    }
+
     /// <summary>
     /// Итог голосования вместе с причиной.
     ///

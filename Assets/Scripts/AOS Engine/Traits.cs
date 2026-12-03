@@ -61,16 +61,6 @@ namespace Sinbinder.AOS
         { When = when; Action = action; Bonus = bonus; }
     }
 
-    /// <summary>Recorded adjustment actually applied to one candidate.</summary>
-    public readonly struct TraitContribution
-    {
-        public readonly string Name;
-        public readonly ActionType Action;
-        public readonly float Delta;
-        public TraitContribution(string name, ActionType action, float delta)
-        { Name = name; Action = action; Delta = delta; }
-    }
-
     /// <summary>
     /// Особенность — правило, которое ломает общее правило в бою (53-GENERATOR §10, автор 27.10),
     /// с рычагом движка и крючком истории. Хранится в душе тем же местом, что сюжетный перк
