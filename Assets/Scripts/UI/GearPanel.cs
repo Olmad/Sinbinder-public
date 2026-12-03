@@ -70,6 +70,9 @@ namespace Sinbinder.UI
         /// пункт открывает прежний экран обмена.
         /// </summary>
         private bool _menu;
+        private bool _choiceHistory;
+        private Button _historyToggle;
+        private Text _historyToggleText;
         private Warrior _warrior;
 
         /// <summary>Открыт у сундука: слева сундук, а не воин.</summary>
@@ -182,6 +185,8 @@ namespace Sinbinder.UI
             }
             if (_prompt != null) _prompt.text = "";
 
+            if (_choiceHistory && (_warrior == null || _warrior.Team != Team.Player || FogOfWar.Hides(_warrior)))
+            { Close(); return; }
             // Воин мог пасть или исчезнуть, пока экран был открыт.
             if (_chest == null && !_bagOnly && (_warrior == null || _warrior.IsDead)) { Close(); return; }
 
@@ -525,6 +530,7 @@ namespace Sinbinder.UI
             if (_root == null) Build();
 
             _warrior = w;
+            _choiceHistory = false;
             _chest = null;
             _bagOnly = false;
             _near = near;
@@ -539,6 +545,7 @@ namespace Sinbinder.UI
         private void Close()
         {
             _open = false;
+            _choiceHistory = false;
             _menu = false;
             _chest = null;
             _bagOnly = false;
@@ -591,6 +598,17 @@ namespace Sinbinder.UI
             if (_root != null) _root.SetActive(!(_menu && _warrior != null));
             if (!(_menu && _warrior != null)) TalkView.Hide();
 
+            bool canHistory = !_menu && _chest == null && !_bagOnly && _warrior != null &&
+                _warrior.Team == Team.Player && !FogOfWar.Hides(_warrior);
+            if (_historyToggle != null)
+            {
+                _historyToggle.gameObject.SetActive(canHistory);
+                _historyToggleText.text = _choiceHistory ? Loc.T("Снаряжение") : Loc.T("История решений");
+            }
+            var titleRect = _title.rectTransform;
+            titleRect.offsetMax = new Vector2(canHistory ? -290f : -28f, titleRect.offsetMax.y);
+            if (!canHistory) _choiceHistory = false;
+            if (_choiceHistory) { RedrawChoices(); return; }
             if (_chest != null) { RedrawChest(); return; }
             if (_bagOnly) { RedrawBag(); return; }
             if (_menu) { RedrawMenu(); return; }
@@ -694,6 +712,52 @@ namespace Sinbinder.UI
         /// Меню разговора: слева — что сказать, справа — что Греховод знает
         /// о нём. Долг назван словами; плата — одна, как у алтаря склепа.
         /// </summary>
+        private void RedrawChoices()
+        {
+            _title.text = Loc.F("Решения: {0}", Loc.Name(_warrior.DisplayName));
+            _leftTitle.text = Loc.T("Недавние выборы");
+            _bagTitle.text = Loc.T("Более ранние выборы");
+            _gold.text = "";
+            _reply.text = Loc.T("Причина записана при начале выбора. Результат указан только при подтверждении.");
+            _hint.text = Loc.T("История этой сцены. Повторяющиеся выборы объединены.");
+            Clear(_hands);
+            Clear(_store);
+            var mind = _warrior.GetComponent<AOS.AOSWarriorWrapper>();
+            var entries = mind != null ? mind.RecentChoices : null;
+            if (entries == null || entries.Count == 0)
+            {
+                Row(_hands, Loc.T("Самостоятельных решений пока нет."), "", null);
+                return;
+            }
+            for (int i = 0; i < entries.Count; i++)
+            {
+                var entry = entries[i];
+                var column = i < 3 ? _hands : _store;
+                var rt = Box("Решение", column, new Vector2(0f, 1f), new Vector2(1f, 1f),
+                    Vector2.zero, new Vector2(0f, 108f), new Color(0.12f, 0.105f, 0.095f, 1f));
+                var heading = Label(rt, "Выбор", 20, TextAnchor.UpperLeft,
+                    Vector2.zero, Vector2.one, new Vector2(12f, 76f), new Vector2(-10f, -6f));
+                heading.text = Loc.F("Выбор: {0}", entry.Choice);
+                heading.resizeTextForBestFit = true;
+                heading.resizeTextMinSize = 14;
+                heading.resizeTextMaxSize = 20;
+                var reason = Label(rt, "Причина", 16, TextAnchor.UpperLeft,
+                    Vector2.zero, Vector2.one, new Vector2(12f, 32f), new Vector2(-10f, -33f));
+                reason.text = entry.Reason;
+                reason.resizeTextForBestFit = true;
+                reason.resizeTextMinSize = 12;
+                reason.resizeTextMaxSize = 16;
+                string effect = WarriorTooltipUI.EffectWord(entry.Effect);
+                var outcome = Label(rt, "Результат", 15, TextAnchor.LowerLeft,
+                    Vector2.zero, Vector2.one, new Vector2(12f, 4f), new Vector2(-10f, -79f));
+                outcome.text = string.IsNullOrEmpty(effect) ? Loc.T("Результат не записан")
+                    : Loc.F("Результат: {0}", effect);
+                outcome.resizeTextForBestFit = true;
+                outcome.resizeTextMinSize = 12;
+                outcome.resizeTextMaxSize = 15;
+            }
+        }
+
         private void RedrawMenu()
         {
             var store = PlayerInventory.Instance;
@@ -907,6 +971,23 @@ namespace Sinbinder.UI
 
             _title = Label(panel, "Заголовок", 30, TextAnchor.UpperLeft,
                            new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(28f, -64f), new Vector2(-28f, -18f));
+
+            var history = Box("История решений", panel, new Vector2(1f, 1f), new Vector2(1f, 1f),
+                new Vector2(-155f, -40f), new Vector2(245f, 40f), new Color(0.20f, 0.16f, 0.11f, 1f));
+            _historyToggle = history.gameObject.AddComponent<Button>();
+            _historyToggle.targetGraphic = history.GetComponent<Image>();
+            _historyToggle.onClick.AddListener(() =>
+            {
+                if (_warrior == null || _warrior.Team != Team.Player || FogOfWar.Hides(_warrior) || _menu) return;
+                _choiceHistory = !_choiceHistory;
+                Redraw();
+            });
+            _historyToggleText = Label(history, "Текст", 19, TextAnchor.MiddleCenter,
+                Vector2.zero, Vector2.one, new Vector2(6f, 3f), new Vector2(-6f, -3f));
+            _historyToggleText.resizeTextForBestFit = true;
+            _historyToggleText.resizeTextMinSize = 14;
+            _historyToggleText.resizeTextMaxSize = 19;
+            history.gameObject.SetActive(false);
 
             _leftTitle = Label(panel, "Слева", 20, TextAnchor.UpperLeft,
                                new Vector2(0f, 1f), new Vector2(0.5f, 1f), new Vector2(28f, -100f), new Vector2(-12f, -70f));

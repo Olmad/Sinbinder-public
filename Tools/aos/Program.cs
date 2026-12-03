@@ -34,6 +34,32 @@ internal static class Program
               !ExecutionJournal.FollowLatest(false, false, float.NaN) &&
               !ExecutionJournal.FollowLatest(false, false, float.PositiveInfinity),
             "journal follows the live edge only, preserving deliberate upward reading");
+        var choices = new ChoiceEpisodeHistory<ActionType>();
+        var firstChoice = choices.Record(1, true, true, ActionType.SaveAlly, false);
+        firstChoice.Describe("save", "original reason");
+        Check(choices.Record(2, true, true, ActionType.SaveAlly, false) == null &&
+              choices.Entries.Count == 1, "repeat autonomous ticks are one episode");
+        choices.Record(3, false, true, ActionType.SaveAlly, false);
+        var secondChoice = choices.Record(4, true, true, ActionType.SaveAlly, false);
+        secondChoice.Describe("save again", "new reason");
+        choices.Observe(2, ObservedEffect.InterceptedHit);
+        choices.Observe(3, ObservedEffect.GoldCollected);
+        choices.Observe(0, ObservedEffect.DamageApplied);
+        Check(firstChoice.Effect == ObservedEffect.InterceptedHit &&
+              secondChoice.Effect == ObservedEffect.None &&
+              firstChoice.Reason == "original reason", "delayed effect belongs to exact prior episode, not command or unknown token");
+        choices.Record(5, true, false, ActionType.Idle, false);
+        Check(choices.Record(6, true, true, ActionType.SaveAlly, false) != null &&
+              choices.Entries.Count == 3, "ordinary idle ends episode without adding an entry");
+        Check(choices.Record(7, true, true, ActionType.Idle, true) != null, "autonomous hesitation is significant");
+        choices.BreakContinuity();
+        Check(choices.Record(8, true, true, ActionType.Idle, true) != null, "team continuity break prevents merging");
+        for (ulong n = 9; n < 40; n++)
+            choices.Record(n, true, true, n % 2 == 0 ? ActionType.Attack : ActionType.Loot, false);
+        Check(choices.Entries.Count == ChoiceEpisodeHistory<ActionType>.Capacity &&
+              choices.Entries[0].Action == ActionType.Loot, "history is bounded and newest first");
+        choices.Observe(1, ObservedEffect.GoldCollected);
+        Check(choices.Entries[0].Effect == ObservedEffect.None, "evicted result cannot migrate");
         var end = new OrderEndObservation();
         Check(end.Read(1u, false) == OrderEnd.None, "no fabricated order ending");
         Check(OrderEndObservation.Movement(true, true) == OrderEnd.ReachedPoint &&
@@ -267,6 +293,15 @@ internal static class Program
               liveJournal.Contains("bool on = _wanted && Core.Transparency.Shows(Core.Clarity.Log) && !Modal.Any") &&
               liveJournal.Contains("_group.blocksRaycasts = on;"),
             "live journal uses tested follow policy and hidden log does not intercept input");
+        string gearHistory = File.ReadAllText(Path.Combine(reviewRoot, "Assets/Scripts/UI/GearPanel.cs"));
+        Check(wrapperReview.Contains("_choices.Record(ObservationToken(LastDecision), !context.HasCommand,") &&
+              wrapperReview.Contains("_choices.Observe(origin, effect)") &&
+              wrapperReview.Contains("else _choices.BreakContinuity()") &&
+              gearHistory.Contains("if (_choiceHistory) { RedrawChoices(); return; }") &&
+              gearHistory.Contains("mind.RecentChoices") &&
+              gearHistory.Contains("FogOfWar.Hides(_warrior)") &&
+              gearHistory.Contains("Результат не записан"),
+            "actual autonomous vote episodes and correlated receipts reach a separate visible-warrior history page");
         // Exercise actual advice formatting and the production localization parser.
         string adviceRoot = args.Length > 0 ? args[0] : ".";
         string adviceSource = File.ReadAllText(Path.Combine(adviceRoot, "Assets/Scripts/UI/AOSDecisionAdvice.cs"));

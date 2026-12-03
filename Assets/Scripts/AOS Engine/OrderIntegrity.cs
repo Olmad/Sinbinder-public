@@ -221,6 +221,60 @@ namespace Sinbinder.AOS
         }
     }
 
+    // Bounded history of autonomous choice episodes, NOT a record of
+    // every tick or a reconstruction from the warrior's current mind.
+    public sealed class ChoiceEpisodeHistory<TAction> where TAction : struct
+    {
+        public const int Capacity = 6;
+        public sealed class Entry
+        {
+            public TAction Action { get; internal set; }
+            public bool Hesitated { get; internal set; }
+            public string Reason { get; private set; }
+            public string Choice { get; private set; }
+            public ObservedEffect Effect { get; internal set; }
+            internal ulong First, Last;
+            public void Describe(string choice, string reason)
+            {
+                if (Choice != null) return;
+                Choice = choice ?? "";
+                Reason = reason ?? "";
+            }
+        }
+        private readonly List<Entry> _entries = new(Capacity);
+        private Entry _open;
+        private ulong _seen;
+        public IReadOnlyList<Entry> Entries => _entries;
+
+        public Entry Record(ulong token, bool autonomous, bool meaningful, TAction action, bool hesitated)
+        {
+            if (token == 0 || token <= _seen) return null;
+            bool consecutive = token == _seen + 1;
+            _seen = token;
+            if (!autonomous || !meaningful) { _open = null; return null; }
+            if (consecutive && _open != null && _open.Hesitated == hesitated &&
+                EqualityComparer<TAction>.Default.Equals(_open.Action, action))
+            {
+                _open.Last = token;
+                return null;
+            }
+            _open = new Entry { Action = action, Hesitated = hesitated, First = token, Last = token };
+            _entries.Insert(0, _open);
+            if (_entries.Count > Capacity) _entries.RemoveAt(Capacity);
+            return _open;
+        }
+
+        public void Observe(ulong token, ObservedEffect effect)
+        {
+            if (token == 0 || effect == ObservedEffect.None) return;
+            foreach (var entry in _entries)
+                if (token >= entry.First && token <= entry.Last)
+                { entry.Effect = effect; return; }
+        }
+
+        public void BreakContinuity() => _open = null;
+    }
+
     public enum OrderEnd { None, ReachedPoint, NoPassage, StoppedShort, TargetDown, TargetUnavailable }
 
     public sealed class OrderEndObservation

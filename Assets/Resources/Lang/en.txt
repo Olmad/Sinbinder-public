@@ -18195,3 +18195,48 @@ msgstr "The scales before an order are a forecast, not a promise of obedience."
 #: UI/BattleLogUI.cs
 msgid "{0}: подтверждено — {1}."
 msgstr "{0}: confirmed — {1}."
+
+
+#: UI/GearPanel.cs
+msgid "История решений"
+msgstr "Decision history"
+
+
+#: UI/GearPanel.cs
+msgid "Решения: {0}"
+msgstr "Decisions: {0}"
+
+
+#: UI/GearPanel.cs
+msgid "Недавние выборы"
+msgstr "Recent choices"
+
+
+#: UI/GearPanel.cs
+msgid "Более ранние выборы"
+msgstr "Earlier choices"
+
+
+#: UI/GearPanel.cs
+msgid "Причина записана при начале выбора. Результат указан только при подтверждении."
+msgstr "Reason recorded at the start of the choice. Outcome shown only when confirmed."
+
+
+#: UI/GearPanel.cs
+msgid "История этой сцены. Повторяющиеся выборы объединены."
+msgstr "History of this scene. Repeated choices are grouped."
+
+
+#: UI/GearPanel.cs
+msgid "Самостоятельных решений пока нет."
+msgstr "No autonomous decisions recorded yet."
+
+
+#: UI/GearPanel.cs
+msgid "Выбор: {0}"
+msgstr "Choice: {0}"
+
+
+#: UI/GearPanel.cs
+msgid "Результат не записан"
+msgstr "No outcome recorded"

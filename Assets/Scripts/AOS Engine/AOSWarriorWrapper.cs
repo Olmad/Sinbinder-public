@@ -21,6 +21,8 @@ namespace Sinbinder.AOS
 
         private readonly ExecutionObservation<ActionType> _execution = new();
         private readonly OrderEndObservation _orderEnd = new();
+        private readonly ChoiceEpisodeHistory<ActionType> _choices = new();
+        public IReadOnlyList<ChoiceEpisodeHistory<ActionType>.Entry> RecentChoices => _choices.Entries;
         public OrderEnd LastOrderEnd => _warrior == null ? OrderEnd.None :
             _orderEnd.Read(_warrior.CommandRevision, _warrior.HasCommand);
 
@@ -52,7 +54,10 @@ namespace Sinbinder.AOS
         public void ObserveEffect(ObservedEffect effect, ulong origin = 0)
         {
             if (_warrior != null && _warrior.Team == Team.Player)
+            {
                 _execution.Observe(effect, origin);
+                _choices.Observe(origin, effect);
+            }
         }
 
         /// <summary>Последнее решение вместе с причиной. Читают подсказка и журнал.</summary>
@@ -206,7 +211,18 @@ namespace Sinbinder.AOS
             LastDecisionCommandRevision = _warrior.CommandRevision;
             LastDecisionDetail = decision;
             LastDecision = decision.Action;
-            if (_warrior.Team == Team.Player) _execution.Begin(LastDecisionCommandRevision, LastDecision);
+            if (_warrior.Team == Team.Player)
+            {
+                _execution.Begin(LastDecisionCommandRevision, LastDecision);
+                // Record only actual autonomous votes. Ordinary Idle breaks
+                // an episode, but is not itself a significant new entry.
+                var entry = _choices.Record(ObservationToken(LastDecision), !context.HasCommand,
+                    LastDecision != ActionType.Idle || decision.Hesitated, LastDecision, decision.Hesitated);
+                if (entry != null)
+                    entry.Describe(decision.Hesitated ? Loc.T("Колеблется") : PhraseGenerator.Doing(LastDecision),
+                        PhraseGenerator.Reason(_warrior, context, decision));
+            }
+            else _choices.BreakContinuity();
 
             // The per-tick list and context copy above are replaced, not
             // reused. Keep their original references as a single record.
