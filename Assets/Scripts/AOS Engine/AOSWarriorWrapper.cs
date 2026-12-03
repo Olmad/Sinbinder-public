@@ -264,6 +264,7 @@ namespace Sinbinder.AOS
                 ShowDecisionIcon(ActionType.Attack);
                 var legs = GetComponent<UnitMover>();
                 if (legs != null) legs.CommandMove(goal);
+                NoteAttempt(LastDecision, legs != null ? ExecutionAttempt.MoveRequested : ExecutionAttempt.NoMover);
                 return;
             }
 
@@ -277,10 +278,12 @@ namespace Sinbinder.AOS
                 if (legs != null)
                 {
                     legs.CommandMove(spot);
+                    NoteAttempt(action, ExecutionAttempt.MoveRequested);
 
                     // Дошёл — лицом к делу: к огню, к столу, к собеседнику.
                     if (CampLife.Facing(_warrior, out var look)) legs.Face(look);
                 }
+                else NoteAttempt(action, ExecutionAttempt.NoMover);
                 return;
             }
 

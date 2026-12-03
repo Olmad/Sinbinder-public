@@ -179,7 +179,8 @@ internal static class Program
         string observedDamage = File.ReadAllText(Path.Combine(reviewRoot, "Assets/Scripts/Gameplay/Damageable.cs"));
         Check(observedDamage.IndexOf("_hp -= damage;", StringComparison.Ordinal) <
               observedDamage.IndexOf("observer.ObserveEffect(AOS.ObservedEffect.DamageApplied)", StringComparison.Ordinal) &&
-              observedDamage.Contains("observer.ObserveEffect(AOS.ObservedEffect.DamageApplied)"),
+              observedDamage.Contains("observer.ObserveEffect(AOS.ObservedEffect.DamageApplied)") &&
+              observedDamage.Contains("if (_hp < hpBeforeObservation && attacker != null"),
             "damage effect follows actual HP subtraction");
         Check(rescueBody.Contains("ObserveEffect(AOS.ObservedEffect.InterceptedHit)") &&
               rescueBody.IndexOf("guardBody.TakeInterceptedDamage", StringComparison.Ordinal) <

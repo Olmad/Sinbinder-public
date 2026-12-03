@@ -60,7 +60,9 @@ loot_action = wrapper.split("private void ExecuteLoot()", 1)[1].split("private v
 assert "body.CanLoot(self)" in loot_context and "HarvestableBody.LootSearchRadius" in loot_context
 assert "body.CanLoot(_warrior)" in loot_action and "HarvestableBody.LootSearchRadius" in loot_action
 transfer = loot_action.index("closest.GatherLoot(_warrior)")
-empty_result = loot_action.index("if (gold == 0 && equipment == null) return;")
+empty_result = loot_action.index("if (gold == 0 && equipment == null) { NoteAttempt(ActionType.Loot, ExecutionAttempt.LootRejected); return; }")
+receipt = loot_action.index("ObserveEffect(gold > 0")
+assert transfer < empty_result < receipt
 memory = loot_action.index('"FoundLoot"')
 deed = loot_action.index("DeedType.CollectMostLoot")
 assert transfer < empty_result < memory < deed
