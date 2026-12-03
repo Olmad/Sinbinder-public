@@ -23,6 +23,13 @@ namespace Sinbinder.AOS
         public ExecutionAttempt LatestAttempt => _warrior == null ? ExecutionAttempt.None :
             _execution.Current(_warrior.CommandRevision, LastDecision);
         public ObservedEffect LastObservedEffect => _execution.LastEffect;
+        public bool HasObservedEffectOrigin => _execution.LastEffectVote != 0;
+        public bool EffectMatchesLatestVote => _warrior != null &&
+            _execution.IsEffectFor(_warrior.CommandRevision, LastDecision);
+
+        public ulong ObservationToken(ActionType action)
+            => _warrior != null && _warrior.Team == Team.Player
+                ? _execution.VoteToken(_warrior.CommandRevision, action) : 0;
 
         private void NoteAttempt(ActionType action, ExecutionAttempt attempt)
         {
@@ -30,10 +37,10 @@ namespace Sinbinder.AOS
                 _execution.Attempt(_warrior.CommandRevision, action, attempt);
         }
 
-        public void ObserveEffect(ObservedEffect effect)
+        public void ObserveEffect(ObservedEffect effect, ulong origin = 0)
         {
             if (_warrior != null && _warrior.Team == Team.Player)
-                _execution.Observe(effect);
+                _execution.Observe(effect, origin);
         }
 
         /// <summary>Последнее решение вместе с причиной. Читают подсказка и журнал.</summary>
@@ -736,12 +743,13 @@ namespace Sinbinder.AOS
                 return;
             }
 
+            ulong lootVote = ObservationToken(ActionType.Loot);
             var (gold, equipment) = closest.GatherLoot(_warrior);
             if (gold == 0 && equipment == null) { NoteAttempt(ActionType.Loot, ExecutionAttempt.LootRejected); return; }
             NoteAttempt(ActionType.Loot, ExecutionAttempt.LootCollected);
             ObserveEffect(gold > 0
                 ? (equipment != null ? ObservedEffect.MixedLootCollected : ObservedEffect.GoldCollected)
-                : ObservedEffect.EquipmentCollected);
+                : ObservedEffect.EquipmentCollected, lootVote);
 
             // «Здесь однажды взял» влияет на следующий выбор в MemoryModule.
             MemoryProcessor.Instance?.CreateMemory(_warrior, "FoundLoot", "", EmotionType.Joy,

@@ -167,11 +167,14 @@ namespace Sinbinder.AOS
         private uint _revision;
         private ActionType _action;
         private ExecutionAttempt _attempt;
+        private ulong _voteSequence;
         public ObservedEffect LastEffect { get; private set; }
+        public ulong LastEffectVote { get; private set; }
 
         public void Begin(uint revision, ActionType action)
         {
             _voted = true;
+            _voteSequence++;
             _revision = revision;
             _action = action;
             _attempt = ExecutionAttempt.None;
@@ -187,11 +190,19 @@ namespace Sinbinder.AOS
             => _voted && revision == _revision && action == _action
                 ? _attempt : ExecutionAttempt.None;
 
-        // A delayed hit or intercept may belong to an earlier vote.
-        // Never attach it to the current decision; retain one factual effect.
-        public void Observe(ObservedEffect effect)
+        // Only a caller holding the token captured when it dispatched
+        // the operation can correlate a later effect with that vote.
+        public ulong VoteToken(uint revision, ActionType action)
+            => _voted && revision == _revision && action == _action ? _voteSequence : 0;
+
+        public bool IsEffectFor(uint revision, ActionType action)
+            => LastEffectVote != 0 && LastEffectVote == VoteToken(revision, action);
+
+        public void Observe(ObservedEffect effect, ulong origin = 0)
         {
-            if (effect != ObservedEffect.None) LastEffect = effect;
+            if (effect == ObservedEffect.None) return;
+            LastEffect = effect;
+            LastEffectVote = origin != 0 && origin <= _voteSequence ? origin : 0;
         }
     }
 

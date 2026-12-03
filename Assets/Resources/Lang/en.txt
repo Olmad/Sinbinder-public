@@ -18045,3 +18045,13 @@ msgstr "Last attempt: {0}."
 #: UI/WarriorTooltipUI.cs
 msgid "Последний подтверждённый результат: {0}."
 msgstr "Last confirmed result: {0}."
+
+
+#: UI/WarriorTooltipUI.cs
+msgid "Результат этого решения: {0}."
+msgstr "Outcome of this decision: {0}."
+
+
+#: UI/WarriorTooltipUI.cs
+msgid "Результат прошлого решения: {0}."
+msgstr "Outcome of a previous decision: {0}."

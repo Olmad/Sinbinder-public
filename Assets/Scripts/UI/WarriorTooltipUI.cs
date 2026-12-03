@@ -289,7 +289,15 @@ namespace Sinbinder.UI
                     }
                     string effect = EffectWord(wrapper.LastObservedEffect);
                     if (!string.IsNullOrEmpty(effect))
-                        _text.text += "\n" + Core.Loc.F("Последний подтверждённый результат: {0}.", effect);
+                    {
+                        bool current = hasDecision && !waitingForCommand && !blocked && !endedOrder &&
+                            wrapper.EffectMatchesLatestVote;
+                        string line = current ? Core.Loc.F("Результат этого решения: {0}.", effect)
+                            : wrapper.HasObservedEffectOrigin
+                                ? Core.Loc.F("Результат прошлого решения: {0}.", effect)
+                                : Core.Loc.F("Последний подтверждённый результат: {0}.", effect);
+                        _text.text += "\n" + line;
+                    }
                 }
                 // После суда тот же язык работает на поле боя: герой может
                 // увидеть, какое искушение принёс конкретный предмет, не

@@ -51,6 +51,25 @@ internal static class Program
         Check(observation.Current(3u, ActionType.Loot) == ExecutionAttempt.None &&
               observation.LastEffect == ObservedEffect.MixedLootCollected, "new vote resets attempt even with same action and revision");
 
+        var linked = new ExecutionObservation();
+        linked.Begin(4u, ActionType.SaveAlly);
+        ulong rescueToken = linked.VoteToken(4u, ActionType.SaveAlly);
+        Check(rescueToken != 0 && linked.VoteToken(5u, ActionType.SaveAlly) == 0 &&
+              linked.VoteToken(4u, ActionType.Attack) == 0, "only exact current action and revision exposes a token");
+        linked.Begin(4u, ActionType.SaveAlly);
+        linked.Observe(ObservedEffect.InterceptedHit, rescueToken);
+        Check(linked.LastEffectVote == rescueToken && !linked.IsEffectFor(4u, ActionType.SaveAlly),
+            "delayed interception keeps original vote even if next vote has same action and revision");
+        linked.Begin(5u, ActionType.Loot);
+        linked.Observe(ObservedEffect.GoldCollected, linked.VoteToken(5u, ActionType.Loot));
+        Check(linked.IsEffectFor(5u, ActionType.Loot) && !linked.IsEffectFor(6u, ActionType.Loot),
+            "accepted synchronous loot is linked to exact vote, not later order");
+        linked.Observe(ObservedEffect.DamageApplied);
+        Check(linked.LastEffectVote == 0 && !linked.IsEffectFor(5u, ActionType.Loot),
+            "unattributed damage is not linked to the latest vote");
+        linked.Observe(ObservedEffect.DamageApplied, ulong.MaxValue);
+        Check(linked.LastEffectVote == 0, "future invented token is ignored");
+
         // Exercise the same bounded order review history used by the live wrapper.
         var history = new OrderReviewHistory<string>();
         Check(!history.TryGet(false, 0u, out _, out _), "no invented historical order");
@@ -182,9 +201,10 @@ internal static class Program
               observedDamage.Contains("observer.ObserveEffect(AOS.ObservedEffect.DamageApplied)") &&
               observedDamage.Contains("if (_hp < hpBeforeObservation && attacker != null"),
             "damage effect follows actual HP subtraction");
-        Check(rescueBody.Contains("ObserveEffect(AOS.ObservedEffect.InterceptedHit)") &&
+        Check(rescueBody.Contains("ObserveEffect(AOS.ObservedEffect.InterceptedHit, w.RescueVote)") &&
+              rescueBody.Contains("RescueVote = vote") &&
               rescueBody.IndexOf("guardBody.TakeInterceptedDamage", StringComparison.Ordinal) <
-              rescueBody.IndexOf("ObserveEffect(AOS.ObservedEffect.InterceptedHit)", StringComparison.Ordinal),
+              rescueBody.IndexOf("ObserveEffect(AOS.ObservedEffect.InterceptedHit, w.RescueVote)", StringComparison.Ordinal),
             "interception effect follows the actual redirected hit");
         Check(wrapperReview.Contains("_execution.Begin(LastDecisionCommandRevision, LastDecision)") &&
               wrapperReview.Contains("if (gold == 0 && equipment == null) { NoteAttempt") &&
