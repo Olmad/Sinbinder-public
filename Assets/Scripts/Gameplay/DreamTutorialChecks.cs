@@ -72,6 +72,17 @@ namespace Sinbinder.Gameplay
         public static int KinSeal(bool occupied, bool hasKin, bool pairStands)
             => pairStands ? 2 : occupied && hasKin ? 1 : 0;
 
+        public enum FirstOrderReading { Pending, Matching, Refused, Hesitating, Independent }
+
+        // A learning prompt is not evidence of execution. Only the exact
+        // recorded vote can tell the player how the first order was received.
+        public static FirstOrderReading ReadFirstOrder(bool exactVote, bool refused,
+            bool hesitated, bool matching)
+            => !exactVote ? FirstOrderReading.Pending
+                : hesitated ? FirstOrderReading.Hesitating
+                : refused ? FirstOrderReading.Refused
+                : matching ? FirstOrderReading.Matching : FirstOrderReading.Independent;
+
         /// <summary>Physical interaction requires an effective, current order decision.</summary>
         public static bool MayOperateLever(bool alreadyServed, bool currentOrderDecision,
             bool refused, bool hesitated, bool obeyed)

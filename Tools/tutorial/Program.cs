@@ -74,6 +74,29 @@ internal static class Program
               !contextSource.Contains("case \"Move\""),
             "dream calls obedience only what the engine's order accepts, never a free Flee/Attack");
 
+        Check(DreamTutorialChecks.ReadFirstOrder(false, true, true, true) ==
+              DreamTutorialChecks.FirstOrderReading.Pending &&
+              DreamTutorialChecks.ReadFirstOrder(true, true, true, false) ==
+              DreamTutorialChecks.FirstOrderReading.Hesitating &&
+              DreamTutorialChecks.ReadFirstOrder(true, true, false, true) ==
+              DreamTutorialChecks.FirstOrderReading.Refused &&
+              DreamTutorialChecks.ReadFirstOrder(true, false, false, true) ==
+              DreamTutorialChecks.FirstOrderReading.Matching &&
+              DreamTutorialChecks.ReadFirstOrder(true, false, false, false) ==
+              DreamTutorialChecks.FirstOrderReading.Independent,
+            "first order teaching never borrows a stale verdict and separates hesitation from refusal");
+        Check(dreamTrace.Contains("_firstOrderRevision = _zombie.CommandRevision;") &&
+              dreamTrace.Contains("_firstOrderRevision, mind.LastDecisionCommandRevision") &&
+              dreamTrace.Contains("if (ordered && !_firstOrderExplained) ExplainFirstOrder();") &&
+              dreamTrace.Contains("if (reading == DreamTutorialChecks.FirstOrderReading.Pending) return;") &&
+              dreamTrace.Contains("Достигнута ли цель — смотрите в мире."),
+            "first order feedback is optional exact-vote evidence, not a completion claim");
+        Check(dreamTrace.Contains("SoulCourt.Loudest(_zombie, d, c, originalVotes)") &&
+              !dreamTrace.Contains("SoulCourt.Loudest(_zombie, d, c);") &&
+              dreamTrace.Contains("StartCoroutine(Contrast(mind.LastDecisionDetail, mind.LastContext, Ballot(mind)));") &&
+              dreamTrace.Contains("if (_courts == 1)") &&
+              dreamTrace.Contains("Controls.Name(Act.Review)"),
+            "dream contrast reads captured votes and teaches remapped review after first completed Court");
         // Exercise the exact pure rule used by both dream lesson paths.
         Check(DreamTutorialChecks.MatchesOrderedDecision(true, 42u, 42u),
             "dream accepts a recorded decision for its exact order even after completion");

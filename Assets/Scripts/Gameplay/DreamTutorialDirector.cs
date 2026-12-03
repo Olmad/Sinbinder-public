@@ -319,6 +319,36 @@ namespace Sinbinder.Gameplay
                 + "\n" + Loc.T("Приказ отдаёте вы. Исполнит ли — решает душа.")));
         }
 
+        private void ExplainFirstOrder()
+        {
+            var mind = _zombie != null ? _zombie.GetComponent<AOS.AOSWarriorWrapper>() : null;
+            if (mind == null) return;
+            var vote = mind.LastDecisionDetail;
+            bool exact = DreamTutorialChecks.MatchesOrderedDecision(
+                mind.LastContext != null && mind.LastContext.HasCommand,
+                _firstOrderRevision, mind.LastDecisionCommandRevision);
+            var reading = DreamTutorialChecks.ReadFirstOrder(exact, vote.RefusedCommand,
+                vote.Hesitated, exact && ActuallyObeyed(vote, mind.LastContext));
+            if (reading == DreamTutorialChecks.FirstOrderReading.Pending) return;
+            _firstOrderExplained = true;
+            string line;
+            switch (reading)
+            {
+                case DreamTutorialChecks.FirstOrderReading.Matching:
+                    line = Loc.T("Выбор души совпал с приказом. Достигнута ли цель — смотрите в мире."); break;
+                case DreamTutorialChecks.FirstOrderReading.Refused:
+                    line = Loc.T("Душа отказалась. Приказ не равен решению."); break;
+                case DreamTutorialChecks.FirstOrderReading.Hesitating:
+                    line = Loc.T("Душа колеблется. Это ещё не отказ."); break;
+                default:
+                    line = Loc.T("Душа выбрала своё действие. Смотрите, что произойдёт."); break;
+            }
+            if (Transparency.Shows(Clarity.Tooltips))
+                line += "\n" + Loc.T("Наведите курсор на воина — узнаете причину.");
+            _line = line;
+            Log(line);
+        }
+
         private string Whom() => _zombie != null ? Grammar.Dative(_zombie.DisplayName, _zombie.Gender) : "";
 
         /// <summary>
@@ -381,6 +411,8 @@ namespace Sinbinder.Gameplay
         private bool _courtRunning, _retestOrdered, _contrastRunning, _retestManualDecideTried, _fiveMarked;
         private float _whisperSince;
         private uint _decisionOrderRevision;
+        private uint _firstOrderRevision;
+        private bool _firstOrderExplained;
         private bool _decisionManualDecideTried;
 
         // A newer context alone is not proof that it belongs to this lesson's order.
@@ -481,9 +513,10 @@ namespace Sinbinder.Gameplay
         /// Чей голос назвать: тот же, что малые весы над головой (SoulCourt.Loudest) — игрок видит
         /// его там; без приказа — решающий «от противного», нет — самый громкий.
         /// </summary>
-        private string Voice(AOS.Decision d, AOS.DecisionContext c)
+        private string Voice(AOS.Decision d, AOS.DecisionContext c, IReadOnlyList<AOS.Vote> originalVotes)
         {
-            string seen = SoulCourt.Loudest(_zombie, d, c);
+            // Never reconstruct an old leading voice after memory/emotions changed.
+            string seen = originalVotes != null ? SoulCourt.Loudest(_zombie, d, c, originalVotes) : null;
             if (!string.IsNullOrEmpty(seen)) return seen;
             return d.Weighed && !string.IsNullOrEmpty(d.DecisiveVoice) ? d.DecisiveVoice : d.TopModule;
         }
@@ -783,6 +816,8 @@ namespace Sinbinder.Gameplay
                         if (OrderedSinceMark())
                         {
                             _orderedAt = Time.time;
+                            _firstOrderRevision = _zombie.CommandRevision;
+                            _firstOrderExplained = false;
                             Mark("T2 первый приказ");
                             TraceFirstFive("first_command_detected");
                             Set(Stage.Command, Loc.T("Воин услышал приказ. Посмотрите, как он ответит."));
@@ -790,6 +825,7 @@ namespace Sinbinder.Gameplay
                         else _commandWait += Time.unscaledDeltaTime;
                     }
                     bool ordered = _orderedAt >= 0f;
+                    if (ordered && !_firstOrderExplained) ExplainFirstOrder();
                     if (ordered ? Time.time - _orderedAt > 3.5f : _commandWait > (Lesson.Holding ? 60f : 20f))
                     {
                         StartEscort();
@@ -908,7 +944,7 @@ namespace Sinbinder.Gameplay
                     if (_retestOrdered && !_contrastRunning && fresh)
                     {
                         _contrastRunning = true;
-                        StartCoroutine(Contrast(mind.LastDecisionDetail, mind.LastContext));
+                        StartCoroutine(Contrast(mind.LastDecisionDetail, mind.LastContext, Ballot(mind)));
                     }
                     else if (_retestOrdered && !_contrastRunning)
                     {
@@ -1432,7 +1468,7 @@ namespace Sinbinder.Gameplay
             RefusalResult = d.RefusedCommand ? "отказал" : d.Hesitated ? "колебался"
                 : ActuallyObeyed(d, c) ? "послушался" : "выбрал своё";
             TraceFirstFive("first_verdict action=" + d.Action + " outcome=" + RefusalResult);
-            _courtVoice = Voice(d, c);
+            _courtVoice = Voice(d, c, originalVotes);
             Mark($"T3 решение при убийцах: {RefusalResult} ({d.Action}, голос {_courtVoice})");
             int murders = 0;
             if (c != null && c.RecentMemories != null)
@@ -1466,6 +1502,8 @@ namespace Sinbinder.Gameplay
                     TraceFirstFive("court_completed duration_s=" + SoulCourt.LastDurationSeconds.ToString("F1")
                         + " brief=" + briefCourt);
                     Mark("T8 суд показан за " + SoulCourt.LastDurationSeconds.ToString("F1") + " с");
+                    if (_courts == 1)
+                        Log(Loc.F("Суд объясняет выбор, а не обещает результат. Выберите одного воина: {0} — повторить Суд приказа.", Controls.Name(Act.Review)));
                 }
                 else
                 {
@@ -1612,12 +1650,12 @@ namespace Sinbinder.Gameplay
         /// доказывает, какой голос или событие его изменили: слова не должны
         /// выдавать корреляцию за причину. Суд хранит прежнее голосование.
         /// </summary>
-        private IEnumerator Contrast(AOS.Decision d, AOS.DecisionContext c)
+        private IEnumerator Contrast(AOS.Decision d, AOS.DecisionContext c, IReadOnlyList<AOS.Vote> originalVotes)
         {
             bool obeyed = ActuallyObeyed(d, c);
             RetestResult = obeyed ? "послушался" : "снова нет";
             TraceFirstFive("second_verdict action=" + d.Action + " outcome=" + RetestResult);
-            string voice = Voice(d, c);
+            string voice = Voice(d, c, originalVotes);
             Debug.Log($"[СОН] Тот же приказ без убийц: {RetestResult} ({d.Action}, голос {voice})");
             Mark($"T6 тот же приказ без убийц: {RetestResult} ({d.Action}, голос {voice})");
 

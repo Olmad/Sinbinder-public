@@ -18150,3 +18150,38 @@ msgstr "Result: {0}"
 #: UI/WarriorTooltipUI.cs
 msgid "Попытка: {0}"
 msgstr "Attempt: {0}"
+
+
+#: Gameplay/DreamTutorialDirector.cs, Gameplay/Lesson.cs
+msgid "Выбор души совпал с приказом. Достигнута ли цель — смотрите в мире."
+msgstr "The soul's choice matches the order. Watch the world to see whether the goal is reached."
+
+
+#: Gameplay/DreamTutorialDirector.cs, Gameplay/Lesson.cs
+msgid "Душа отказалась. Приказ не равен решению."
+msgstr "The soul refused. An order is not a decision."
+
+
+#: Gameplay/DreamTutorialDirector.cs, Gameplay/Lesson.cs
+msgid "Душа колеблется. Это ещё не отказ."
+msgstr "The soul is hesitating. That is not a refusal."
+
+
+#: Gameplay/DreamTutorialDirector.cs, Gameplay/Lesson.cs
+msgid "Душа выбрала своё действие. Смотрите, что произойдёт."
+msgstr "The soul chose its own action. Watch what happens."
+
+
+#: Gameplay/DreamTutorialDirector.cs, Gameplay/Lesson.cs
+msgid "Наведите курсор на воина — узнаете причину."
+msgstr "Hover over the warrior to learn the reason."
+
+
+#: Gameplay/DreamTutorialDirector.cs, Gameplay/Lesson.cs
+msgid "Суд объясняет выбор, а не обещает результат. Выберите одного воина: {0} — повторить Суд приказа."
+msgstr "The Court explains a choice, not a guaranteed result. Select one warrior: {0} to review the order's Court."
+
+
+#: Gameplay/DreamTutorialDirector.cs, Gameplay/Lesson.cs
+msgid "Выберите одного воина: {0} — Суд решения по приказу."
+msgstr "Select one warrior: {0} to review the order's Court."
