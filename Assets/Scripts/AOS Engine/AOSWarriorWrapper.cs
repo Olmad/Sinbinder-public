@@ -63,6 +63,7 @@ namespace Sinbinder.AOS
         /// Only player-side warriors keep this UI snapshot.
         /// </summary>
         public IReadOnlyList<Vote> LastDecisionBallot { get; private set; }
+        public IReadOnlyList<TraitContribution> LastTraitContributions { get; private set; }
         public CommandKind LastDecisionOrderKind { get; private set; }
 
         /// <summary>Unmodified thirteen-voice vote, before any explicit whisper agreement.</summary>
@@ -165,9 +166,10 @@ namespace Sinbinder.AOS
             // at the next J keypress. Enemy votes need no player UI log.
             List<Vote> ballot = _warrior.Team == Team.Player
                 ? new List<Vote>(96) : null;
+            List<TraitContribution> traitWitness = ballot != null ? new List<TraitContribution>(4) : null;
             Decision decision;
             using (Core.Cost.Of("decide.vote"))
-                decision = _resolver.DecideDetailed(_warrior, context, ballot);
+                decision = _resolver.DecideDetailed(_warrior, context, ballot, traitWitness);
 
             // The thirteen voices ALWAYS vote honestly. Whisper is an
             // explicit external bargain; it changes the effective action,
@@ -197,6 +199,7 @@ namespace Sinbinder.AOS
             if (context.RecentMemories != null)
                 LastContext.RecentMemories = new List<MemoryRecord>(context.RecentMemories);
             LastDecisionBallot = ballot;
+            LastTraitContributions = traitWitness?.AsReadOnly();
             LastDecisionOrderKind = cmd.Kind;
             LastDecisionCommandRevision = _warrior.CommandRevision;
             LastDecisionDetail = decision;

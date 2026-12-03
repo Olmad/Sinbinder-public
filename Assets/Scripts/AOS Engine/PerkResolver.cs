@@ -17,13 +17,13 @@ namespace Sinbinder.AOS
             => Traits.Decisive(warrior?.Soul?.Memory, obeysWithout);
 
         public static void ApplyPerks(Dictionary<ActionType, float> scores, Warrior warrior, DecisionContext context,
-                                      PerkDatabase database, string mutedTrait = null)
+                                      PerkDatabase database, string mutedTrait = null, List<TraitContribution> witness = null)
         {
             // Особенности (Traits, 26.11) — из кода, а не из ассета: база перков теряла действия
             // при сохранении (ActionType? Unity не пишет), и в игре не работал ни один перк.
             if (warrior?.Soul?.Memory == null) return;
             Traits.PlaceHas ??= LocationManager.HasTag;
-            Traits.Apply(scores, warrior.Soul.Memory.NarrativePerks, context, mutedTrait);
+            Traits.Apply(scores, warrior.Soul.Memory.NarrativePerks, context, mutedTrait, witness);
 
             if (database == null) return;
             if (warrior.Soul.Memory.NarrativePerks == null) return;

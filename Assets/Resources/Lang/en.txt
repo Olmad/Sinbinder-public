@@ -18100,3 +18100,18 @@ msgstr "{0}: soul's choice: “{1}.”"
 #: UI/SelectedUnitPanelUI.cs
 msgid "Голоса души спорили, но уговор изменил решение."
 msgstr "The soul's voices argued, but the bargain changed the decision."
+
+
+#: UI/WarriorTooltipUI.cs
+msgid "Вклад особенности {0}: усиливает выбор «{1}»."
+msgstr "Trait {0} contributes in favour of “{1}.”"
+
+
+#: UI/WarriorTooltipUI.cs
+msgid "Вклад особенности {0}: ослабляет выбор «{1}»."
+msgstr "Trait {0} contributes against “{1}.”"
+
+
+#: UI/WarriorTooltipUI.cs
+msgid "Память: {0}"
+msgstr "Memory: {0}"

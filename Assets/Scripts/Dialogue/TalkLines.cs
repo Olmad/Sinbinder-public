@@ -52,8 +52,17 @@ namespace Sinbinder.Dialogue
         public static string SocialMemory(Warrior w)
         {
             if (w == null || CampLines.Mute(w)) return CampLines.Gesture(w);
+            string line = KnownSocialMemory(w);
+            return string.IsNullOrEmpty(line) ? Loc.T("Мне нечего рассказать.") : line;
+        }
+
+        // Same identity-safe account for conversation and read-only hover.
+        // No fallback dialogue or gesture in a factual UI description.
+        public static string KnownSocialMemory(Warrior w)
+        {
+            if (w == null || CampLines.Mute(w)) return "";
             var memory = AOS.MemoryProcessor.Instance;
-            if (memory == null) return Loc.T("Мне нечего рассказать.");
+            if (memory == null) return "";
             var warriors = CombatManager.Instance?.GetAllWarriors();
             string NameOf(AOS.MemoryRecord record)
             {
@@ -73,9 +82,8 @@ namespace Sinbinder.Dialogue
                 return match != null && !FogOfWar.Hides(match) ? Loc.Name(match.DisplayName) : null;
             }
 
-            string line = AOS.MemoryRecord.DescribeStrongestSocial(memory.GetMemories(w),
+            return AOS.MemoryRecord.DescribeStrongestSocial(memory.GetMemories(w),
                 UnityEngine.Time.time, NameOf);
-            return string.IsNullOrEmpty(line) ? Loc.T("Мне нечего рассказать.") : line;
         }
 
         /// <summary>

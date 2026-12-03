@@ -66,6 +66,15 @@ namespace Sinbinder.AOS
     /// с рычагом движка и крючком истории. Хранится в душе тем же местом, что сюжетный перк
     /// (<see cref="MemorySeed.NarrativePerks"/>), по имени: так переживает и сохранение, и смерть.
     /// </summary>
+    public readonly struct TraitContribution
+    {
+        public readonly string Name;
+        public readonly ActionType Action;
+        public readonly float Delta;
+        public TraitContribution(string name, ActionType action, float delta)
+        { Name = name; Action = action; Delta = delta; }
+    }
+
     public sealed class Trait
     {
         /// <summary>Имя — оно же ключ в сохранении. Мужская форма.</summary>
@@ -383,7 +392,7 @@ namespace Sinbinder.AOS
         /// которая в этом подсчёте молчит (пересчёт «от противного»); null — говорят все.
         /// </summary>
         public static void Apply(Dictionary<ActionType, float> scores, List<NarrativePerk> perks, DecisionContext c,
-                                 string muted = null)
+                                 string muted = null, List<TraitContribution> witness = null)
         {
             if (scores == null || perks == null || c == null) return;
             foreach (var p in perks)
@@ -392,7 +401,11 @@ namespace Sinbinder.AOS
                 var t = Find(p.PerkName);
                 if (t == null) continue;
                 foreach (var v in t.Votes)
-                    if (scores.ContainsKey(v.Action) && v.When(c)) scores[v.Action] += v.Bonus;
+                    if (scores.ContainsKey(v.Action) && v.When(c))
+                    {
+                        scores[v.Action] += v.Bonus;
+                        if (v.Bonus != 0f) witness?.Add(new TraitContribution(t.Name, v.Action, v.Bonus));
+                    }
             }
         }
 

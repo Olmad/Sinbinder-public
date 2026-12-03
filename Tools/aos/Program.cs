@@ -281,6 +281,21 @@ internal static class Program
               talkMenuSource.Contains("Act = () => Choose(4)"),
             "social memories are accessible via existing conversation and cannot misname hidden or ambiguous people");
 
+        string traitSource = File.ReadAllText(Path.Combine(adviceRoot, "Assets/Scripts/AOS Engine/Traits.cs"));
+        string traitResolver = File.ReadAllText(Path.Combine(adviceRoot, "Assets/Scripts/AOS Engine/BehaviorResolver.cs"));
+        string traitPerks = File.ReadAllText(Path.Combine(adviceRoot, "Assets/Scripts/AOS Engine/PerkResolver.cs"));
+        string traitHover = File.ReadAllText(Path.Combine(adviceRoot, "Assets/Scripts/UI/WarriorTooltipUI.cs"));
+        Check(traitSource.Contains("scores[v.Action] += v.Bonus;") &&
+              traitSource.Contains("witness?.Add(new TraitContribution(t.Name, v.Action, v.Bonus))") &&
+              traitResolver.Contains("null, decisionBallot, traitWitness") &&
+              traitResolver.Contains("PerkResolver.ApplyPerks(scores, warrior, context, Perks, silenced, traitWitness)") &&
+              traitPerks.Contains("context, mutedTrait, witness") &&
+              wrapperReview.Contains("LastTraitContributions = traitWitness?.AsReadOnly()") &&
+              traitHover.Contains("TraitWitnessLine(warrior, wrapper.LastTraitContributions, actualVote)"),
+            "actual initial tally captures trait contributions separately from thirteen judge votes");
+        Check(traitHover.Contains("Dialogue.TalkLines.KnownSocialMemory(warrior)") &&
+              talkMemorySource.Contains("string line = KnownSocialMemory(w)"),
+            "hover and conversation share identity-safe real social memory");
         Check(OrderIntegrity.SameKnownTarget("brother-a", "brother-a"), "known rescue target matches");
         Check(!OrderIntegrity.SameKnownTarget("brother-a", "stranger") &&
               !OrderIntegrity.SameKnownTarget("brother-a", "BROTHER-A") &&

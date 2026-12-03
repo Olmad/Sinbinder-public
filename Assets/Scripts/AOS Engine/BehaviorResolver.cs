@@ -117,9 +117,10 @@ namespace Sinbinder.AOS
         /// incur no extra allocations for the ledger.
         /// </summary>
         public Decision DecideDetailed(Warrior warrior, DecisionContext context,
-            List<Vote> decisionBallot)
+            List<Vote> decisionBallot, List<TraitContribution> traitWitness = null)
         {
             decisionBallot?.Clear();
+            traitWitness?.Clear();
             if (MemoryProcessor.Instance != null)
                 context.RecentMemories = MemoryProcessor.Instance.GetMemories(warrior);
 
@@ -129,7 +130,7 @@ namespace Sinbinder.AOS
             var loudest = new Dictionary<ActionType, (string module, float value)>();
 
             var scores = Tally(warrior, context, soul, loudest,
-                               null, decisionBallot);
+                               null, decisionBallot, traitWitness);
 
             // Фоторежим: гарантированный отказ на один дубль
             // (<see cref="Dev.CaptureMode"/>). Решение **не подменяется** —
@@ -362,7 +363,7 @@ namespace Sinbinder.AOS
         /// </summary>
         private Dictionary<ActionType, float> Tally(Warrior warrior, DecisionContext context, Soul soul,
             Dictionary<ActionType, (string module, float value)> loudest, string silenced = null,
-            List<Vote> ledger = null)
+            List<Vote> ledger = null, List<TraitContribution> traitWitness = null)
         {
             var scores = BuildCandidates(warrior, context);
             float maxVoice = AOSConfig.Load().MaxVoice;
@@ -409,7 +410,7 @@ namespace Sinbinder.AOS
 
             // Сюжетные перки: врождённая история воина правит очки.
             // silenced — голос души или особенность: их имена не совпадают («Greed» и «Свободный»).
-            PerkResolver.ApplyPerks(scores, warrior, context, Perks, silenced);
+            PerkResolver.ApplyPerks(scores, warrior, context, Perks, silenced, traitWitness);
 
             // Установка отряда: седьмой рычаг игрока. Меняет склонность
             // всех сразу, но не отменяет характер — поправка складывается
