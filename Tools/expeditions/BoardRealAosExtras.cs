@@ -110,7 +110,7 @@ namespace Sinbinder.AOS
         public static int OffscreenVoteChecks;
         public static int LiveSceneVoteChecks;
         public static void ApplyPerks(Dictionary<ActionType,float> scores,
-            Warrior warrior,DecisionContext context,PerkDatabase db,string mutedTrait=null)
+            Warrior warrior,DecisionContext context,PerkDatabase db,string mutedTrait=null,List<TraitContribution> witness=null)
         {
             if(Core.LocationManager.HasTag("Crypt")) LiveSceneVoteChecks++;
             else OffscreenVoteChecks++;

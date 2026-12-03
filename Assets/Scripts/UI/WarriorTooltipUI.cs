@@ -29,6 +29,8 @@ namespace Sinbinder.UI
         private Outline _edge;
         private Warrior _shown;
         private float _nextRefresh;
+        private float _hoverStarted;
+        private bool _details;
         // The tooltip may be resized by viewport fitting; keep the prefab's
         // own scale so repeated hovers and resolution changes never compound it.
         private Vector3 _nativePanelScale;
@@ -110,9 +112,14 @@ namespace Sinbinder.UI
 
             // При подарке или приказе отношение меняется, даже если мышь не сдвинулась.
             // Не перерисовываем сложное объяснение каждый кадр: достаточно 3 раз в секунду.
-            if (warrior != _shown || Time.unscaledTime >= _nextRefresh)
+            bool changed = warrior != _shown;
+            if (changed) _hoverStarted = Time.unscaledTime;
+            bool details = TooltipViewportFit.ShowDetails(Time.unscaledTime - _hoverStarted,
+                Pinned == warrior || tutorialNeedsAttitude || Lesson.Holding || warrior.Team != Team.Player);
+            if (changed || details != _details || Time.unscaledTime >= _nextRefresh)
             {
                 _shown = warrior;
+                _details = details;
                 Refresh(warrior);
                 _nextRefresh = Time.unscaledTime + 0.35f;
             }
@@ -255,8 +262,8 @@ namespace Sinbinder.UI
                     // Refresh() already runs at most once per 0.35 seconds.
                     string scales = SoulCourt.ScalesLine(warrior, actualVote, wrapper.LastContext,
                         originalVotes: wrapper.LastDecisionBallot);
-                    if (!string.IsNullOrEmpty(scales)) _text.text += "\n" + scales;
-                    if (warrior.Team == Team.Player)
+                    if (_details && !string.IsNullOrEmpty(scales)) _text.text += "\n" + scales;
+                    if (_details && warrior.Team == Team.Player)
                     {
                         string traits = TraitWitnessLine(warrior, wrapper.LastTraitContributions, actualVote, wrapper.LastContext.HasCommand);
                         if (!string.IsNullOrEmpty(traits)) _text.text += "\n" + traits;
@@ -298,10 +305,10 @@ namespace Sinbinder.UI
                             _text.text += "\n" + Core.Loc.F("Последняя попытка: {0}.", attempt);
                     }
                     string effect = EffectWord(wrapper.LastObservedEffect);
-                    if (!string.IsNullOrEmpty(effect))
+                    bool current = hasDecision && !waitingForCommand && !blocked && !endedOrder &&
+                        wrapper.EffectMatchesLatestVote;
+                    if (!string.IsNullOrEmpty(effect) && (_details || current))
                     {
-                        bool current = hasDecision && !waitingForCommand && !blocked && !endedOrder &&
-                            wrapper.EffectMatchesLatestVote;
                         string line = current ? Core.Loc.F("Результат этого решения: {0}.", effect)
                             : wrapper.HasObservedEffectOrigin
                                 ? Core.Loc.F("Результат прошлого решения: {0}.", effect)
@@ -309,7 +316,7 @@ namespace Sinbinder.UI
                         _text.text += "\n" + line;
                     }
                 }
-                if (warrior.Team == Team.Player && !FogOfWar.Hides(warrior))
+                if (_details && warrior.Team == Team.Player && !FogOfWar.Hides(warrior))
                 {
                     string memory = Dialogue.TalkLines.KnownSocialMemory(warrior, includeRelationship: true);
                     if (!string.IsNullOrEmpty(memory)) _text.text += "\n" + Core.Loc.F("Память: {0}", memory);
@@ -318,13 +325,15 @@ namespace Sinbinder.UI
                 // увидеть, какое искушение принёс конкретный предмет, не
                 // возвращаясь в полный суд и не открывая панель снаряжения.
                 int shownTemptations = 0;
-                foreach (var item in warrior.Carried)
+                if (_details) foreach (var item in warrior.Carried)
                 {
                     if (item == null || Mathf.Approximately(item.TemptationValue, 0f)) continue;
                     string effect = SquadGear.Effect(item);
                     _text.text += "\n" + Core.Loc.F("{0}: {1}", Core.Loc.Name(item.Name), effect);
                     if (++shownTemptations >= 2) break;
                 }
+                if (!_details && warrior.Team == Team.Player)
+                    _text.text += "\n" + Core.Loc.T("Задержите курсор — подробнее о душе.");
                 if (isNeutralInMatch)
                     _text.text = Favor.Attitude(warrior) +
                         (hasDecision || waitingForCommand || blocked ? "\n" + _text.text : string.Empty);
@@ -451,6 +460,8 @@ namespace Sinbinder.UI
         {
             _shown = null;
             Hovered = null;
+            _details = false;
+            _hoverStarted = 0f;
             if (_panel != null)
             {
                 // Hidden/next tooltip starts at the prefab's native size.

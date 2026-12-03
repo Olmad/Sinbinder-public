@@ -6,6 +6,13 @@ namespace Sinbinder.UI
 {
     public static class TooltipViewportFit
     {
+        public const float DetailDelay = 1.25f;
+
+        // Same warrior must remain hovered; caller resets the clock on
+        // target changes, modal hiding and object tooltips.
+        public static bool ShowDetails(float elapsed, bool forced)
+            => forced || (!float.IsNaN(elapsed) && !float.IsInfinity(elapsed) && elapsed >= DetailDelay);
+
         // Never enlarge a standard tooltip. Fit even an oversized explanation
         // inside the view while preserving its native aspect and panel pivot.
         // The caller measures the panel at its original prefab scale.

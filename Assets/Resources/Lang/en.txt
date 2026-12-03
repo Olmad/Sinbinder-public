@@ -18135,3 +18135,8 @@ msgstr "Memories of {0} are positive overall."
 #: UI/WarriorTooltipUI.cs, Core/RelationshipSystem.cs
 msgid "Воспоминания о воине {0} в сумме отрицательные."
 msgstr "Memories of {0} are negative overall."
+
+
+#: UI/WarriorTooltipUI.cs
+msgid "Задержите курсор — подробнее о душе."
+msgstr "Keep hovering for soul details."
