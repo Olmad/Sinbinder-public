@@ -27,3 +27,5 @@ Origin follow-up: a monotonic per-wrapper vote token is captured when loot trans
 
 ## VIS-ORDER-04: actual order endings and decision journal
 Movement completion uses original distance/arrived/timeout conditions, classifies reached/blocked/short without changing the clear condition. Attack dead/broken versus unavailable is distinguished, never asserts the warrior killed the target. Bounded receipt stays visible after clear until a new command. Hold/defend/attack/patrol show requests, not success. Live vote journal uses a decision-specific formatter; historical replay formatter unchanged. Test same input on baseline and candidate, movement exactly inside/outside reach, blocked/short, attack destroyed object vs confirmed death, new order/cancel, revision wrap, defend with/without target, RU/EN. Unity not yet run.
+
+CI follow-up: legacy idle source assertion replaced with a narrower check of the actual Idle branch, its stop call and missing mover case. This preserves the original negative guard and avoids accepting a stop elsewhere. Compact whisper wording no longer asserts completed execution. Avoid duplicating the same blocked ending in hover.

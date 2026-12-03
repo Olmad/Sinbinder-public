@@ -472,7 +472,7 @@ namespace Sinbinder.UI
             if (wrapper.OrderBlocked)
             {
                 Voice(null, Loc.T("Нет прохода"), Loc.T("Воин принял приказ, но не может добраться."), Faint, 27);
-                Order(Loc.T("Нет прохода"), "", true);
+                Order(string.IsNullOrEmpty(ended) ? Loc.T("Нет прохода") : ended, "", true);
                 return;
             }
 
@@ -524,9 +524,10 @@ namespace Sinbinder.UI
             if (ordered && wrapper.LastWhisperCompelled)
             {
                 Voice(null, Loc.T("Поддался шёпоту"),
-                    Loc.T("Голоса души спорили, но уговор изменил поступок."), Bone, 27);
+                    Loc.T("Голоса души спорили, но уговор изменил решение."), Bone, 27);
+                string attempt = WarriorTooltipUI.AttemptWord(wrapper.LatestAttempt);
                 Order(Loc.T("Согласился исполнить приказ"),
-                    Loc.T("Шёпот действует только на этот приказ."), true);
+                    string.IsNullOrEmpty(attempt) ? Loc.T("Шёпот действует только на этот приказ.") : attempt, true);
                 return;
             }
 

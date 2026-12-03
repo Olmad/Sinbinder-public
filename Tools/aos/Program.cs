@@ -508,7 +508,15 @@ WitnessGriefChecks.Run(Check);
             "neutral warrior tooltip retains first-order pending feedback alongside attitude");
         Contains(aosWrapper, "OrderIntegrity.MayRoamCamp(", "real AOS executor uses camp movement gate");
         Contains(aosWrapper, "case ActionType.Idle:", "idle has an explicit execution path");
-        Contains(aosWrapper, "GetComponent<UnitMover>()?.Stop();", "idle stops stale NavMesh path");
+        string idleSource = File.ReadAllText(aosWrapper);
+        int idleStart = idleSource.IndexOf("case ActionType.Idle:", StringComparison.Ordinal);
+        int idleEnd = idleSource.IndexOf("case ActionType.Attack:", idleStart, StringComparison.Ordinal);
+        Check(idleStart >= 0 && idleEnd > idleStart, "idle execution branch exists");
+        string idleBranch = idleSource.Substring(idleStart, idleEnd - idleStart);
+        Check(idleBranch.Contains("var idleMover = GetComponent<UnitMover>();") &&
+              idleBranch.Contains("if (idleMover != null) { idleMover.Stop(); NoteAttempt(action, ExecutionAttempt.StopRequested); }") &&
+              idleBranch.Contains("else NoteAttempt(action, ExecutionAttempt.NoMover);"),
+            "idle stops stale NavMesh path and reports request only when mover exists");
         Contains(aosWrapper, "ExecuteDefenseAtPost();", "Defend uses the no-pursuit executor");
         Contains(aosWrapper, "distance <= aa.Reach && distance < closestDistance",
             "defensive attack requires the nearest enemy within the warrior's weapon reach");

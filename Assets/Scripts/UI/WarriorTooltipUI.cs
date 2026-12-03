@@ -278,7 +278,8 @@ namespace Sinbinder.UI
                     }
                 }
                 string orderEnd = wrapper != null ? OrderEndWord(wrapper.LastOrderEnd) : "";
-                if (!string.IsNullOrEmpty(orderEnd)) _text.text += "\n" + orderEnd;
+                if (!string.IsNullOrEmpty(orderEnd) && !(blocked && wrapper.LastOrderEnd == OrderEnd.NoPassage))
+                    _text.text += "\n" + orderEnd;
                 // The attempt belongs to the current vote only; the last factual
                 // effect is separately labelled and can predate that vote.
                 if (warrior.Team == Team.Player && wrapper != null)

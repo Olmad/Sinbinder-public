@@ -18095,3 +18095,8 @@ msgstr "{0}: order refused; soul's choice: “{1}.”"
 #: UI/WarriorTooltipUI.cs, AOS Engine/PhraseGenerator.cs
 msgid "{0}: выбор души — «{1}»."
 msgstr "{0}: soul's choice: “{1}.”"
+
+
+#: UI/SelectedUnitPanelUI.cs
+msgid "Голоса души спорили, но уговор изменил решение."
+msgstr "The soul's voices argued, but the bargain changed the decision."
