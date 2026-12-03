@@ -18140,3 +18140,13 @@ msgstr "Memories of {0} are negative overall."
 #: UI/WarriorTooltipUI.cs
 msgid "Задержите курсор — подробнее о душе."
 msgstr "Keep hovering for soul details."
+
+
+#: UI/WarriorTooltipUI.cs
+msgid "Результат: {0}"
+msgstr "Result: {0}"
+
+
+#: UI/WarriorTooltipUI.cs
+msgid "Попытка: {0}"
+msgstr "Attempt: {0}"

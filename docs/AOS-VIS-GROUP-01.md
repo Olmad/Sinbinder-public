@@ -39,3 +39,5 @@ Expedition harness compatibility: the contribution record lives alongside Decisi
 
 ## VIS-READ-06: progressive hover
 Normal allied hover shows verdict/cause, obstacle, advice, attempt and current result first. After 1.25s on the same warrior it adds scales, trait/memory votes, historical receipt, social memory and equipment. Unscaled clock, reset on target changes/modal hiding/sturdy; tutorial hold, neutral attitudes and pinned QA remain detailed. No new key binding. Verify dwell at 0/1.25s, moving between warriors, modal, pause, stale order, RU/EN and 720p/1080p. Previous expedition failure: BoardRealAosExtras adapter now accepts optional contribution witness, keeps scene-context counters intact.
+
+Follow-up: short hover skips scales calculation entirely, and dream tutorial always stays expanded. Selected strip shows actual current effect first, otherwise attempt, only for autonomous/matching votes; refusal advice keeps its slot. Shared vocabulary, no historical result attached to latest vote. Check 15-warrior selections, long RU/EN text and UI clipping in Unity.

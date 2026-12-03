@@ -462,6 +462,11 @@ internal static class Program
               !TooltipViewportFit.ShowDetails(float.PositiveInfinity, false) &&
               !TooltipViewportFit.ShowDetails(-1f, false),
             "forced tutorial detail works; invalid clocks do not expand normal hover");
+        Check(TooltipViewportFit.FirstNonempty("current result", "attempt") == "current result" &&
+              TooltipViewportFit.FirstNonempty("", "attempt") == "attempt" &&
+              TooltipViewportFit.FirstNonempty(" ", "reason") == "reason" &&
+              TooltipViewportFit.FirstNonempty(null, null) == "",
+            "compact evidence priority never consumes the fallback with empty text");
         Check(TooltipViewportFit.Scale(280f, 130f, 1280f, 720f, 12f) == 1f,
             "readable normal tooltip keeps its native scale");
         Check(TooltipViewportFit.Scale(1700f, 2000f, 1280f, 720f, 12f) < 0.35f,

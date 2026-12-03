@@ -518,6 +518,12 @@ WitnessGriefChecks.Run(Check);
             "only recorded order followed by cancellation is stale for current tooltip");
         Contains(tooltip, "OrderIntegrity.IsEndedOrderVote(warrior.HasCommand,",
             "tooltip uses tested stale order classifier");
+        Contains(tooltip, "wrapper.EffectMatchesLatestVote ? EffectWord(wrapper.LastObservedEffect) :",
+            "selected evidence never labels old/unattributed receipt as current");
+        Contains(ui, "TooltipViewportFit.FirstNonempty(evidence, voice)",
+            "autonomous selected panel shows real execution evidence before fallback voice");
+        Contains(ui, "TooltipViewportFit.FirstNonempty(WarriorTooltipUI.CurrentEvidence(wrapper),",
+            "matching independent choice exposes actual evidence");
         Contains(tooltip, "Решение души (не итог действия):",
             "hover explicitly distinguishes vote from execution outcome");
         // Neutral match warriors have an attitude prefix. It must not hide

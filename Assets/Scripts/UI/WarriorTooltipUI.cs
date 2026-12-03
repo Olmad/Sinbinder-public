@@ -115,7 +115,8 @@ namespace Sinbinder.UI
             bool changed = warrior != _shown;
             if (changed) _hoverStarted = Time.unscaledTime;
             bool details = TooltipViewportFit.ShowDetails(Time.unscaledTime - _hoverStarted,
-                Pinned == warrior || tutorialNeedsAttitude || Lesson.Holding || warrior.Team != Team.Player);
+                Pinned == warrior || tutorialNeedsAttitude || Lesson.Holding ||
+                DreamTutorialDirector.Instance != null || warrior.Team != Team.Player);
             if (changed || details != _details || Time.unscaledTime >= _nextRefresh)
             {
                 _shown = warrior;
@@ -260,9 +261,12 @@ namespace Sinbinder.UI
                     // The verdict may change while the context object and warrior stay
                     // the same. Refresh from the current vote, not a stale UI cache.
                     // Refresh() already runs at most once per 0.35 seconds.
-                    string scales = SoulCourt.ScalesLine(warrior, actualVote, wrapper.LastContext,
-                        originalVotes: wrapper.LastDecisionBallot);
-                    if (_details && !string.IsNullOrEmpty(scales)) _text.text += "\n" + scales;
+                    if (_details)
+                    {
+                        string scales = SoulCourt.ScalesLine(warrior, actualVote, wrapper.LastContext,
+                            originalVotes: wrapper.LastDecisionBallot);
+                        if (!string.IsNullOrEmpty(scales)) _text.text += "\n" + scales;
+                    }
                     if (_details && warrior.Team == Team.Player)
                     {
                         string traits = TraitWitnessLine(warrior, wrapper.LastTraitContributions, actualVote, wrapper.LastContext.HasCommand);
@@ -426,6 +430,19 @@ namespace Sinbinder.UI
                 case ExecutionAttempt.StopRequested: return Core.Loc.T("запрошена остановка");
                 default: return "";
             }
+        }
+
+        // Compact selected strip uses exactly the same factual vocabulary
+        // as hover. Never put a historical or unattributed result next to
+        // today's choice as though it were its consequence.
+        internal static string CurrentEvidence(AOSWarriorWrapper wrapper)
+        {
+            if (wrapper == null) return "";
+            string effect = wrapper.EffectMatchesLatestVote ? EffectWord(wrapper.LastObservedEffect) : "";
+            string attempt = AttemptWord(wrapper.LatestAttempt);
+            return TooltipViewportFit.FirstNonempty(
+                string.IsNullOrEmpty(effect) ? "" : Core.Loc.F("Результат: {0}", effect),
+                string.IsNullOrEmpty(attempt) ? "" : Core.Loc.F("Попытка: {0}", attempt));
         }
 
         private static string EffectWord(ObservedEffect effect)

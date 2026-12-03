@@ -515,7 +515,9 @@ namespace Sinbinder.UI
                     choice, reason, Bone, 27);
                 string voice = string.IsNullOrEmpty(decision.TopModule)
                     ? "" : Loc.F("Сильнейший голос: {0}", VoiceName(decision.TopModule, soul));
-                Order(string.IsNullOrEmpty(ended) ? Loc.T("Приказа нет") : ended, voice, false);
+                string evidence = WarriorTooltipUI.CurrentEvidence(wrapper);
+                Order(string.IsNullOrEmpty(ended) ? Loc.T("Приказа нет") : ended,
+                    TooltipViewportFit.FirstNonempty(evidence, voice), false);
                 return;
             }
 
@@ -555,7 +557,8 @@ namespace Sinbinder.UI
                 Voice(null, Loc.T("Сам выбрал: ") + doing,
                     PhraseGenerator.Reason(who, context, decision), Bone, 27);
                 Order(Loc.T("Решение совпало с приказом"),
-                    Loc.T("Его собственное решение совпало с приказом."), true);
+                    TooltipViewportFit.FirstNonempty(WarriorTooltipUI.CurrentEvidence(wrapper),
+                        Loc.T("Его собственное решение совпало с приказом.")), true);
                 return;
             }
 
