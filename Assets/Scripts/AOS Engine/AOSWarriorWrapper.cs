@@ -19,7 +19,7 @@ namespace Sinbinder.AOS
 
         public ActionType LastDecision { get; private set; }
 
-        private readonly ExecutionObservation _execution = new();
+        private readonly ExecutionObservation<ActionType> _execution = new();
         public ExecutionAttempt LatestAttempt => _warrior == null ? ExecutionAttempt.None :
             _execution.Current(_warrior.CommandRevision, LastDecision);
         public ObservedEffect LastObservedEffect => _execution.LastEffect;

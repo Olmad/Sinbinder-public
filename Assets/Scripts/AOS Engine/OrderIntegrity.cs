@@ -161,17 +161,17 @@ namespace Sinbinder.AOS
 
     public enum ObservedEffect { None, DamageApplied, InterceptedHit, GoldCollected, EquipmentCollected, MixedLootCollected }
 
-    public sealed class ExecutionObservation
+    public sealed class ExecutionObservation<TAction> where TAction : struct
     {
         private bool _voted;
         private uint _revision;
-        private ActionType _action;
+        private TAction _action;
         private ExecutionAttempt _attempt;
         private ulong _voteSequence;
         public ObservedEffect LastEffect { get; private set; }
         public ulong LastEffectVote { get; private set; }
 
-        public void Begin(uint revision, ActionType action)
+        public void Begin(uint revision, TAction action)
         {
             _voted = true;
             _voteSequence++;
@@ -180,22 +180,22 @@ namespace Sinbinder.AOS
             _attempt = ExecutionAttempt.None;
         }
 
-        public void Attempt(uint revision, ActionType action, ExecutionAttempt attempt)
+        public void Attempt(uint revision, TAction action, ExecutionAttempt attempt)
         {
-            if (_voted && revision == _revision && action == _action)
+            if (_voted && revision == _revision && EqualityComparer<TAction>.Default.Equals(action, _action))
                 _attempt = attempt;
         }
 
-        public ExecutionAttempt Current(uint revision, ActionType action)
-            => _voted && revision == _revision && action == _action
+        public ExecutionAttempt Current(uint revision, TAction action)
+            => _voted && revision == _revision && EqualityComparer<TAction>.Default.Equals(action, _action)
                 ? _attempt : ExecutionAttempt.None;
 
         // Only a caller holding the token captured when it dispatched
         // the operation can correlate a later effect with that vote.
-        public ulong VoteToken(uint revision, ActionType action)
-            => _voted && revision == _revision && action == _action ? _voteSequence : 0;
+        public ulong VoteToken(uint revision, TAction action)
+            => _voted && revision == _revision && EqualityComparer<TAction>.Default.Equals(action, _action) ? _voteSequence : 0;
 
-        public bool IsEffectFor(uint revision, ActionType action)
+        public bool IsEffectFor(uint revision, TAction action)
             => LastEffectVote != 0 && LastEffectVote == VoteToken(revision, action);
 
         public void Observe(ObservedEffect effect, ulong origin = 0)

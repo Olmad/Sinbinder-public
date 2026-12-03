@@ -21,7 +21,7 @@ internal static class Program
 
     private static int Main(string[] args)
     {
-        var observation = new ExecutionObservation();
+        var observation = new ExecutionObservation<ActionType>();
         Check(observation.Current(1u, ActionType.SaveAlly) == ExecutionAttempt.None &&
               observation.LastEffect == ObservedEffect.None, "no fabricated attempt or result before voting");
         observation.Begin(1u, ActionType.SaveAlly);
@@ -51,7 +51,7 @@ internal static class Program
         Check(observation.Current(3u, ActionType.Loot) == ExecutionAttempt.None &&
               observation.LastEffect == ObservedEffect.MixedLootCollected, "new vote resets attempt even with same action and revision");
 
-        var linked = new ExecutionObservation();
+        var linked = new ExecutionObservation<ActionType>();
         linked.Begin(4u, ActionType.SaveAlly);
         ulong rescueToken = linked.VoteToken(4u, ActionType.SaveAlly);
         Check(rescueToken != 0 && linked.VoteToken(5u, ActionType.SaveAlly) == 0 &&
