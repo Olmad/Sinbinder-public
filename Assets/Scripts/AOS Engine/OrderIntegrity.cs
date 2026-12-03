@@ -234,6 +234,8 @@ namespace Sinbinder.AOS
             public string Choice { get; private set; }
             public ObservedEffect Effect { get; internal set; }
             internal ulong First, Last;
+            internal uint Revision;
+            public ExecutionAttempt Attempt { get; internal set; }
             public void Describe(string choice, string reason)
             {
                 if (Choice != null) return;
@@ -246,22 +248,30 @@ namespace Sinbinder.AOS
         private ulong _seen;
         public IReadOnlyList<Entry> Entries => _entries;
 
-        public Entry Record(ulong token, bool autonomous, bool meaningful, TAction action, bool hesitated)
+        public Entry Record(ulong token, bool autonomous, bool meaningful, TAction action, bool hesitated, uint revision = 0)
         {
             if (token == 0 || token <= _seen) return null;
             bool consecutive = token == _seen + 1;
             _seen = token;
             if (!autonomous || !meaningful) { _open = null; return null; }
-            if (consecutive && _open != null && _open.Hesitated == hesitated &&
+            if (consecutive && _open != null && _open.Revision == revision && _open.Hesitated == hesitated &&
                 EqualityComparer<TAction>.Default.Equals(_open.Action, action))
             {
                 _open.Last = token;
                 return null;
             }
-            _open = new Entry { Action = action, Hesitated = hesitated, First = token, Last = token };
+            _open = new Entry { Action = action, Hesitated = hesitated, First = token, Last = token, Revision = revision };
             _entries.Insert(0, _open);
             if (_entries.Count > Capacity) _entries.RemoveAt(Capacity);
             return _open;
+        }
+
+        public void RecordAttempt(ulong token, ExecutionAttempt attempt)
+        {
+            // Attempts are synchronous; only the current episode's last
+            // vote can supply its most recent request.
+            if (token != 0 && _open != null && token == _open.Last && attempt != ExecutionAttempt.None)
+                _open.Attempt = attempt;
         }
 
         public void Observe(ulong token, ObservedEffect effect)

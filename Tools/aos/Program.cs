@@ -60,6 +60,20 @@ internal static class Program
               choices.Entries[0].Action == ActionType.Loot, "history is bounded and newest first");
         choices.Observe(1, ObservedEffect.GoldCollected);
         Check(choices.Entries[0].Effect == ObservedEffect.None, "evicted result cannot migrate");
+        var split = new ChoiceEpisodeHistory<ActionType>();
+        var early = split.Record(1, true, true, ActionType.SaveAlly, false, 10u);
+        split.RecordAttempt(1, ExecutionAttempt.MoveRequested);
+        var later = split.Record(2, true, true, ActionType.SaveAlly, false, 12u);
+        split.RecordAttempt(1, ExecutionAttempt.ProtectionSet);
+        split.RecordAttempt(0, ExecutionAttempt.LootCollected);
+        Check(later != null && early.Attempt == ExecutionAttempt.MoveRequested &&
+              later.Attempt == ExecutionAttempt.None, "new command revision splits episodes and stale/unknown attempts cannot migrate");
+        split.RecordAttempt(2, ExecutionAttempt.NoTarget);
+        Check(later.Attempt == ExecutionAttempt.NoTarget && later.Effect == ObservedEffect.None,
+            "attempt without actual effect does not fabricate outcome");
+        split.Observe(1, ObservedEffect.InterceptedHit);
+        Check(early.Effect == ObservedEffect.InterceptedHit && later.Effect == ObservedEffect.None,
+            "delayed effect still reaches old exact episode after command revision changes");
         var end = new OrderEndObservation();
         Check(end.Read(1u, false) == OrderEnd.None, "no fabricated order ending");
         Check(OrderEndObservation.Movement(true, true) == OrderEnd.ReachedPoint &&
@@ -296,6 +310,7 @@ internal static class Program
         string gearHistory = File.ReadAllText(Path.Combine(reviewRoot, "Assets/Scripts/UI/GearPanel.cs"));
         Check(wrapperReview.Contains("_choices.Record(ObservationToken(LastDecision), !context.HasCommand,") &&
               wrapperReview.Contains("_choices.Observe(origin, effect)") &&
+              wrapperReview.Contains("_choices.RecordAttempt(ObservationToken(action), attempt)") &&
               wrapperReview.Contains("else _choices.BreakContinuity()") &&
               gearHistory.Contains("if (_choiceHistory) { RedrawChoices(); return; }") &&
               gearHistory.Contains("mind.RecentChoices") &&

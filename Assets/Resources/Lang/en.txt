@@ -18240,3 +18240,18 @@ msgstr "Choice: {0}"
 #: UI/GearPanel.cs
 msgid "Результат не записан"
 msgstr "No outcome recorded"
+
+
+#: UI/GearPanel.cs
+msgid "Причина не записана"
+msgstr "No reason recorded"
+
+
+#: UI/GearPanel.cs
+msgid "Попытка: {0} · итог не записан"
+msgstr "Attempt: {0} · no outcome recorded"
+
+
+#: UI/GearPanel.cs
+msgid "Последние самостоятельные выборы этой сцены. Повторы объединены."
+msgstr "Recent autonomous choices in this scene. Repeated choices are grouped."

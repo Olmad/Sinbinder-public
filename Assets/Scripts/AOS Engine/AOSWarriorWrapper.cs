@@ -48,7 +48,10 @@ namespace Sinbinder.AOS
         private void NoteAttempt(ActionType action, ExecutionAttempt attempt)
         {
             if (_warrior != null && _warrior.Team == Team.Player)
+            {
                 _execution.Attempt(_warrior.CommandRevision, action, attempt);
+                _choices.RecordAttempt(ObservationToken(action), attempt);
+            }
         }
 
         public void ObserveEffect(ObservedEffect effect, ulong origin = 0)
@@ -217,7 +220,8 @@ namespace Sinbinder.AOS
                 // Record only actual autonomous votes. Ordinary Idle breaks
                 // an episode, but is not itself a significant new entry.
                 var entry = _choices.Record(ObservationToken(LastDecision), !context.HasCommand,
-                    LastDecision != ActionType.Idle || decision.Hesitated, LastDecision, decision.Hesitated);
+                    LastDecision != ActionType.Idle || decision.Hesitated, LastDecision, decision.Hesitated,
+                    LastDecisionCommandRevision);
                 if (entry != null)
                     entry.Describe(decision.Hesitated ? Loc.T("Колеблется") : PhraseGenerator.Doing(LastDecision),
                         PhraseGenerator.Reason(_warrior, context, decision));

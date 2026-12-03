@@ -719,7 +719,7 @@ namespace Sinbinder.UI
             _bagTitle.text = Loc.T("Более ранние выборы");
             _gold.text = "";
             _reply.text = Loc.T("Причина записана при начале выбора. Результат указан только при подтверждении.");
-            _hint.text = Loc.T("История этой сцены. Повторяющиеся выборы объединены.");
+            _hint.text = Loc.T("Последние самостоятельные выборы этой сцены. Повторы объединены.");
             Clear(_hands);
             Clear(_store);
             var mind = _warrior.GetComponent<AOS.AOSWarriorWrapper>();
@@ -743,15 +743,17 @@ namespace Sinbinder.UI
                 heading.resizeTextMaxSize = 20;
                 var reason = Label(rt, "Причина", 16, TextAnchor.UpperLeft,
                     Vector2.zero, Vector2.one, new Vector2(12f, 32f), new Vector2(-10f, -33f));
-                reason.text = entry.Reason;
+                reason.text = string.IsNullOrEmpty(entry.Reason) ? Loc.T("Причина не записана") : entry.Reason;
                 reason.resizeTextForBestFit = true;
                 reason.resizeTextMinSize = 12;
                 reason.resizeTextMaxSize = 16;
                 string effect = WarriorTooltipUI.EffectWord(entry.Effect);
                 var outcome = Label(rt, "Результат", 15, TextAnchor.LowerLeft,
                     Vector2.zero, Vector2.one, new Vector2(12f, 4f), new Vector2(-10f, -79f));
-                outcome.text = string.IsNullOrEmpty(effect) ? Loc.T("Результат не записан")
-                    : Loc.F("Результат: {0}", effect);
+                string attempt = WarriorTooltipUI.AttemptWord(entry.Attempt);
+                outcome.text = !string.IsNullOrEmpty(effect) ? Loc.F("Результат: {0}", effect)
+                    : string.IsNullOrEmpty(attempt) ? Loc.T("Результат не записан")
+                    : Loc.F("Попытка: {0} · итог не записан", attempt);
                 outcome.resizeTextForBestFit = true;
                 outcome.resizeTextMinSize = 12;
                 outcome.resizeTextMaxSize = 15;
