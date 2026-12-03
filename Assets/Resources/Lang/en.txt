@@ -17935,3 +17935,18 @@ msgstr "{0}: no passage"
 #: UI/SelectedUnitPanelUI.cs
 msgid "ещё {0} — решают сами"
 msgstr "{0} more — deciding independently"
+
+
+#: UI/WarriorTooltipUI.cs
+msgid "Приказ завершён или снят. Ожидаем самостоятельного решения."
+msgstr "Order ended or cancelled. Awaiting an independent decision."
+
+
+#: UI/WarriorTooltipUI.cs
+msgid "Решение души (не итог действия):"
+msgstr "Soul's decision (not the outcome):"
+
+
+#: UI/WarriorTooltipUI.cs
+msgid "Поддался шёпоту: выбрано подчинение вопреки голосованию души."
+msgstr "Yielded to the whisper: obedience chosen despite the soul's vote."

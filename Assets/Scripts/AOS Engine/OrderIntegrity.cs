@@ -155,6 +155,10 @@ namespace Sinbinder.AOS
 
     public static class OrderIntegrity
     {
+        // A recorded order verdict can survive cancellation until the next AOS tick.
+        public static bool IsEndedOrderVote(bool hasOrder, bool recordedOrder)
+            => !hasOrder && recordedOrder;
+
         // A path failure can remain relevant immediately after the order
         // was cleared by the executor. Never bury that fact in "in formation".
         public static GroupOrderState GroupState(bool hasOrder, bool blocked, bool current,

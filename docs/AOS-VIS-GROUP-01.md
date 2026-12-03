@@ -14,3 +14,6 @@ No scoring, command execution, save or soul changes. Existing group portrait pri
 - RU/EN, 1280x720 and 1920x1080, five different states and long names; check clipping.
 - Check existing author-approved trait and kin text remains visible.
 - Compare same seed and order state on baseline and candidate: only presentation should differ.
+
+## VIS-HOVER-02
+Hover must not replay a cancelled order as a current intention, including its whisper and scales. Fresh vote text explicitly labels intention, not outcome. Check cancellation before next tick, next independent decision, new order pending, blocked order precedence, neutral attitude and whisper in RU/EN. No executor changes. Unity pending.

@@ -406,11 +406,20 @@ WitnessGriefChecks.Run(Check);
             "portrait priority exposes the most relevant problem");
         Contains(ui, "OrderIntegrity.GroupState(w.HasCommand", "production group uses tested state classifier");
         Contains(ui, "OrderIntegrity.GroupPriority(state)", "production portrait uses tested priority");
-        Contains(tooltip, "if (hasDecision && !waitingForCommand && !blocked)", "tooltip hides old decision while order pending or path failure is shown");
+        Contains(tooltip, "if (hasDecision && !waitingForCommand && !blocked && !endedOrder)", "tooltip hides old decision while order pending or path failure is shown");
         Contains(tooltip, "Новый приказ отдан. Ожидаем решения воина.", "tooltip explains pending status without promising obedience");
+        Check(OrderIntegrity.IsEndedOrderVote(false, true) &&
+              !OrderIntegrity.IsEndedOrderVote(true, true) &&
+              !OrderIntegrity.IsEndedOrderVote(false, false) &&
+              !OrderIntegrity.IsEndedOrderVote(true, false),
+            "only recorded order followed by cancellation is stale for current tooltip");
+        Contains(tooltip, "OrderIntegrity.IsEndedOrderVote(warrior.HasCommand,",
+            "tooltip uses tested stale order classifier");
+        Contains(tooltip, "Решение души (не итог действия):",
+            "hover explicitly distinguishes vote from execution outcome");
         // Neutral match warriors have an attitude prefix. It must not hide
         // the first pending AOS verdict when no LastContext exists yet.
-        Contains(tooltip, "hasDecision || waitingForCommand ? \"\\n\" + _text.text : string.Empty",
+        Contains(tooltip, "hasDecision || waitingForCommand || blocked ? \"\\n\" + _text.text : string.Empty",
             "neutral warrior tooltip retains first-order pending feedback alongside attitude");
         Contains(aosWrapper, "OrderIntegrity.MayRoamCamp(", "real AOS executor uses camp movement gate");
         Contains(aosWrapper, "case ActionType.Idle:", "idle has an explicit execution path");

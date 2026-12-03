@@ -221,9 +221,12 @@ namespace Sinbinder.UI
                 (wrapper == null || !wrapper.HasCurrentCommandDecision);
             bool hasDecision = wrapper != null && wrapper.LastContext != null;
             bool isNeutralInMatch = warrior.Team == Team.Neutral && Lords.Active;
+            bool blocked = wrapper != null && wrapper.OrderBlocked;
+            bool endedOrder = OrderIntegrity.IsEndedOrderVote(warrior.HasCommand,
+                hasDecision && wrapper.LastContext.HasCommand);
             // У только появившегося ничьего ещё нет решения ИИ, но отношение к нему уже есть.
             // Без этой ветки подсказка не появлялась и второй урок мог стать непроходимым.
-            if (!hasDecision && !isNeutralInMatch && !waitingForCommand) { Hide(); return; }
+            if (!hasDecision && !isNeutralInMatch && !waitingForCommand && !blocked) { Hide(); return; }
 
             if (_text != null)
             {
@@ -232,15 +235,17 @@ namespace Sinbinder.UI
                 // that the external whisper changed what actually happened.
                 var actualVote = hasDecision && wrapper.LastWhisperCompelled
                     ? wrapper.NaturalDecisionDetail : hasDecision ? wrapper.LastDecisionDetail : default;
-                bool blocked = wrapper != null && wrapper.OrderBlocked;
                 _text.text = blocked ? Core.Loc.T("Нет прохода. Воин принял приказ, но не может добраться.")
                     : waitingForCommand
                     ? Core.Loc.T("Новый приказ отдан. Ожидаем решения воина.")
+                    : endedOrder
+                    ? Core.Loc.T("Приказ завершён или снят. Ожидаем самостоятельного решения.")
                     : hasDecision
-                        ? PhraseGenerator.Explain(warrior, wrapper.LastContext, actualVote)
+                        ? Core.Loc.T("Решение души (не итог действия):") + "\n" +
+                          PhraseGenerator.Explain(warrior, wrapper.LastContext, actualVote)
                         : string.Empty;
                 // Весы — языком суда из сна: кто за приказ, кто против, цветами голосов (63-TEACHING, п. 4).
-                if (hasDecision && !waitingForCommand && !blocked)
+                if (hasDecision && !waitingForCommand && !blocked && !endedOrder)
                 {
                     // A context alone is not a complete visual cache key: hovering
                     // another warrior (or compelling this verdict) must not reuse
@@ -253,7 +258,7 @@ namespace Sinbinder.UI
                     if (!string.IsNullOrEmpty(scales)) _text.text += "\n" + scales;
                     if (wrapper.LastWhisperCompelled)
                         _text.text += "\n" + Core.Loc.T(
-                            "Поддался шёпоту: исполняет текущий приказ вопреки голосованию души.");
+                            "Поддался шёпоту: выбрано подчинение вопреки голосованию души.");
 
                     // После отказа игроку нужен следующий осмысленный шаг,
                     // а не ещё один процент послушания. Весь текст исходит
@@ -285,7 +290,7 @@ namespace Sinbinder.UI
                 }
                 if (isNeutralInMatch)
                     _text.text = Favor.Attitude(warrior) +
-                        (hasDecision || waitingForCommand ? "\n" + _text.text : string.Empty);
+                        (hasDecision || waitingForCommand || blocked ? "\n" + _text.text : string.Empty);
                 // Титулованный или легенда — дар словами (Gift).
                 if (Lords.Active && warrior.TryGetComponent<Gift>(out var gift))
                 {
