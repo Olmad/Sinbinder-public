@@ -291,9 +291,12 @@ internal static class Program
               traitResolver.Contains("PerkResolver.ApplyPerks(scores, warrior, context, Perks, silenced, traitWitness)") &&
               traitPerks.Contains("context, mutedTrait, witness") &&
               wrapperReview.Contains("LastTraitContributions = traitWitness?.AsReadOnly()") &&
-              traitHover.Contains("TraitWitnessLine(warrior, wrapper.LastTraitContributions, actualVote)"),
+              traitHover.Contains("TraitWitnessLine(warrior, wrapper.LastTraitContributions, actualVote, wrapper.LastContext.HasCommand)") &&
+              traitHover.Contains("Traits.TryStrongestContribution(witness, natural.TopContender, natural.RunnerUp,"),
             "actual initial tally captures trait contributions separately from thirteen judge votes");
-        Check(traitHover.Contains("Dialogue.TalkLines.KnownSocialMemory(warrior)") &&
+        Check(traitHover.Contains("Dialogue.TalkLines.KnownSocialMemory(warrior, includeRelationship: true)") &&
+              traitHover.Contains("MemoryVoteLine(wrapper.LastDecisionBallot, actualVote, wrapper.LastContext.HasCommand)") &&
+              talkMemorySource.Contains("w.Relationships?.ReadForNotice(w.Id, remembered.Id)") &&
               talkMemorySource.Contains("string line = KnownSocialMemory(w)"),
             "hover and conversation share identity-safe real social memory");
         Check(OrderIntegrity.SameKnownTarget("brother-a", "brother-a"), "known rescue target matches");

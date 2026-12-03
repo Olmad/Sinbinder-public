@@ -18115,3 +18115,23 @@ msgstr "Trait {0} contributes against “{1}.”"
 #: UI/WarriorTooltipUI.cs
 msgid "Память: {0}"
 msgstr "Memory: {0}"
+
+
+#: UI/WarriorTooltipUI.cs, Core/RelationshipSystem.cs
+msgid "Голос Памяти: за выбор «{0}»."
+msgstr "Memory's vote: in favour of “{0}.”"
+
+
+#: UI/WarriorTooltipUI.cs, Core/RelationshipSystem.cs
+msgid "Голос Памяти: против выбора «{0}»."
+msgstr "Memory's vote: against “{0}.”"
+
+
+#: UI/WarriorTooltipUI.cs, Core/RelationshipSystem.cs
+msgid "Воспоминания о воине {0} в сумме положительные."
+msgstr "Memories of {0} are positive overall."
+
+
+#: UI/WarriorTooltipUI.cs, Core/RelationshipSystem.cs
+msgid "Воспоминания о воине {0} в сумме отрицательные."
+msgstr "Memories of {0} are negative overall."

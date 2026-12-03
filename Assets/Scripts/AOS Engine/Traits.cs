@@ -61,11 +61,7 @@ namespace Sinbinder.AOS
         { When = when; Action = action; Bonus = bonus; }
     }
 
-    /// <summary>
-    /// Особенность — правило, которое ломает общее правило в бою (53-GENERATOR §10, автор 27.10),
-    /// с рычагом движка и крючком истории. Хранится в душе тем же местом, что сюжетный перк
-    /// (<see cref="MemorySeed.NarrativePerks"/>), по имени: так переживает и сохранение, и смерть.
-    /// </summary>
+    /// <summary>Recorded adjustment actually applied to one candidate.</summary>
     public readonly struct TraitContribution
     {
         public readonly string Name;
@@ -75,6 +71,11 @@ namespace Sinbinder.AOS
         { Name = name; Action = action; Delta = delta; }
     }
 
+    /// <summary>
+    /// Особенность — правило, которое ломает общее правило в бою (53-GENERATOR §10, автор 27.10),
+    /// с рычагом движка и крючком истории. Хранится в душе тем же местом, что сюжетный перк
+    /// (<see cref="MemorySeed.NarrativePerks"/>), по имени: так переживает и сохранение, и смерть.
+    /// </summary>
     public sealed class Trait
     {
         /// <summary>Имя — оно же ключ в сохранении. Мужская форма.</summary>
@@ -407,6 +408,32 @@ namespace Sinbinder.AOS
                         if (v.Bonus != 0f) witness?.Add(new TraitContribution(t.Name, v.Action, v.Bonus));
                     }
             }
+        }
+
+        // Read the actual witness only. Net entries for one trait/action
+        // may cancel; never report a cancelled adjustment as an influence.
+        public static bool TryStrongestContribution(IReadOnlyList<TraitContribution> witness,
+            ActionType first, ActionType second, bool includeOrder, out TraitContribution result)
+        {
+            result = default;
+            if (witness == null) return false;
+            float strength = 0f;
+            for (int i = 0; i < witness.Count; i++)
+            {
+                var entry = witness[i];
+                if (string.IsNullOrEmpty(entry.Name) ||
+                    (entry.Action != first && entry.Action != second &&
+                    !(includeOrder && entry.Action == ActionType.ObeyCommand))) continue;
+                float net = 0f;
+                for (int j = 0; j < witness.Count; j++)
+                    if (witness[j].Name == entry.Name && witness[j].Action == entry.Action)
+                        net += witness[j].Delta;
+                float magnitude = Math.Abs(net);
+                if (float.IsNaN(magnitude) || float.IsInfinity(magnitude) || magnitude <= strength) continue;
+                strength = magnitude;
+                result = new TraitContribution(entry.Name, entry.Action, net);
+            }
+            return strength > 0f;
         }
 
         /// <summary>

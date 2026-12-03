@@ -258,8 +258,10 @@ namespace Sinbinder.UI
                     if (!string.IsNullOrEmpty(scales)) _text.text += "\n" + scales;
                     if (warrior.Team == Team.Player)
                     {
-                        string traits = TraitWitnessLine(warrior, wrapper.LastTraitContributions, actualVote);
+                        string traits = TraitWitnessLine(warrior, wrapper.LastTraitContributions, actualVote, wrapper.LastContext.HasCommand);
                         if (!string.IsNullOrEmpty(traits)) _text.text += "\n" + traits;
+                        string memoryVote = MemoryVoteLine(wrapper.LastDecisionBallot, actualVote, wrapper.LastContext.HasCommand);
+                        if (!string.IsNullOrEmpty(memoryVote)) _text.text += "\n" + memoryVote;
                     }
                     if (wrapper.LastWhisperCompelled)
                         _text.text += "\n" + Core.Loc.T(
@@ -309,7 +311,7 @@ namespace Sinbinder.UI
                 }
                 if (warrior.Team == Team.Player && !FogOfWar.Hides(warrior))
                 {
-                    string memory = Dialogue.TalkLines.KnownSocialMemory(warrior);
+                    string memory = Dialogue.TalkLines.KnownSocialMemory(warrior, includeRelationship: true);
                     if (!string.IsNullOrEmpty(memory)) _text.text += "\n" + Core.Loc.F("Память: {0}", memory);
                 }
                 // После суда тот же язык работает на поле боя: герой может
@@ -350,27 +352,38 @@ namespace Sinbinder.UI
         /// (кадр лагеря 06.11). Теперь фон лишь чуть тронут этим цветом.
         /// </summary>
         private static string TraitWitnessLine(Warrior who,
-            System.Collections.Generic.IReadOnlyList<TraitContribution> witness, Decision natural)
+            System.Collections.Generic.IReadOnlyList<TraitContribution> witness, Decision natural, bool hasOrder)
         {
-            if (witness == null || witness.Count == 0) return "";
-            // Report the strongest actual contribution relevant to the
-            // leading options, not a guessed cause or an extra judge.
-            TraitContribution best = default;
-            float strength = 0f;
-            foreach (var entry in witness)
-            {
-                if (entry.Action != natural.TopContender && entry.Action != natural.RunnerUp &&
-                    entry.Action != ActionType.ObeyCommand) continue;
-                float magnitude = Mathf.Abs(entry.Delta);
-                if (float.IsNaN(magnitude) || float.IsInfinity(magnitude) || magnitude <= strength) continue;
-                best = entry;
-                strength = magnitude;
-            }
-            if (strength <= 0f) return "";
+            if (!Traits.TryStrongestContribution(witness, natural.TopContender, natural.RunnerUp,
+                hasOrder, out var best)) return "";
             return Core.Loc.F(best.Delta > 0f
                     ? "Вклад особенности {0}: усиливает выбор «{1}»."
                     : "Вклад особенности {0}: ослабляет выбор «{1}».",
                 Traits.Title(best.Name, who.Gender), PhraseGenerator.Doing(best.Action));
+        }
+
+        // Separate the actual Memory judge's vote from the remembered
+        // story below. A strong remembered event need not be the cause.
+        private static string MemoryVoteLine(System.Collections.Generic.IReadOnlyList<Vote> ballot,
+            Decision natural, bool hasOrder)
+        {
+            if (ballot == null) return "";
+            Vote best = default;
+            float strength = 0f;
+            foreach (var vote in ballot)
+            {
+                if (vote.Module != "Memory" ||
+                    (vote.Action != natural.TopContender && vote.Action != natural.RunnerUp &&
+                    !(hasOrder && vote.Action == ActionType.ObeyCommand))) continue;
+                float magnitude = Mathf.Abs(vote.Voice);
+                if (float.IsNaN(magnitude) || float.IsInfinity(magnitude) || magnitude <= strength) continue;
+                best = vote;
+                strength = magnitude;
+            }
+            if (strength <= 0f) return "";
+            return Core.Loc.F(best.Voice > 0f
+                ? "Голос Памяти: за выбор «{0}»."
+                : "Голос Памяти: против выбора «{0}».", PhraseGenerator.Doing(best.Action));
         }
 
         internal static string OrderEndWord(OrderEnd end)

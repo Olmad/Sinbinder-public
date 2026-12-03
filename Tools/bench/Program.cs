@@ -4248,6 +4248,20 @@ static class Bench
         Check(witness.Count == 1 && witness[0].Delta == -25f &&
               witness[0].Action == ActionType.ObeyCommand, "negative contribution retains its actual sign");
 
+        var cancelling = new List<TraitContribution> {
+            new TraitContribution("Клятва", ActionType.ObeyCommand, 60f),
+            new TraitContribution("Клятва", ActionType.ObeyCommand, -60f),
+            new TraitContribution("Не терпит окрика", ActionType.ObeyCommand, -25f),
+            new TraitContribution("irrelevant", ActionType.Loot, 100f)
+        };
+        Check(Traits.TryStrongestContribution(cancelling, ActionType.Idle, ActionType.Attack, true, out var strongest) &&
+              strongest.Name == "Не терпит окрика" && strongest.Delta == -25f,
+            "cancelled and irrelevant trait contributions cannot overshadow the real net");
+        Check(!Traits.TryStrongestContribution(cancelling, ActionType.Idle, ActionType.Attack, false, out _),
+            "order-only contributions do not leak into autonomous decision");
+        Check(!Traits.TryStrongestContribution(cancelling.GetRange(0, 2), ActionType.Idle, ActionType.ObeyCommand, true, out _),
+            "zero net has no influence line");
+
         int balks = 0, byTrait = 0, wasVoice = 0, wrongWords = 0, fake = 0;
         var namedBy = new Dictionary<string, int>();
         var rh = new Random(9090);

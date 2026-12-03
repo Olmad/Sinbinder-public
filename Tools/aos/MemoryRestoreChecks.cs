@@ -167,6 +167,10 @@ internal static class MemoryRestoreChecks
                 RelationshipSystem.DescribeChange("Ивар", "Карган", before, after) ==
                 "Ивар: отношение к воину Карган улучшилось.",
                 "real rescue memory improves directed relation and explains it in RU");
+            check(RelationshipSystem.DescribeCurrent("Карган", after) ==
+                "Воспоминания о воине Карган в сумме положительные." &&
+                RelationshipSystem.DescribeCurrent("Ивар", relation.ReadForNotice("notice-target", "notice-owner")) == "",
+                "current remembered attitude is directed and does not fabricate reciprocity");
             check(relation.ReadForNotice("notice-target", "notice-owner") == 0f &&
                 relation.ReadForNotice("notice-owner", "stranger") == 0f,
                 "rescue notice must not invent reciprocal or unrelated relation change");
@@ -176,6 +180,9 @@ internal static class MemoryRestoreChecks
                 "same-time identical rescue does not falsely announce another change");
             system.CreateMemoryById("notice-owner", "AllyBetrayedMe", "notice-target", EmotionType.Anger, 1f);
             float? betrayed = relation.ReadForNotice("notice-owner", "notice-target");
+            check(RelationshipSystem.DescribeCurrent("Карган", betrayed) == "Воспоминания о воине Карган в сумме отрицательные." &&
+                RelationshipSystem.DescribeCurrent("Карган", null) == "" && RelationshipSystem.DescribeCurrent("Карган", float.NaN) == "",
+                "actual negative remembered attitude, unknown or invalid data hidden");
             check(betrayed < after && RelationshipSystem.DescribeChange("Ивар", "Карган", after, betrayed) ==
                 "Ивар: отношение к воину Карган ухудшилось.",
                 "real betrayal memory worsens directed relation and explains it in RU");

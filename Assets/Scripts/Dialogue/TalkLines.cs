@@ -58,12 +58,13 @@ namespace Sinbinder.Dialogue
 
         // Same identity-safe account for conversation and read-only hover.
         // No fallback dialogue or gesture in a factual UI description.
-        public static string KnownSocialMemory(Warrior w)
+        public static string KnownSocialMemory(Warrior w, bool includeRelationship = false)
         {
             if (w == null || CampLines.Mute(w)) return "";
             var memory = AOS.MemoryProcessor.Instance;
             if (memory == null) return "";
             var warriors = CombatManager.Instance?.GetAllWarriors();
+            Warrior remembered = null;
             string NameOf(AOS.MemoryRecord record)
             {
                 if (warriors == null || string.IsNullOrEmpty(record.TargetID)) return null;
@@ -79,11 +80,20 @@ namespace Sinbinder.Dialogue
                     if (!sameBody || !samePerson || match != null) return null;
                     match = candidate;
                 }
-                return match != null && !FogOfWar.Hides(match) ? Loc.Name(match.DisplayName) : null;
+                if (match != null && !FogOfWar.Hides(match))
+                {
+                    remembered = match;
+                    return Loc.Name(match.DisplayName);
+                }
+                return null;
             }
 
-            return AOS.MemoryRecord.DescribeStrongestSocial(memory.GetMemories(w),
+            string line = AOS.MemoryRecord.DescribeStrongestSocial(memory.GetMemories(w),
                 UnityEngine.Time.time, NameOf);
+            if (!includeRelationship || remembered == null || remembered.Team != Team.Player) return line;
+            string relation = RelationshipSystem.DescribeCurrent(Loc.Name(remembered.DisplayName),
+                w.Relationships?.ReadForNotice(w.Id, remembered.Id));
+            return string.IsNullOrEmpty(relation) ? line : line + "\n" + relation;
         }
 
         /// <summary>

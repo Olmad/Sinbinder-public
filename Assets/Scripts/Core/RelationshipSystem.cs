@@ -38,6 +38,18 @@ namespace Sinbinder.Core
             return GetRelationship(warriorId, targetId);
         }
 
+        // This describes the signed aggregate of existing memories,
+        // not a new relationship class, promise of help or reciprocal bond.
+        public static string DescribeCurrent(string target, float? score)
+        {
+            if (string.IsNullOrEmpty(target) || !score.HasValue ||
+                float.IsNaN(score.Value) || float.IsInfinity(score.Value) ||
+                System.Math.Abs(score.Value) <= 0.0001f) return "";
+            return score.Value > 0f
+                ? Loc.F("Воспоминания о воине {0} в сумме положительные.", target)
+                : Loc.F("Воспоминания о воине {0} в сумме отрицательные.", target);
+        }
+
         public static string DescribeChange(string observer, string target, float? before, float? after)
         {
             if (!before.HasValue || !after.HasValue
