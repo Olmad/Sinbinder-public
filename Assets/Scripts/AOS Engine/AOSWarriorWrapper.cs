@@ -19,6 +19,23 @@ namespace Sinbinder.AOS
 
         public ActionType LastDecision { get; private set; }
 
+        private readonly ExecutionObservation _execution = new();
+        public ExecutionAttempt LatestAttempt => _warrior == null ? ExecutionAttempt.None :
+            _execution.Current(_warrior.CommandRevision, LastDecision);
+        public ObservedEffect LastObservedEffect => _execution.LastEffect;
+
+        private void NoteAttempt(ActionType action, ExecutionAttempt attempt)
+        {
+            if (_warrior != null && _warrior.Team == Team.Player)
+                _execution.Attempt(_warrior.CommandRevision, action, attempt);
+        }
+
+        public void ObserveEffect(ObservedEffect effect)
+        {
+            if (_warrior != null && _warrior.Team == Team.Player)
+                _execution.Observe(effect);
+        }
+
         /// <summary>Последнее решение вместе с причиной. Читают подсказка и журнал.</summary>
         public Decision LastDecisionDetail { get; private set; }
 
@@ -167,6 +184,7 @@ namespace Sinbinder.AOS
             LastDecisionCommandRevision = _warrior.CommandRevision;
             LastDecisionDetail = decision;
             LastDecision = decision.Action;
+            if (_warrior.Team == Team.Player) _execution.Begin(LastDecisionCommandRevision, LastDecision);
 
             // The per-tick list and context copy above are replaced, not
             // reused. Keep their original references as a single record.
@@ -284,13 +302,17 @@ namespace Sinbinder.AOS
                 case ActionType.Idle:
                     // AOS hesitation must actually stop the previous move.
                     // TryExecuteSkill(Idle) used to leave a NavMesh path alive.
-                    GetComponent<UnitMover>()?.Stop();
+                    var idleMover = GetComponent<UnitMover>();
+                    if (idleMover != null) { idleMover.Stop(); NoteAttempt(action, ExecutionAttempt.StopRequested); }
+                    else NoteAttempt(action, ExecutionAttempt.NoMover);
                     break;
                 case ActionType.Attack: ExecuteAttack(); break;
                 case ActionType.Flee: ExecuteFlee(); break;
                 case ActionType.Loot: ExecuteLoot(); break;
                 case ActionType.SaveAlly: ExecuteSaveAlly(); break;
-                case ActionType.ObeyCommand: ExecuteCommand(); break;
+                case ActionType.ObeyCommand:
+                    if (_warrior.HasCommand) NoteAttempt(action, ExecutionAttempt.CommandRequested);
+                    ExecuteCommand(); break;
                 case ActionType.AcceptBribe:
                     bool wasOurs = _warrior.Team == Team.Player;
                     _warrior.Team = wasOurs ? Team.Enemy : Team.Player;
@@ -518,7 +540,7 @@ namespace Sinbinder.AOS
             Damageable target = null;
             if (_bait != null && !_bait.IsDead) target = _bait.GetComponent<Damageable>();
             if (target == null) target = FindBestTarget();
-            if (target == null || target.IsDead) { ExecuteLoot(); return; }
+            if (target == null || target.IsDead) { NoteAttempt(ActionType.Attack, ExecutionAttempt.NoTarget); ExecuteLoot(); return; }
             var mover = GetComponent<UnitMover>();
             float dist = Vector3.Distance(transform.position, target.transform.position);
             // Проверка стояла ПОСЛЕ обращения: autoAttack.AttackRange
@@ -533,7 +555,12 @@ namespace Sinbinder.AOS
                 if (reach) mover.Stop(); else mover.CommandMove(target.transform.position);
             }
             // Деяние за убийство — когда клинок дойдёт (AutoAttack.Land).
-            if (reach) autoAttack.ForceAttack(target);
+            if (reach)
+            {
+                autoAttack.ForceAttack(target);
+                NoteAttempt(ActionType.Attack, ExecutionAttempt.AttackRequested);
+            }
+            else NoteAttempt(ActionType.Attack, mover != null ? ExecutionAttempt.MoveRequested : ExecutionAttempt.NoMover);
         }
 
         private HunterGoal _goal;
@@ -653,7 +680,9 @@ namespace Sinbinder.AOS
             {
                 Vector3 fleeDir = (transform.position - GetAverageEnemyPosition()).normalized;
                 mover.CommandMove(transform.position + fleeDir * 15f);
+                NoteAttempt(ActionType.Flee, ExecutionAttempt.MoveRequested);
             }
+            else NoteAttempt(ActionType.Flee, ExecutionAttempt.NoMover);
         }
 
 
@@ -685,7 +714,7 @@ namespace Sinbinder.AOS
 
         private void ExecuteLoot()
         {
-            if (CombatManager.Instance == null) return;
+            if (CombatManager.Instance == null) { NoteAttempt(ActionType.Loot, ExecutionAttempt.NoTarget); return; }
             HarvestableBody closest = null;
             float minDist = HarvestableBody.LootSearchRadius;
             foreach (var body in CombatManager.Instance.BodiesOnField)
@@ -694,16 +723,22 @@ namespace Sinbinder.AOS
                 float dist = Vector3.Distance(transform.position, body.transform.position);
                 if (dist < minDist) { minDist = dist; closest = body; }
             }
-            if (closest == null) return;
+            if (closest == null) { NoteAttempt(ActionType.Loot, ExecutionAttempt.NoTarget); return; }
 
             if (minDist >= 2f)
             {
-                GetComponent<UnitMover>()?.CommandMove(closest.transform.position);
+                var mover = GetComponent<UnitMover>();
+                if (mover != null) mover.CommandMove(closest.transform.position);
+                NoteAttempt(ActionType.Loot, mover != null ? ExecutionAttempt.MoveRequested : ExecutionAttempt.NoMover);
                 return;
             }
 
             var (gold, equipment) = closest.GatherLoot(_warrior);
-            if (gold == 0 && equipment == null) return;
+            if (gold == 0 && equipment == null) { NoteAttempt(ActionType.Loot, ExecutionAttempt.LootRejected); return; }
+            NoteAttempt(ActionType.Loot, ExecutionAttempt.LootCollected);
+            ObserveEffect(gold > 0
+                ? (equipment != null ? ObservedEffect.MixedLootCollected : ObservedEffect.GoldCollected)
+                : ObservedEffect.EquipmentCollected);
 
             // «Здесь однажды взял» влияет на следующий выбор в MemoryModule.
             MemoryProcessor.Instance?.CreateMemory(_warrior, "FoundLoot", "", EmotionType.Joy,
@@ -726,7 +761,7 @@ namespace Sinbinder.AOS
         /// </summary>
         private void ExecuteSaveAlly()
         {
-            if (CombatManager.Instance == null || _warrior == null || _warrior.IsDead) return;
+            if (CombatManager.Instance == null || _warrior == null || _warrior.IsDead) { NoteAttempt(ActionType.SaveAlly, ExecutionAttempt.NoTarget); return; }
             Damageable best = null;
             float bestDist = float.MaxValue;
             var mover = GetComponent<UnitMover>();
@@ -751,16 +786,19 @@ namespace Sinbinder.AOS
             if (best == null)
             {
                 mover?.Stop();
+                NoteAttempt(ActionType.SaveAlly, ExecutionAttempt.NoTarget);
                 return;
             }
             if (bestDist > 2.5f)
             {
                 mover?.CommandMove(best.transform.position);
+                NoteAttempt(ActionType.SaveAlly, mover != null ? ExecutionAttempt.MoveRequested : ExecutionAttempt.NoMover);
                 return;
             }
 
             mover?.Stop();
-            Bodyguard.GuardForRescue(best, _warrior);
+            bool guarding = Bodyguard.GuardForRescue(best, _warrior);
+            NoteAttempt(ActionType.SaveAlly, guarding ? ExecutionAttempt.ProtectionSet : ExecutionAttempt.ProtectionUnavailable);
             // Нет OnAllySaved здесь. Пока удар не перехвачен,
             // раненый ещё не спасён и никому ничего не должен.
         }
@@ -777,6 +815,7 @@ namespace Sinbinder.AOS
             {
                 if (set == null || !set.CanUseSkill(action)) continue;
                 set.ExecuteSkill(action);
+                NoteAttempt(action, ExecutionAttempt.SkillRequested);
 
                 // Умение стоит сил, как и удар. До 17 сентября SpendForSkill
                 // был написан и не звался ниоткуда: умения выходили даром,
@@ -790,6 +829,7 @@ namespace Sinbinder.AOS
 
             // Умения нет или оно на откате — воин стоит, но не проваливается
             // обратно в Execute: это была бы рекурсия.
+            NoteAttempt(action, ExecutionAttempt.SkillUnavailable);
             ShowDecisionIcon(ActionType.Idle);
         }
 

@@ -17950,3 +17950,98 @@ msgstr "Soul's decision (not the outcome):"
 #: UI/WarriorTooltipUI.cs
 msgid "Поддался шёпоту: выбрано подчинение вопреки голосованию души."
 msgstr "Yielded to the whisper: obedience chosen despite the soul's vote."
+
+
+#: UI/WarriorTooltipUI.cs
+msgid "подходящая цель не найдена"
+msgstr "no suitable target found"
+
+
+#: UI/WarriorTooltipUI.cs
+msgid "запрошено движение"
+msgstr "movement requested"
+
+
+#: UI/WarriorTooltipUI.cs
+msgid "запрошена атака"
+msgstr "attack requested"
+
+
+#: UI/WarriorTooltipUI.cs
+msgid "защита установлена, перехват ещё не подтверждён"
+msgstr "protection set, interception not yet confirmed"
+
+
+#: UI/WarriorTooltipUI.cs
+msgid "не удалось установить защиту"
+msgstr "could not establish protection"
+
+
+#: UI/WarriorTooltipUI.cs
+msgid "добыча не получена"
+msgstr "loot not received"
+
+
+#: UI/WarriorTooltipUI.cs
+msgid "добыча получена"
+msgstr "loot received"
+
+
+#: UI/WarriorTooltipUI.cs
+msgid "движение недоступно"
+msgstr "movement unavailable"
+
+
+#: UI/WarriorTooltipUI.cs
+msgid "запрошено умение"
+msgstr "skill requested"
+
+
+#: UI/WarriorTooltipUI.cs
+msgid "умение недоступно"
+msgstr "skill unavailable"
+
+
+#: UI/WarriorTooltipUI.cs
+msgid "начата обработка приказа"
+msgstr "order processing started"
+
+
+#: UI/WarriorTooltipUI.cs
+msgid "запрошена остановка"
+msgstr "stop requested"
+
+
+#: UI/WarriorTooltipUI.cs
+msgid "нанесён урон"
+msgstr "damage dealt"
+
+
+#: UI/WarriorTooltipUI.cs
+msgid "перехвачен удар по товарищу"
+msgstr "intercepted a blow meant for a comrade"
+
+
+#: UI/WarriorTooltipUI.cs
+msgid "получено золото"
+msgstr "gold received"
+
+
+#: UI/WarriorTooltipUI.cs
+msgid "получен трофей"
+msgstr "trophy received"
+
+
+#: UI/WarriorTooltipUI.cs
+msgid "получены золото и трофей"
+msgstr "gold and trophy received"
+
+
+#: UI/WarriorTooltipUI.cs
+msgid "Последняя попытка: {0}."
+msgstr "Last attempt: {0}."
+
+
+#: UI/WarriorTooltipUI.cs
+msgid "Последний подтверждённый результат: {0}."
+msgstr "Last confirmed result: {0}."

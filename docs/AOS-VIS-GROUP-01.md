@@ -17,3 +17,6 @@ No scoring, command execution, save or soul changes. Existing group portrait pri
 
 ## VIS-HOVER-02
 Hover must not replay a cancelled order as a current intention, including its whisper and scales. Fresh vote text explicitly labels intention, not outcome. Check cancellation before next tick, next independent decision, new order pending, blocked order precedence, neutral attitude and whisper in RU/EN. No executor changes. Unity pending.
+
+## VIS-EXEC-03: observation receipts
+Read-only per runtime warrior: latest attempt for the exact voted action/revision and separate last factual effect. Movement/attack/skill requests are not success. Only accepted GatherLoot, real redirected hit, and actual HP subtraction record effects. No new memory/reputation/AI/serialization. Enemy/hidden target names are not exposed. A delayed hit can update the effect without being attributed to a later vote. Test matrix: wounded ally dies/heals before approach; guard already occupied; watch expires without hit; real interception; repeated intercepted hit without new credit; full pack rejects loot; retry; attack fallback to loot; blocked path; new order during refusal delay; arrow lands after vote changes; zero/blocked damage; RU/EN tooltip layout. Not all actions have outcome instrumentation; skills and movement are requests only. Unity pending.

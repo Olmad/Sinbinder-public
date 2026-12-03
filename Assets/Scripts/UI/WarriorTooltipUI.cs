@@ -277,6 +277,20 @@ namespace Sinbinder.UI
                         _text.text += "\n" + Core.Loc.T("Решение совпало с приказом по собственной воле.");
                     }
                 }
+                // The attempt belongs to the current vote only; the last factual
+                // effect is separately labelled and can predate that vote.
+                if (warrior.Team == Team.Player && wrapper != null)
+                {
+                    if (hasDecision && !waitingForCommand && !blocked && !endedOrder)
+                    {
+                        string attempt = AttemptWord(wrapper.LatestAttempt);
+                        if (!string.IsNullOrEmpty(attempt))
+                            _text.text += "\n" + Core.Loc.F("Последняя попытка: {0}.", attempt);
+                    }
+                    string effect = EffectWord(wrapper.LastObservedEffect);
+                    if (!string.IsNullOrEmpty(effect))
+                        _text.text += "\n" + Core.Loc.F("Последний подтверждённый результат: {0}.", effect);
+                }
                 // После суда тот же язык работает на поле боя: герой может
                 // увидеть, какое искушение принёс конкретный предмет, не
                 // возвращаясь в полный суд и не открывая панель снаряжения.
@@ -314,6 +328,39 @@ namespace Sinbinder.UI
         /// на жёлтом Уныния белый текст и цветные имена голосов в строке весов не читались
         /// (кадр лагеря 06.11). Теперь фон лишь чуть тронут этим цветом.
         /// </summary>
+        private static string AttemptWord(ExecutionAttempt attempt)
+        {
+            switch (attempt)
+            {
+                case ExecutionAttempt.NoTarget: return Core.Loc.T("подходящая цель не найдена");
+                case ExecutionAttempt.MoveRequested: return Core.Loc.T("запрошено движение");
+                case ExecutionAttempt.AttackRequested: return Core.Loc.T("запрошена атака");
+                case ExecutionAttempt.ProtectionSet: return Core.Loc.T("защита установлена, перехват ещё не подтверждён");
+                case ExecutionAttempt.ProtectionUnavailable: return Core.Loc.T("не удалось установить защиту");
+                case ExecutionAttempt.LootRejected: return Core.Loc.T("добыча не получена");
+                case ExecutionAttempt.LootCollected: return Core.Loc.T("добыча получена");
+                case ExecutionAttempt.NoMover: return Core.Loc.T("движение недоступно");
+                case ExecutionAttempt.SkillRequested: return Core.Loc.T("запрошено умение");
+                case ExecutionAttempt.SkillUnavailable: return Core.Loc.T("умение недоступно");
+                case ExecutionAttempt.CommandRequested: return Core.Loc.T("начата обработка приказа");
+                case ExecutionAttempt.StopRequested: return Core.Loc.T("запрошена остановка");
+                default: return "";
+            }
+        }
+
+        private static string EffectWord(ObservedEffect effect)
+        {
+            switch (effect)
+            {
+                case ObservedEffect.DamageApplied: return Core.Loc.T("нанесён урон");
+                case ObservedEffect.InterceptedHit: return Core.Loc.T("перехвачен удар по товарищу");
+                case ObservedEffect.GoldCollected: return Core.Loc.T("получено золото");
+                case ObservedEffect.EquipmentCollected: return Core.Loc.T("получен трофей");
+                case ObservedEffect.MixedLootCollected: return Core.Loc.T("получены золото и трофей");
+                default: return "";
+            }
+        }
+
         private void Tint(Color edge)
         {
             if (_frame == null) return;

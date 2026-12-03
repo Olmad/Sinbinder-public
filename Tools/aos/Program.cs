@@ -21,6 +21,36 @@ internal static class Program
 
     private static int Main(string[] args)
     {
+        var observation = new ExecutionObservation();
+        Check(observation.Current(1u, ActionType.SaveAlly) == ExecutionAttempt.None &&
+              observation.LastEffect == ObservedEffect.None, "no fabricated attempt or result before voting");
+        observation.Begin(1u, ActionType.SaveAlly);
+        observation.Attempt(1u, ActionType.SaveAlly, ExecutionAttempt.ProtectionSet);
+        Check(observation.Current(1u, ActionType.SaveAlly) == ExecutionAttempt.ProtectionSet &&
+              observation.LastEffect == ObservedEffect.None, "protection request is not a rescue");
+        observation.Observe(ObservedEffect.InterceptedHit);
+        observation.Begin(2u, ActionType.Attack);
+        observation.Attempt(1u, ActionType.SaveAlly, ExecutionAttempt.ProtectionSet);
+        observation.Attempt(2u, ActionType.Loot, ExecutionAttempt.LootCollected);
+        Check(observation.Current(2u, ActionType.Attack) == ExecutionAttempt.None &&
+              observation.LastEffect == ObservedEffect.InterceptedHit, "stale and fallback attempts cannot impersonate current vote");
+        observation.Attempt(2u, ActionType.Attack, ExecutionAttempt.AttackRequested);
+        Check(observation.Current(3u, ActionType.Attack) == ExecutionAttempt.None &&
+              observation.LastEffect == ObservedEffect.InterceptedHit, "new order hides old attempt but not factual effect");
+        observation.Observe(ObservedEffect.DamageApplied);
+        observation.Observe(ObservedEffect.None);
+        Check(observation.LastEffect == ObservedEffect.DamageApplied, "actual delayed damage updates factual effect only");
+        observation.Begin(3u, ActionType.Loot);
+        observation.Attempt(3u, ActionType.Loot, ExecutionAttempt.LootRejected);
+        Check(observation.LastEffect == ObservedEffect.DamageApplied, "refused loot cannot fabricate receipt");
+        observation.Attempt(3u, ActionType.Loot, ExecutionAttempt.LootCollected);
+        observation.Observe(ObservedEffect.MixedLootCollected);
+        Check(observation.Current(3u, ActionType.Loot) == ExecutionAttempt.LootCollected &&
+              observation.LastEffect == ObservedEffect.MixedLootCollected, "successful transfer records current attempt and factual effect");
+        observation.Begin(3u, ActionType.Loot);
+        Check(observation.Current(3u, ActionType.Loot) == ExecutionAttempt.None &&
+              observation.LastEffect == ObservedEffect.MixedLootCollected, "new vote resets attempt even with same action and revision");
+
         // Exercise the same bounded order review history used by the live wrapper.
         var history = new OrderReviewHistory<string>();
         Check(!history.TryGet(false, 0u, out _, out _), "no invented historical order");
@@ -146,6 +176,20 @@ internal static class Program
               rescueHub.IndexOf("CreateMemory(w, \"WitnessedBetrayal\"", StringComparison.Ordinal),
             "rescue and betrayal notices compare the actual directed relationship across real memory writes");
 
+        string observedDamage = File.ReadAllText(Path.Combine(reviewRoot, "Assets/Scripts/Gameplay/Damageable.cs"));
+        Check(observedDamage.IndexOf("_hp -= damage;", StringComparison.Ordinal) <
+              observedDamage.IndexOf("observer.ObserveEffect(AOS.ObservedEffect.DamageApplied)", StringComparison.Ordinal) &&
+              observedDamage.Contains("observer.ObserveEffect(AOS.ObservedEffect.DamageApplied)"),
+            "damage effect follows actual HP subtraction");
+        Check(rescueBody.Contains("ObserveEffect(AOS.ObservedEffect.InterceptedHit)") &&
+              rescueBody.IndexOf("guardBody.TakeInterceptedDamage", StringComparison.Ordinal) <
+              rescueBody.IndexOf("ObserveEffect(AOS.ObservedEffect.InterceptedHit)", StringComparison.Ordinal),
+            "interception effect follows the actual redirected hit");
+        Check(wrapperReview.Contains("_execution.Begin(LastDecisionCommandRevision, LastDecision)") &&
+              wrapperReview.Contains("if (gold == 0 && equipment == null) { NoteAttempt") &&
+              wrapperReview.Contains("ObserveEffect(gold > 0") &&
+              wrapperReview.Contains("bool guarding = Bodyguard.GuardForRescue(best, _warrior)"),
+            "wrapper records attempts and accepted loot through real executor");
         // Exercise actual advice formatting and the production localization parser.
         string adviceRoot = args.Length > 0 ? args[0] : ".";
         string adviceSource = File.ReadAllText(Path.Combine(adviceRoot, "Assets/Scripts/UI/AOSDecisionAdvice.cs"));

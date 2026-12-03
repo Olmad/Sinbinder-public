@@ -105,6 +105,8 @@ namespace Sinbinder.Gameplay
             // protector still takes ordinary damage, but their own watch
             // cannot send the same blow back to the first warrior.
             guardBody.TakeInterceptedDamage(damage * Blocked, attacker);
+            if (w.Rescue && w.Guard != null)
+                w.Guard.GetComponent<AOS.AOSWarriorWrapper>()?.ObserveEffect(AOS.ObservedEffect.InterceptedHit);
 
             // Звать на себя — нет: только в арьергарде (28-ORDERS, «Карган разгружен»).
             if (!FogOfWar.Hides(w.Guard))

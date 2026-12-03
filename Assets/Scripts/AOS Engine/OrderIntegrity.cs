@@ -151,6 +151,50 @@ namespace Sinbinder.AOS
         }
     }
 
+    // Presentation only. A requested operation is not evidence of an effect.
+    public enum ExecutionAttempt
+    {
+        None, NoTarget, MoveRequested, AttackRequested, ProtectionSet,
+        ProtectionUnavailable, LootRejected, LootCollected, NoMover,
+        SkillRequested, SkillUnavailable, CommandRequested, StopRequested
+    }
+
+    public enum ObservedEffect { None, DamageApplied, InterceptedHit, GoldCollected, EquipmentCollected, MixedLootCollected }
+
+    public sealed class ExecutionObservation
+    {
+        private bool _voted;
+        private uint _revision;
+        private ActionType _action;
+        private ExecutionAttempt _attempt;
+        public ObservedEffect LastEffect { get; private set; }
+
+        public void Begin(uint revision, ActionType action)
+        {
+            _voted = true;
+            _revision = revision;
+            _action = action;
+            _attempt = ExecutionAttempt.None;
+        }
+
+        public void Attempt(uint revision, ActionType action, ExecutionAttempt attempt)
+        {
+            if (_voted && revision == _revision && action == _action)
+                _attempt = attempt;
+        }
+
+        public ExecutionAttempt Current(uint revision, ActionType action)
+            => _voted && revision == _revision && action == _action
+                ? _attempt : ExecutionAttempt.None;
+
+        // A delayed hit or intercept may belong to an earlier vote.
+        // Never attach it to the current decision; retain one factual effect.
+        public void Observe(ObservedEffect effect)
+        {
+            if (effect != ObservedEffect.None) LastEffect = effect;
+        }
+    }
+
     public enum GroupOrderState { Unordered, Pending, Matching, Independent, Hesitating, Blocked, Refused }
 
     public static class OrderIntegrity

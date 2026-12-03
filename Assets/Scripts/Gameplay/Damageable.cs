@@ -162,6 +162,8 @@ namespace Sinbinder.Gameplay
 
             _hp -= damage;
             LastHitAt = Time.time;
+            if (attacker != null && attacker.TryGetComponent<AOS.AOSWarriorWrapper>(out var observer))
+                observer.ObserveEffect(AOS.ObservedEffect.DamageApplied);
 
             // Испуг — чувство, а не только голос (26.11, полировка AOS). Таблица весов эмоций
             // (EmotionSystem.GetEmotionWeight) обещала: испуганный слушает Страх в полтора раза громче,
