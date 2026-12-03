@@ -18190,3 +18190,8 @@ msgstr "Select one warrior: {0} to review the order's Court."
 #: Gameplay/DreamTutorialDirector.cs
 msgid "Весы до приказа — прогноз, не обещание послушания."
 msgstr "The scales before an order are a forecast, not a promise of obedience."
+
+
+#: UI/BattleLogUI.cs
+msgid "{0}: подтверждено — {1}."
+msgstr "{0}: confirmed — {1}."

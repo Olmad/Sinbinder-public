@@ -161,6 +161,15 @@ namespace Sinbinder.AOS
 
     public enum ObservedEffect { None, DamageApplied, InterceptedHit, GoldCollected, EquipmentCollected, MixedLootCollected }
 
+    // Factual journal classification shares the actual transfer result,
+    // not CanLoot, the decision or the requested interaction.
+    public static class ExecutionJournal
+    {
+        public static ObservedEffect LootEffect(int gold, bool equipment)
+            => gold > 0 ? (equipment ? ObservedEffect.MixedLootCollected : ObservedEffect.GoldCollected)
+                : equipment ? ObservedEffect.EquipmentCollected : ObservedEffect.None;
+    }
+
     public sealed class ExecutionObservation<TAction> where TAction : struct
     {
         private bool _voted;

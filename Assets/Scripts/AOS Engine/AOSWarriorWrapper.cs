@@ -26,9 +26,11 @@ namespace Sinbinder.AOS
 
         private void FinishObservedOrder(OrderEnd end)
         {
-            if (_warrior.Team == Team.Player)
-                _orderEnd.Record(_warrior.CommandRevision, end);
+            bool record = _warrior.Team == Team.Player && _warrior.HasCommand;
+            if (record) _orderEnd.Record(_warrior.CommandRevision, end);
             _warrior.ClearCommand();
+            if (record && LastOrderEnd == end)
+                FindFirstObjectByType<UI.BattleLogUI>()?.OrderEnded(_warrior, end);
         }
         public ExecutionAttempt LatestAttempt => _warrior == null ? ExecutionAttempt.None :
             _execution.Current(_warrior.CommandRevision, LastDecision);
@@ -775,9 +777,7 @@ namespace Sinbinder.AOS
             var (gold, equipment) = closest.GatherLoot(_warrior);
             if (gold == 0 && equipment == null) { NoteAttempt(ActionType.Loot, ExecutionAttempt.LootRejected); return; }
             NoteAttempt(ActionType.Loot, ExecutionAttempt.LootCollected);
-            ObserveEffect(gold > 0
-                ? (equipment != null ? ObservedEffect.MixedLootCollected : ObservedEffect.GoldCollected)
-                : ObservedEffect.EquipmentCollected, lootVote);
+            ObserveEffect(ExecutionJournal.LootEffect(gold, !string.IsNullOrEmpty(equipment)), lootVote);
 
             // «Здесь однажды взял» влияет на следующий выбор в MemoryModule.
             MemoryProcessor.Instance?.CreateMemory(_warrior, "FoundLoot", "", EmotionType.Joy,
@@ -789,6 +789,8 @@ namespace Sinbinder.AOS
                 _warrior.Reputation.Deeds.Add(new DeedRecord { Type = DeedType.CollectMostLoot, Importance = gold / 10f });
                 TitleManager.UpdateTitle(_warrior);
             }
+            if (_warrior.Team == Team.Player)
+                FindFirstObjectByType<UI.BattleLogUI>()?.LootReceived(_warrior, gold, equipment);
         }
 
         /// <summary>

@@ -445,7 +445,7 @@ namespace Sinbinder.UI
                 string.IsNullOrEmpty(attempt) ? "" : Core.Loc.F("Попытка: {0}", attempt));
         }
 
-        private static string EffectWord(ObservedEffect effect)
+        internal static string EffectWord(ObservedEffect effect)
         {
             switch (effect)
             {

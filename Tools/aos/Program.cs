@@ -21,6 +21,12 @@ internal static class Program
 
     private static int Main(string[] args)
     {
+        Check(ExecutionJournal.LootEffect(0, false) == ObservedEffect.None &&
+              ExecutionJournal.LootEffect(-1, false) == ObservedEffect.None &&
+              ExecutionJournal.LootEffect(3, false) == ObservedEffect.GoldCollected &&
+              ExecutionJournal.LootEffect(0, true) == ObservedEffect.EquipmentCollected &&
+              ExecutionJournal.LootEffect(3, true) == ObservedEffect.MixedLootCollected,
+            "journal and receipt classify only actually accepted loot");
         var end = new OrderEndObservation();
         Check(end.Read(1u, false) == OrderEnd.None, "no fabricated order ending");
         Check(OrderEndObservation.Movement(true, true) == OrderEnd.ReachedPoint &&
@@ -221,7 +227,7 @@ internal static class Program
             "interception effect follows the actual redirected hit");
         Check(wrapperReview.Contains("_execution.Begin(LastDecisionCommandRevision, LastDecision)") &&
               wrapperReview.Contains("if (gold == 0 && equipment == null) { NoteAttempt") &&
-              wrapperReview.Contains("ObserveEffect(gold > 0") &&
+              wrapperReview.Contains("ObserveEffect(ExecutionJournal.LootEffect(gold, !string.IsNullOrEmpty(equipment)), lootVote)") &&
               wrapperReview.Contains("bool guarding = Bodyguard.GuardForRescue(best, _warrior)"),
             "wrapper records attempts and accepted loot through real executor");
         Check(wrapperReview.Contains("FinishObservedOrder(OrderEndObservation.Movement(moveReached, moveBlocked))") &&
@@ -231,6 +237,24 @@ internal static class Program
         string liveJournal = File.ReadAllText(Path.Combine(reviewRoot, "Assets/Scripts/UI/BattleLogUI.cs"));
         Check(liveJournal.Contains("PhraseGenerator.DecisionLogLine(warrior, context, decision)"),
             "live vote journal does not claim completed actions");
+        int finishStart = wrapperReview.IndexOf("private void FinishObservedOrder(", StringComparison.Ordinal);
+        int finishEnd = wrapperReview.IndexOf("public ExecutionAttempt LatestAttempt", finishStart, StringComparison.Ordinal);
+        string finishSource = wrapperReview.Substring(finishStart, finishEnd - finishStart);
+        Check(finishSource.Contains("_warrior.HasCommand") &&
+              finishSource.IndexOf("_warrior.ClearCommand();", StringComparison.Ordinal) <
+              finishSource.IndexOf("?.OrderEnded(_warrior, end)", StringComparison.Ordinal) &&
+              finishSource.Contains("record && LastOrderEnd == end"),
+            "journal emits real exact cleared order only after clearing");
+        int lootStart = wrapperReview.IndexOf("private void ExecuteLoot()", StringComparison.Ordinal);
+        int lootEnd = wrapperReview.IndexOf("private void ExecuteSaveAlly()", lootStart, StringComparison.Ordinal);
+        string lootSource = wrapperReview.Substring(lootStart, lootEnd - lootStart);
+        Check(lootSource.IndexOf("closest.GatherLoot(_warrior)", StringComparison.Ordinal) <
+              lootSource.IndexOf("?.LootReceived(_warrior, gold, equipment)", StringComparison.Ordinal) &&
+              lootSource.IndexOf("if (gold == 0 && equipment == null)", StringComparison.Ordinal) <
+              lootSource.IndexOf("?.LootReceived(_warrior, gold, equipment)", StringComparison.Ordinal) &&
+              liveJournal.Contains("AOS.ExecutionJournal.LootEffect(gold, !string.IsNullOrEmpty(equipment))") &&
+              liveJournal.Contains("Gameplay.FogOfWar.Hides(warrior)"),
+            "journal shows actual loot and keeps visibility guard");
         // Exercise actual advice formatting and the production localization parser.
         string adviceRoot = args.Length > 0 ? args[0] : ".";
         string adviceSource = File.ReadAllText(Path.Combine(adviceRoot, "Assets/Scripts/UI/AOSDecisionAdvice.cs"));

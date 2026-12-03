@@ -201,6 +201,26 @@ namespace Sinbinder.UI
             _scrollDue = true;
         }
 
+        // Write after the command was cleared or after the actual transfer.
+        // Do not emit a line for an attempted attack, a pending movement,
+        // or each hit: the existing combat/rescue log owns those events.
+        internal void OrderEnded(Gameplay.Warrior warrior, AOS.OrderEnd end)
+        {
+            if (warrior == null || warrior.Team != Gameplay.Team.Player || Gameplay.FogOfWar.Hides(warrior)) return;
+            string line = WarriorTooltipUI.OrderEndWord(end);
+            if (!string.IsNullOrEmpty(line))
+                Write(Core.Loc.F("{0}: {1}", Core.Loc.Name(warrior.DisplayName), line));
+        }
+
+        internal void LootReceived(Gameplay.Warrior warrior, int gold, string equipment)
+        {
+            if (warrior == null || warrior.Team != Gameplay.Team.Player || Gameplay.FogOfWar.Hides(warrior)) return;
+            var effect = AOS.ExecutionJournal.LootEffect(gold, !string.IsNullOrEmpty(equipment));
+            string word = WarriorTooltipUI.EffectWord(effect);
+            if (!string.IsNullOrEmpty(word))
+                Write(Core.Loc.F("{0}: подтверждено — {1}.", Core.Loc.Name(warrior.DisplayName), word));
+        }
+
         private bool _scrollDue;
 
         /// <summary>
