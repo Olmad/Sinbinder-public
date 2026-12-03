@@ -18185,3 +18185,8 @@ msgstr "The Court explains a choice, not a guaranteed result. Select one warrior
 #: Gameplay/DreamTutorialDirector.cs, Gameplay/Lesson.cs
 msgid "Выберите одного воина: {0} — Суд решения по приказу."
 msgstr "Select one warrior: {0} to review the order's Court."
+
+
+#: Gameplay/DreamTutorialDirector.cs
+msgid "Весы до приказа — прогноз, не обещание послушания."
+msgstr "The scales before an order are a forecast, not a promise of obedience."

@@ -44,3 +44,5 @@ Follow-up: short hover skips scales calculation entirely, and dream tutorial alw
 
 ## VIS-TEACH-07: first order and actual vote contrast
 Use exact first-order revision, one optional feedback per first order; pending never credits stale vote, separate refusal, hesitation, matching, independent. Existing 3.5s timeout and progression unchanged. Tooltip suggestion only when enabled. Dream Court and retest name a voice from captured ballot (fallback recorded decisive/top voice only), not a new tally. Review hint only after actual first Court completion, uses remapped key. Refusal lesson adds review hint to existing advice. No added forced lesson or Death God dialogue. Test RU/EN, rapid replacement, immediate clear, no vote, declined review, disabled tooltips, first Court missing rig, remapped review. Unity pending.
+
+Forecast follow-up: retest remains available if the Court failed, but teaching/forecast gate requires a genuinely completed Court. Retest guide explains that the scales are a forecast, not a guarantee. Tests cover success, missing Court and wrong stage. No new progression gate.

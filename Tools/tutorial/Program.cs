@@ -97,6 +97,15 @@ internal static class Program
               dreamTrace.Contains("if (_courts == 1)") &&
               dreamTrace.Contains("Controls.Name(Act.Review)"),
             "dream contrast reads captured votes and teaches remapped review after first completed Court");
+        Check(DreamTutorialChecks.MayTeachForecast(true, 1) &&
+              !DreamTutorialChecks.MayTeachForecast(true, 0) &&
+              !DreamTutorialChecks.MayTeachForecast(false, 1) &&
+              !DreamTutorialChecks.MayTeachForecast(true, -1),
+            "forecast teaching requires the retest and a completed Court");
+        Check(dreamTrace.Contains("DreamTutorialChecks.MayTeachForecast(Instance._stage == Stage.Retest, Instance._courts)") &&
+              dreamTrace.Contains("(Foreseeing ? ") &&
+              dreamTrace.Contains("Весы до приказа — прогноз, не обещание послушания."),
+            "retest forecast and its explanation share the real completed-Court gate");
         // Exercise the exact pure rule used by both dream lesson paths.
         Check(DreamTutorialChecks.MatchesOrderedDecision(true, 42u, 42u),
             "dream accepts a recorded decision for its exact order even after completion");

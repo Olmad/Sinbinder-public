@@ -72,6 +72,11 @@ namespace Sinbinder.Gameplay
         public static int KinSeal(bool occupied, bool hasKin, bool pairStands)
             => pairStands ? 2 : occupied && hasKin ? 1 : 0;
 
+        // Forecasting was taught by the Court. A failed cinematic is not
+        // a completed lesson; the retest itself must remain possible.
+        public static bool MayTeachForecast(bool retest, int completedCourts)
+            => retest && completedCourts > 0;
+
         public enum FirstOrderReading { Pending, Matching, Refused, Hesitating, Independent }
 
         // A learning prompt is not evidence of execution. Only the exact

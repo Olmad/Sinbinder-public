@@ -94,7 +94,8 @@ namespace Sinbinder.Gameplay
         /// целится приказом, весы над воином отвечают до щелчка. До суда — нет: там весы
         /// ещё никто не объяснил.
         /// </summary>
-        public static bool Foreseeing => Instance != null && Instance._stage == Stage.Retest;
+        public static bool Foreseeing => Instance != null &&
+            DreamTutorialChecks.MayTeachForecast(Instance._stage == Stage.Retest, Instance._courts);
 
         /// <summary>Поднятый — для прогона.</summary>
         public Warrior Zombie => _zombie;
@@ -391,7 +392,8 @@ namespace Sinbinder.Gameplay
                         () => !Picked()
                             ? (Loc.T("ЛКМ"), Loc.T("Убийц больше нет.") + "\n" + Loc.F("Щёлкните по {0} — выделить.", Whom()))
                             : (Loc.T("ПКМ"), Loc.T("Тот же приказ: правой кнопкой — по рычагу.")
-                                  + "\n" + Loc.T("Убийц рядом больше нет. Что решит душа теперь?")),
+                                  + "\n" + Loc.T("Убийц рядом больше нет. Что решит душа теперь?")
+                                  + (Foreseeing ? "\n" + Loc.T("Весы до приказа — прогноз, не обещание послушания.") : "")),
                         () => _stage != Stage.Retest || LeverOrderedSinceMark());
                     break;
                 case Stage.Fallen:
