@@ -49,3 +49,5 @@ Forecast follow-up: retest remains available if the Court failed, but teaching/f
 
 ## VIS-JOURNAL-08: outcome entries
 Order ending is written after actual clear with exact revision and only for visible player warrior; no repeat from cleared command. Accepted loot after normal memory/deed work produces a factual entry, using same classifier as receipt. No journal spam from raw hits or rescue duplication: existing Bodyguard writes interceptions and credit notices. No new gameplay side effects or changes to replay narrative. Unity pending; check 15 units, repeated loot/refusal, fog, no log setting, missing log, arrival/block/target lost.
+
+Follow-up: live journal only autoscrolls when already at the bottom (or first entry / pending same-frame follow). Reading above the live edge no longer explicitly jumps to bottom. Hidden or disabled journal is not raycast-interactive. Existing 200-entry display retention and history unchanged; Unity test must check layout-induced scroll movement, long lists, same-frame bursts and toggling clarity. No claim of pixel-exact anchoring when old entries are trimmed.

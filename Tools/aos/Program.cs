@@ -27,6 +27,13 @@ internal static class Program
               ExecutionJournal.LootEffect(0, true) == ObservedEffect.EquipmentCollected &&
               ExecutionJournal.LootEffect(3, true) == ObservedEffect.MixedLootCollected,
             "journal and receipt classify only actually accepted loot");
+        Check(ExecutionJournal.FollowLatest(true, false, 1f) &&
+              ExecutionJournal.FollowLatest(false, true, 0.6f) &&
+              ExecutionJournal.FollowLatest(false, false, 0.02f) &&
+              !ExecutionJournal.FollowLatest(false, false, 0.6f) &&
+              !ExecutionJournal.FollowLatest(false, false, float.NaN) &&
+              !ExecutionJournal.FollowLatest(false, false, float.PositiveInfinity),
+            "journal follows the live edge only, preserving deliberate upward reading");
         var end = new OrderEndObservation();
         Check(end.Read(1u, false) == OrderEnd.None, "no fabricated order ending");
         Check(OrderEndObservation.Movement(true, true) == OrderEnd.ReachedPoint &&
@@ -255,6 +262,11 @@ internal static class Program
               liveJournal.Contains("AOS.ExecutionJournal.LootEffect(gold, !string.IsNullOrEmpty(equipment))") &&
               liveJournal.Contains("Gameplay.FogOfWar.Hides(warrior)"),
             "journal shows actual loot and keeps visibility guard");
+        Check(liveJournal.Contains("AOS.ExecutionJournal.FollowLatest(_shown.Count == 0, _scrollDue,") &&
+              liveJournal.Contains("_scrollDue = follow;") &&
+              liveJournal.Contains("bool on = _wanted && Core.Transparency.Shows(Core.Clarity.Log) && !Modal.Any") &&
+              liveJournal.Contains("_group.blocksRaycasts = on;"),
+            "live journal uses tested follow policy and hidden log does not intercept input");
         // Exercise actual advice formatting and the production localization parser.
         string adviceRoot = args.Length > 0 ? args[0] : ".";
         string adviceSource = File.ReadAllText(Path.Combine(adviceRoot, "Assets/Scripts/UI/AOSDecisionAdvice.cs"));

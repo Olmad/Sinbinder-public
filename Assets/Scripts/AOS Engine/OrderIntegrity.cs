@@ -165,6 +165,12 @@ namespace Sinbinder.AOS
     // not CanLoot, the decision or the requested interaction.
     public static class ExecutionJournal
     {
+        // At the live edge, new entries follow automatically. A reader
+        // above that edge owns the scroll position.
+        public static bool FollowLatest(bool firstEntry, bool pendingFollow, float normalized)
+            => firstEntry || pendingFollow ||
+                (!float.IsNaN(normalized) && !float.IsInfinity(normalized) && normalized <= 0.025f);
+
         public static ObservedEffect LootEffect(int gold, bool equipment)
             => gold > 0 ? (equipment ? ObservedEffect.MixedLootCollected : ObservedEffect.GoldCollected)
                 : equipment ? ObservedEffect.EquipmentCollected : ObservedEffect.None;

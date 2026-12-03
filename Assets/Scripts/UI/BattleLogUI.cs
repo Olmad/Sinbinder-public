@@ -69,9 +69,11 @@ namespace Sinbinder.UI
                 if (_group == null) _group = gameObject.AddComponent<CanvasGroup>();
             }
 
-            bool on = _wanted && !Modal.Any
+            bool on = _wanted && Core.Transparency.Shows(Core.Clarity.Log) && !Modal.Any
                    && !(Letterbox.Instance != null && Letterbox.Instance.Covering);
             _group.alpha = on ? 1f : 0f;
+            _group.blocksRaycasts = on;
+            _group.interactable = on;
 
             if (_scrollDue) { _scrollDue = false; Bottom(); }
         }
@@ -181,6 +183,8 @@ namespace Sinbinder.UI
             // журнала не видит — но и не теряет его насовсем.
             if (!Core.Transparency.Shows(Core.Clarity.Log)) return;
 
+            bool follow = AOS.ExecutionJournal.FollowLatest(_shown.Count == 0, _scrollDue,
+                _scroll != null ? _scroll.verticalNormalizedPosition : 0f);
             _shown.Add(text);
             if (_shown.Count > _keep) _shown.RemoveRange(0, _shown.Count - _keep);
 
@@ -198,7 +202,7 @@ namespace Sinbinder.UI
             // Canvas.ForceUpdateCanvases — пересборку всех холстов сцены с полосками над
             // каждой головой. На поле в 400 строка журнала стоила ~20 мс, а строк в бою —
             // десятки в секунду (замер 27.10, TugBench).
-            _scrollDue = true;
+            _scrollDue = follow;
         }
 
         // Write after the command was cleared or after the actual transfer.
