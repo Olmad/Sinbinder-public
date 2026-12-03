@@ -21,6 +21,19 @@ internal static class Program
 
     private static int Main(string[] args)
     {
+        var end = new OrderEndObservation();
+        Check(end.Read(1u, false) == OrderEnd.None, "no fabricated order ending");
+        Check(OrderEndObservation.Movement(true, true) == OrderEnd.ReachedPoint &&
+              OrderEndObservation.Movement(false, true) == OrderEnd.NoPassage &&
+              OrderEndObservation.Movement(false, false) == OrderEnd.StoppedShort,
+            "arrival, blocked passage and short stop remain separate");
+        end.Record(10u, OrderEnd.ReachedPoint);
+        Check(end.Read(10u, true) == OrderEnd.None && end.Read(11u, false) == OrderEnd.ReachedPoint,
+            "order receipt visible only after its clear");
+        Check(end.Read(12u, true) == OrderEnd.None && end.Read(13u, false) == OrderEnd.None,
+            "new order or subsequent cancellation cannot reuse old completion");
+        end.Record(uint.MaxValue, OrderEnd.TargetUnavailable);
+        Check(end.Read(0u, false) == OrderEnd.TargetUnavailable, "revision wrap retains exact cleared order");
         var observation = new ExecutionObservation<ActionType>();
         Check(observation.Current(1u, ActionType.SaveAlly) == ExecutionAttempt.None &&
               observation.LastEffect == ObservedEffect.None, "no fabricated attempt or result before voting");
@@ -211,6 +224,13 @@ internal static class Program
               wrapperReview.Contains("ObserveEffect(gold > 0") &&
               wrapperReview.Contains("bool guarding = Bodyguard.GuardForRescue(best, _warrior)"),
             "wrapper records attempts and accepted loot through real executor");
+        Check(wrapperReview.Contains("FinishObservedOrder(OrderEndObservation.Movement(moveReached, moveBlocked))") &&
+              wrapperReview.Contains("FinishObservedOrder(OrderEndObservation.Movement(attackMoveReached, attackMoveBlocked))") &&
+              wrapperReview.Contains("OrderEnd.TargetDown : OrderEnd.TargetUnavailable"),
+            "real order executor distinguishes reached, blocked, short and missing target");
+        string liveJournal = File.ReadAllText(Path.Combine(reviewRoot, "Assets/Scripts/UI/BattleLogUI.cs"));
+        Check(liveJournal.Contains("PhraseGenerator.DecisionLogLine(warrior, context, decision)"),
+            "live vote journal does not claim completed actions");
         // Exercise actual advice formatting and the production localization parser.
         string adviceRoot = args.Length > 0 ? args[0] : ".";
         string adviceSource = File.ReadAllText(Path.Combine(adviceRoot, "Assets/Scripts/UI/AOSDecisionAdvice.cs"));

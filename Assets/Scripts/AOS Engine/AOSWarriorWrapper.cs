@@ -20,6 +20,16 @@ namespace Sinbinder.AOS
         public ActionType LastDecision { get; private set; }
 
         private readonly ExecutionObservation<ActionType> _execution = new();
+        private readonly OrderEndObservation _orderEnd = new();
+        public OrderEnd LastOrderEnd => _warrior == null ? OrderEnd.None :
+            _orderEnd.Read(_warrior.CommandRevision, _warrior.HasCommand);
+
+        private void FinishObservedOrder(OrderEnd end)
+        {
+            if (_warrior.Team == Team.Player)
+                _orderEnd.Record(_warrior.CommandRevision, end);
+            _warrior.ClearCommand();
+        }
         public ExecutionAttempt LatestAttempt => _warrior == null ? ExecutionAttempt.None :
             _execution.Current(_warrior.CommandRevision, LastDecision);
         public ObservedEffect LastObservedEffect => _execution.LastEffect;
@@ -457,6 +467,8 @@ namespace Sinbinder.AOS
                             }
                             // Деяние за убийство — когда клинок дойдёт (AutoAttack.Land).
                             if (reach) autoAttack.ForceAttack(dmg);
+                            NoteAttempt(ActionType.ObeyCommand, reach ? ExecutionAttempt.AttackRequested :
+                                mover != null ? ExecutionAttempt.MoveRequested : ExecutionAttempt.NoMover);
                             return;
                         }
 
@@ -468,8 +480,11 @@ namespace Sinbinder.AOS
                             return;
                         }
                     }
-                    // Цель мертва или исчезла: приказ выполнен, снимаем.
-                    _warrior.ClearCommand();
+                    // A vanished target is not proof of its death or of this warrior's kill.
+                    var endedTarget = cmd.Target != null ? cmd.Target.GetComponent<Damageable>() : null;
+                    var endedStructure = cmd.Target != null ? cmd.Target.GetComponentInParent<Sturdy>() : null;
+                    FinishObservedOrder((endedTarget != null && endedTarget.IsDead) ||
+                        (endedStructure != null && endedStructure.Broken) ? OrderEnd.TargetDown : OrderEnd.TargetUnavailable);
                     break;
 
                 // Отход исполняется тем же движением, что и обычный переход:
@@ -482,9 +497,10 @@ namespace Sinbinder.AOS
                     // в предмете или за толпой (22 октября: такие приказы висели
                     // вечно и выводили воина из жизни лагеря — «со временем всё
                     // замирает», отзыв автора п. 16).
-                    if (Vector3.Distance(transform.position, cmd.Point) < 1.5f
-                        || (Time.time - cmd.IssuedAt > 1f && (moveBlocked || (mover != null && mover.Arrived))))
-                        _warrior.ClearCommand();
+                    bool moveReached = Vector3.Distance(transform.position, cmd.Point) < 1.5f;
+                    if (moveReached || (Time.time - cmd.IssuedAt > 1f && (moveBlocked || (mover != null && mover.Arrived))))
+                        FinishObservedOrder(OrderEndObservation.Movement(moveReached, moveBlocked));
+                    else NoteAttempt(ActionType.ObeyCommand, mover != null ? ExecutionAttempt.MoveRequested : ExecutionAttempt.NoMover);
                     break;
 
                 // Патруль: туда и обратно, пока не снимут. Драка по дороге —
@@ -492,6 +508,7 @@ namespace Sinbinder.AOS
                 case CommandKind.Patrol:
                     var leg = cmd.Back ? cmd.From : cmd.Point;
                     OrderedMove(mover, leg, 1.5f);
+                    NoteAttempt(ActionType.ObeyCommand, mover != null ? ExecutionAttempt.MoveRequested : ExecutionAttempt.NoMover);
                     if (Vector3.Distance(transform.position, leg) < 1.5f) _warrior.TurnPatrol();
                     break;
 
@@ -499,13 +516,15 @@ namespace Sinbinder.AOS
                 // и удар приказ исполняет (DecisionContext.SatisfiedBy).
                 case CommandKind.AttackMove:
                     bool attackMoveBlocked = OrderedMove(mover, cmd.Point, 1.5f);
-                    if (Vector3.Distance(transform.position, cmd.Point) < 1.5f
-                        || (Time.time - cmd.IssuedAt > 1f && (attackMoveBlocked || (mover != null && mover.Arrived))))
-                        _warrior.ClearCommand();
+                    bool attackMoveReached = Vector3.Distance(transform.position, cmd.Point) < 1.5f;
+                    if (attackMoveReached || (Time.time - cmd.IssuedAt > 1f && (attackMoveBlocked || (mover != null && mover.Arrived))))
+                        FinishObservedOrder(OrderEndObservation.Movement(attackMoveReached, attackMoveBlocked));
+                    else NoteAttempt(ActionType.ObeyCommand, mover != null ? ExecutionAttempt.MoveRequested : ExecutionAttempt.NoMover);
                     break;
 
                 case CommandKind.Hold:
                     if (mover != null) mover.Stop();
+                    NoteAttempt(ActionType.ObeyCommand, mover != null ? ExecutionAttempt.StopRequested : ExecutionAttempt.NoMover);
                     break;
 
                 case CommandKind.Defend:
@@ -521,7 +540,9 @@ namespace Sinbinder.AOS
         /// </summary>
         private void ExecuteDefenseAtPost()
         {
-            GetComponent<UnitMover>()?.Stop();
+            var defenderMover = GetComponent<UnitMover>();
+            defenderMover?.Stop();
+            NoteAttempt(LastDecision, defenderMover != null ? ExecutionAttempt.StopRequested : ExecutionAttempt.NoMover);
             var aa = GetComponent<AutoAttack>();
             if (aa == null || CombatManager.Instance == null) return;
 
@@ -537,7 +558,11 @@ namespace Sinbinder.AOS
                     closestDistance = distance;
                 }
             }
-            if (closest != null) aa.ForceAttack(closest);
+            if (closest != null)
+            {
+                aa.ForceAttack(closest);
+                NoteAttempt(LastDecision, ExecutionAttempt.AttackRequested);
+            }
         }
 
         /// <summary>Кто позвал на себя и на чей зов этот воин повёлся. Пусто — никто.</summary>

@@ -121,7 +121,7 @@ namespace Sinbinder.UI
             // журнал выдал бы, где он и что задумал.
             if (warrior == null || Gameplay.FogOfWar.Hides(warrior)) return;
 
-            string line = AOS.PhraseGenerator.LogLine(warrior, context, decision);
+            string line = AOS.PhraseGenerator.DecisionLogLine(warrior, context, decision);
 
             if (_last.TryGetValue(warrior, out var was)
                 && was.Line == line && Time.time - was.At < Repeat) return;

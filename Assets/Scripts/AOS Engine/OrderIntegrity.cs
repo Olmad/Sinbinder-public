@@ -206,6 +206,29 @@ namespace Sinbinder.AOS
         }
     }
 
+    public enum OrderEnd { None, ReachedPoint, NoPassage, StoppedShort, TargetDown, TargetUnavailable }
+
+    public sealed class OrderEndObservation
+    {
+        private uint _revision;
+        private OrderEnd _end;
+
+        public void Record(uint revision, OrderEnd end)
+        {
+            _revision = revision;
+            _end = end;
+        }
+
+        // A new command invalidates the old ending. Clearing the recorded
+        // command increments its revision once; remain visible after later
+        // autonomous votes, but never attach it to a different order.
+        public OrderEnd Read(uint revision, bool hasCommand)
+            => !hasCommand && unchecked(_revision + 1u) == revision ? _end : OrderEnd.None;
+
+        public static OrderEnd Movement(bool reached, bool blocked)
+            => reached ? OrderEnd.ReachedPoint : blocked ? OrderEnd.NoPassage : OrderEnd.StoppedShort;
+    }
+
     public enum GroupOrderState { Unordered, Pending, Matching, Independent, Hesitating, Blocked, Refused }
 
     public static class OrderIntegrity

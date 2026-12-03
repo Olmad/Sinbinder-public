@@ -448,6 +448,7 @@ namespace Sinbinder.UI
             Flame(soul);
 
             var wrapper = who.GetComponent<AOSWarriorWrapper>();
+            string ended = wrapper != null ? WarriorTooltipUI.OrderEndWord(wrapper.LastOrderEnd) : "";
             bool historical = false;
             bool canReviewOrder = wrapper != null &&
                 wrapper.TryGetOrderReview(out _, out historical);
@@ -492,7 +493,7 @@ namespace Sinbinder.UI
             // not the warrior's present autonomous intention.
             if (!who.HasCommand && context.HasCommand)
             {
-                Voice(null, Loc.T("Приказ завершён или снят"),
+                Voice(null, string.IsNullOrEmpty(ended) ? Loc.T("Приказ завершён или снят") : ended,
                     Loc.T("Ожидаем самостоятельного решения"), Faint, 27);
                 Order(Loc.T("Приказа нет"), "", false);
                 return;
@@ -514,7 +515,7 @@ namespace Sinbinder.UI
                     choice, reason, Bone, 27);
                 string voice = string.IsNullOrEmpty(decision.TopModule)
                     ? "" : Loc.F("Сильнейший голос: {0}", VoiceName(decision.TopModule, soul));
-                Order(Loc.T("Приказа нет"), voice, false);
+                Order(string.IsNullOrEmpty(ended) ? Loc.T("Приказа нет") : ended, voice, false);
                 return;
             }
 
@@ -536,8 +537,8 @@ namespace Sinbinder.UI
             {
                 // Середина зоны не пустует (разбор кадра 1 октября): крупно —
                 // что он делает, тише — что в нём сейчас никто не спорит.
-                string doing = PhraseGenerator.Doing(decision.Action);
-                Voice(null, string.IsNullOrEmpty(doing) ? "" : char.ToUpper(doing[0]) + doing.Substring(1),
+                string doing = WarriorTooltipUI.AttemptWord(wrapper.LatestAttempt);
+                Voice(null, string.IsNullOrEmpty(doing) ? Loc.T("Выбрано подчинение") : char.ToUpper(doing[0]) + doing.Substring(1),
                       Loc.T("В голосовании победило подчинение."), Muted, 30);
                 Order(Loc.T("Выбрано подчинение"),
                       Grammar.For(who.Gender, Loc.T("решил послушаться")), true);

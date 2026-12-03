@@ -277,6 +277,8 @@ namespace Sinbinder.UI
                         _text.text += "\n" + Core.Loc.T("Решение совпало с приказом по собственной воле.");
                     }
                 }
+                string orderEnd = wrapper != null ? OrderEndWord(wrapper.LastOrderEnd) : "";
+                if (!string.IsNullOrEmpty(orderEnd)) _text.text += "\n" + orderEnd;
                 // The attempt belongs to the current vote only; the last factual
                 // effect is separately labelled and can predate that vote.
                 if (warrior.Team == Team.Player && wrapper != null)
@@ -336,7 +338,20 @@ namespace Sinbinder.UI
         /// на жёлтом Уныния белый текст и цветные имена голосов в строке весов не читались
         /// (кадр лагеря 06.11). Теперь фон лишь чуть тронут этим цветом.
         /// </summary>
-        private static string AttemptWord(ExecutionAttempt attempt)
+        internal static string OrderEndWord(OrderEnd end)
+        {
+            switch (end)
+            {
+                case OrderEnd.ReachedPoint: return Core.Loc.T("Приказ завершён: точка достигнута.");
+                case OrderEnd.NoPassage: return Core.Loc.T("Приказ снят: нет прохода.");
+                case OrderEnd.StoppedShort: return Core.Loc.T("Приказ снят: остановился до цели.");
+                case OrderEnd.TargetDown: return Core.Loc.T("Приказ завершён: цель повержена.");
+                case OrderEnd.TargetUnavailable: return Core.Loc.T("Приказ снят: цель недоступна.");
+                default: return "";
+            }
+        }
+
+        internal static string AttemptWord(ExecutionAttempt attempt)
         {
             switch (attempt)
             {

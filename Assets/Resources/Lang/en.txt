@@ -18055,3 +18055,43 @@ msgstr "Outcome of this decision: {0}."
 #: UI/WarriorTooltipUI.cs
 msgid "Результат прошлого решения: {0}."
 msgstr "Outcome of a previous decision: {0}."
+
+
+#: UI/WarriorTooltipUI.cs, AOS Engine/PhraseGenerator.cs
+msgid "Приказ завершён: точка достигнута."
+msgstr "Order ended: destination reached."
+
+
+#: UI/WarriorTooltipUI.cs, AOS Engine/PhraseGenerator.cs
+msgid "Приказ снят: нет прохода."
+msgstr "Order cleared: no passage."
+
+
+#: UI/WarriorTooltipUI.cs, AOS Engine/PhraseGenerator.cs
+msgid "Приказ снят: остановился до цели."
+msgstr "Order cleared: stopped short of the destination."
+
+
+#: UI/WarriorTooltipUI.cs, AOS Engine/PhraseGenerator.cs
+msgid "Приказ завершён: цель повержена."
+msgstr "Order ended: target defeated."
+
+
+#: UI/WarriorTooltipUI.cs, AOS Engine/PhraseGenerator.cs
+msgid "Приказ снят: цель недоступна."
+msgstr "Order cleared: target unavailable."
+
+
+#: UI/WarriorTooltipUI.cs, AOS Engine/PhraseGenerator.cs
+msgid "{0}: колеблется."
+msgstr "{0}: hesitating."
+
+
+#: UI/WarriorTooltipUI.cs, AOS Engine/PhraseGenerator.cs
+msgid "{0}: отказ от приказа; выбор души — «{1}»."
+msgstr "{0}: order refused; soul's choice: “{1}.”"
+
+
+#: UI/WarriorTooltipUI.cs, AOS Engine/PhraseGenerator.cs
+msgid "{0}: выбор души — «{1}»."
+msgstr "{0}: soul's choice: “{1}.”"
