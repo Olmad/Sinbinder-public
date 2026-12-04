@@ -235,35 +235,38 @@ namespace Sinbinder.UI
             if (_groupLine != null) _groupLine.text = "";
             if (all.Count < 2) return;
 
-            Set(_voicesTitle, Grammar.For(shown.Gender,
-                Loc.F("Выбрано {0} · что тянет его", Many(all.Count))), Bone);
-            if (_craftLine != null && Disagrees(shown))
-                _craftLine.text = Grammar.For(shown.Gender, Loc.T("громче всех не согласен"));
+            Set(_voicesTitle, Loc.F("Выбрано {0} · для Суда выберите одного", Many(all.Count)), Bone);
 
             var odd = new System.Collections.Generic.List<string>();
-            int decided = 0;
-            int pending = 0;
-            int unordered = 0;
+            int decided = 0, pending = 0, unordered = 0, independent = 0;
             foreach (var w in all)
             {
                 if (w == shown) continue;
                 var d = w.GetComponent<AOSWarriorWrapper>();
-                // No order, awaiting AOS, and a completed verdict are distinct
-                // states. A verdict alone does not prove physical execution.
-                if (!w.HasCommand)
-                    unordered++;
-                else if (d == null || !d.HasCurrentCommandDecision)
-                    pending++;
-                else if (Disagrees(w))
-                    odd.Add(Loc.F("{0} {1}", Loc.Name(w.DisplayName),
-                        d.LastDecisionDetail.Hesitated ? Grammar.For(w.Gender, Loc.T("медлит"))
-                                                       : PhraseGenerator.Doing(d.LastDecisionDetail.Action).ToLowerInvariant()));
-                else decided++;
+                switch (GroupState(w, d))
+                {
+                    case GroupOrderState.Blocked:
+                        odd.Add(Loc.F("{0}: нет прохода", Loc.Name(w.DisplayName)));
+                        break;
+                    case GroupOrderState.Refused:
+                        odd.Add(Loc.F("{0}: {1}", Loc.Name(w.DisplayName),
+                            PhraseGenerator.Doing(d.LastDecisionDetail.Action).ToLowerInvariant()));
+                        break;
+                    case GroupOrderState.Hesitating:
+                        odd.Add(Loc.F("{0} {1}", Loc.Name(w.DisplayName),
+                            Grammar.For(w.Gender, Loc.T("медлит"))));
+                        break;
+                    case GroupOrderState.Pending: pending++; break;
+                    case GroupOrderState.Matching: decided++; break;
+                    case GroupOrderState.Independent: independent++; break;
+                    case GroupOrderState.Unordered: unordered++; break;
+                }
             }
 
             if (pending > 0) odd.Add(Loc.F("ещё {0} — ожидают решения", Many(pending)));
-            // Автор, 16.11: «верни старые» — без приказа и согласные снова «в строю».
-            // Ожидающие решения AOS по-прежнему отдельно: приказ отдан, голоса ещё не сказали.
+            if (independent > 0) odd.Add(Loc.F("ещё {0} — решают сами", Many(independent)));
+            // Author 16.11: preserve the established calm group wording.
+            // It is a summary of the formation, not a claim of execution.
             int calm = unordered + decided;
             if (calm > 0) odd.Add(Loc.F("ещё {0} — в строю", Many(calm)));
             if (_groupLine != null)
@@ -273,12 +276,13 @@ namespace Sinbinder.UI
             }
         }
 
-        /// <summary>Отказал или колеблется — не согласен с приказом.</summary>
-        private static bool Disagrees(Warrior w)
+        private static GroupOrderState GroupState(Warrior w, AOSWarriorWrapper d)
         {
-            var d = w.GetComponent<AOSWarriorWrapper>();
-            if (d == null || !d.HasCurrentCommandDecision) return false;
-            return d.LastDecisionDetail.RefusedCommand || d.LastDecisionDetail.Hesitated;
+            bool current = d != null && d.HasCurrentCommandDecision;
+            return OrderIntegrity.GroupState(w.HasCommand, d != null && d.OrderBlocked, current,
+                current && d.LastDecisionDetail.RefusedCommand,
+                current && d.LastDecisionDetail.Hesitated,
+                current && AOSDecisionAdvice.Fulfilled(d.LastDecisionDetail, d.LastContext));
         }
 
         /// <summary>Сколько — словом: «пятеро», «один». Чисел о душах нет (42-INTERFACE §2).</summary>
@@ -352,19 +356,15 @@ namespace Sinbinder.UI
         /// </summary>
         private static Warrior Current()
         {
-            Warrior first = null, hesitant = null;
+            Warrior best = null;
+            int priority = -1;
             foreach (var w in Picked())
             {
-                var d = w.GetComponent<AOSWarriorWrapper>();
-                if (d != null && d.HasCurrentCommandDecision)
-                {
-                    if (d.LastDecisionDetail.RefusedCommand) return w;
-                    if (hesitant == null && d.LastDecisionDetail.Hesitated) hesitant = w;
-                }
-                if (first == null) first = w;
+                var state = GroupState(w, w.GetComponent<AOSWarriorWrapper>());
+                int rank = OrderIntegrity.GroupPriority(state);
+                if (rank > priority) { best = w; priority = rank; }
             }
-            if (hesitant != null) return hesitant;
-            if (first != null) return first;
+            if (best != null) return best;
 
             var manager = SelectionManager.Instance;
             if (manager == null) return null;
@@ -388,7 +388,7 @@ namespace Sinbinder.UI
             {
                 if (unit == null) continue;
                 var w = unit.GetComponentInParent<Warrior>();
-                if (w == null || w is SinbinderPlayer || list.Contains(w)) continue;
+                if (w == null || w is SinbinderPlayer || w.IsDead || w.Team != Team.Player || list.Contains(w)) continue;
                 list.Add(w);
             }
             return list;
@@ -448,6 +448,7 @@ namespace Sinbinder.UI
             Flame(soul);
 
             var wrapper = who.GetComponent<AOSWarriorWrapper>();
+            string ended = wrapper != null ? WarriorTooltipUI.OrderEndWord(wrapper.LastOrderEnd) : "";
             bool historical = false;
             bool canReviewOrder = wrapper != null &&
                 wrapper.TryGetOrderReview(out _, out historical);
@@ -471,7 +472,7 @@ namespace Sinbinder.UI
             if (wrapper.OrderBlocked)
             {
                 Voice(null, Loc.T("Нет прохода"), Loc.T("Воин принял приказ, но не может добраться."), Faint, 27);
-                Order(Loc.T("Нет прохода"), "", true);
+                Order(string.IsNullOrEmpty(ended) ? Loc.T("Нет прохода") : ended, "", true);
                 return;
             }
 
@@ -492,7 +493,7 @@ namespace Sinbinder.UI
             // not the warrior's present autonomous intention.
             if (!who.HasCommand && context.HasCommand)
             {
-                Voice(null, Loc.T("Приказ завершён или снят"),
+                Voice(null, string.IsNullOrEmpty(ended) ? Loc.T("Приказ завершён или снят") : ended,
                     Loc.T("Ожидаем самостоятельного решения"), Faint, 27);
                 Order(Loc.T("Приказа нет"), "", false);
                 return;
@@ -514,7 +515,9 @@ namespace Sinbinder.UI
                     choice, reason, Bone, 27);
                 string voice = string.IsNullOrEmpty(decision.TopModule)
                     ? "" : Loc.F("Сильнейший голос: {0}", VoiceName(decision.TopModule, soul));
-                Order(Loc.T("Приказа нет"), voice, false);
+                string evidence = WarriorTooltipUI.CurrentEvidence(wrapper);
+                Order(string.IsNullOrEmpty(ended) ? Loc.T("Приказа нет") : ended,
+                    TooltipViewportFit.FirstNonempty(evidence, voice), false);
                 return;
             }
 
@@ -523,9 +526,10 @@ namespace Sinbinder.UI
             if (ordered && wrapper.LastWhisperCompelled)
             {
                 Voice(null, Loc.T("Поддался шёпоту"),
-                    Loc.T("Голоса души спорили, но уговор изменил поступок."), Bone, 27);
+                    Loc.T("Голоса души спорили, но уговор изменил решение."), Bone, 27);
+                string attempt = WarriorTooltipUI.AttemptWord(wrapper.LatestAttempt);
                 Order(Loc.T("Согласился исполнить приказ"),
-                    Loc.T("Шёпот действует только на этот приказ."), true);
+                    string.IsNullOrEmpty(attempt) ? Loc.T("Шёпот действует только на этот приказ.") : attempt, true);
                 return;
             }
 
@@ -536,8 +540,8 @@ namespace Sinbinder.UI
             {
                 // Середина зоны не пустует (разбор кадра 1 октября): крупно —
                 // что он делает, тише — что в нём сейчас никто не спорит.
-                string doing = PhraseGenerator.Doing(decision.Action);
-                Voice(null, string.IsNullOrEmpty(doing) ? "" : char.ToUpper(doing[0]) + doing.Substring(1),
+                string doing = WarriorTooltipUI.AttemptWord(wrapper.LatestAttempt);
+                Voice(null, string.IsNullOrEmpty(doing) ? Loc.T("Выбрано подчинение") : char.ToUpper(doing[0]) + doing.Substring(1),
                       Loc.T("В голосовании победило подчинение."), Muted, 30);
                 Order(Loc.T("Выбрано подчинение"),
                       Grammar.For(who.Gender, Loc.T("решил послушаться")), true);
@@ -553,7 +557,8 @@ namespace Sinbinder.UI
                 Voice(null, Loc.T("Сам выбрал: ") + doing,
                     PhraseGenerator.Reason(who, context, decision), Bone, 27);
                 Order(Loc.T("Решение совпало с приказом"),
-                    Loc.T("Его собственное решение совпало с приказом."), true);
+                    TooltipViewportFit.FirstNonempty(WarriorTooltipUI.CurrentEvidence(wrapper),
+                        Loc.T("Его собственное решение совпало с приказом.")), true);
                 return;
             }
 

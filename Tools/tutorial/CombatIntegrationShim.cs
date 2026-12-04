@@ -205,7 +205,12 @@ namespace Sinbinder.AOS
             Battles.Add((result, survivors.ToArray()));
     }
 
-    internal sealed class AOSWarriorWrapper : MonoBehaviour { public void MarkStruck() { } }
+    internal sealed class AOSWarriorWrapper : MonoBehaviour
+    {
+        public void MarkStruck() { }
+        public List<ObservedEffect> Observed { get; } = new();
+        public void ObserveEffect(ObservedEffect effect, ulong origin = 0) => Observed.Add(effect);
+    }
 
     internal enum EmotionType { Calm, Joy, Fear, Anger, Sadness, Disgust, Surprise, Hope }
 

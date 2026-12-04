@@ -74,6 +74,38 @@ internal static class Program
               !contextSource.Contains("case \"Move\""),
             "dream calls obedience only what the engine's order accepts, never a free Flee/Attack");
 
+        Check(DreamTutorialChecks.ReadFirstOrder(false, true, true, true) ==
+              DreamTutorialChecks.FirstOrderReading.Pending &&
+              DreamTutorialChecks.ReadFirstOrder(true, true, true, false) ==
+              DreamTutorialChecks.FirstOrderReading.Hesitating &&
+              DreamTutorialChecks.ReadFirstOrder(true, true, false, true) ==
+              DreamTutorialChecks.FirstOrderReading.Refused &&
+              DreamTutorialChecks.ReadFirstOrder(true, false, false, true) ==
+              DreamTutorialChecks.FirstOrderReading.Matching &&
+              DreamTutorialChecks.ReadFirstOrder(true, false, false, false) ==
+              DreamTutorialChecks.FirstOrderReading.Independent,
+            "first order teaching never borrows a stale verdict and separates hesitation from refusal");
+        Check(dreamTrace.Contains("_firstOrderRevision = _zombie.CommandRevision;") &&
+              dreamTrace.Contains("_firstOrderRevision, mind.LastDecisionCommandRevision") &&
+              dreamTrace.Contains("if (ordered && !_firstOrderExplained) ExplainFirstOrder();") &&
+              dreamTrace.Contains("if (reading == DreamTutorialChecks.FirstOrderReading.Pending) return;") &&
+              dreamTrace.Contains("Достигнута ли цель — смотрите в мире."),
+            "first order feedback is optional exact-vote evidence, not a completion claim");
+        Check(dreamTrace.Contains("SoulCourt.Loudest(_zombie, d, c, originalVotes)") &&
+              !dreamTrace.Contains("SoulCourt.Loudest(_zombie, d, c);") &&
+              dreamTrace.Contains("StartCoroutine(Contrast(mind.LastDecisionDetail, mind.LastContext, Ballot(mind)));") &&
+              dreamTrace.Contains("if (_courts == 1)") &&
+              dreamTrace.Contains("Controls.Name(Act.Review)"),
+            "dream contrast reads captured votes and teaches remapped review after first completed Court");
+        Check(DreamTutorialChecks.MayTeachForecast(true, 1) &&
+              !DreamTutorialChecks.MayTeachForecast(true, 0) &&
+              !DreamTutorialChecks.MayTeachForecast(false, 1) &&
+              !DreamTutorialChecks.MayTeachForecast(true, -1),
+            "forecast teaching requires the retest and a completed Court");
+        Check(dreamTrace.Contains("DreamTutorialChecks.MayTeachForecast(Instance._stage == Stage.Retest, Instance._courts)") &&
+              dreamTrace.Contains("(Foreseeing ? ") &&
+              dreamTrace.Contains("Весы до приказа — прогноз, не обещание послушания."),
+            "retest forecast and its explanation share the real completed-Court gate");
         // Exercise the exact pure rule used by both dream lesson paths.
         Check(DreamTutorialChecks.MatchesOrderedDecision(true, 42u, 42u),
             "dream accepts a recorded decision for its exact order even after completion");
@@ -453,6 +485,20 @@ internal static class Program
 
         // Source-linked AOS explanation viewport fitting: the *real* Unity
         // tooltip uses this solver, not a duplicated CI-only calculation.
+        Check(!TooltipViewportFit.ShowDetails(0f, false) &&
+              !TooltipViewportFit.ShowDetails(1.24f, false) &&
+              TooltipViewportFit.ShowDetails(1.25f, false),
+            "brief hover stays compact; deliberate dwell expands at threshold");
+        Check(TooltipViewportFit.ShowDetails(0f, true) &&
+              !TooltipViewportFit.ShowDetails(float.NaN, false) &&
+              !TooltipViewportFit.ShowDetails(float.PositiveInfinity, false) &&
+              !TooltipViewportFit.ShowDetails(-1f, false),
+            "forced tutorial detail works; invalid clocks do not expand normal hover");
+        Check(TooltipViewportFit.FirstNonempty("current result", "attempt") == "current result" &&
+              TooltipViewportFit.FirstNonempty("", "attempt") == "attempt" &&
+              TooltipViewportFit.FirstNonempty(" ", "reason") == "reason" &&
+              TooltipViewportFit.FirstNonempty(null, null) == "",
+            "compact evidence priority never consumes the fallback with empty text");
         Check(TooltipViewportFit.Scale(280f, 130f, 1280f, 720f, 12f) == 1f,
             "readable normal tooltip keeps its native scale");
         Check(TooltipViewportFit.Scale(1700f, 2000f, 1280f, 720f, 12f) < 0.35f,
@@ -476,6 +522,13 @@ internal static class Program
         }
         Check(fits, "tooltip solver keeps 256 large and small geometries within 12px margins");
         string tooltipSource = System.IO.File.ReadAllText("Assets/Scripts/UI/WarriorTooltipUI.cs");
+        Check(tooltipSource.Contains("if (changed) _hoverStarted = Time.unscaledTime;") &&
+              tooltipSource.Contains("details != _details") &&
+              tooltipSource.Contains("Pinned == warrior || tutorialNeedsAttitude || Lesson.Holding") &&
+              tooltipSource.Contains("_details = false;") &&
+              tooltipSource.Contains("(_details || current)") &&
+              tooltipSource.Contains("if (_details && warrior.Team == Team.Player && !FogOfWar.Hides(warrior))"),
+            "live tooltip resets dwell and separates detail from immediate current effects");
         Check(tooltipSource.Contains("TooltipViewportFit.Scale(width, height, Screen.width, Screen.height, margin)") &&
               tooltipSource.Contains("_nativePanelScale.x * fit") &&
               tooltipSource.Contains("_nativePanelScale.y * fit"),

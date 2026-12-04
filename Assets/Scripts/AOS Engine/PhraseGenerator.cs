@@ -108,6 +108,19 @@ namespace Sinbinder.AOS
             return string.IsNullOrEmpty(why) ? $"{name} {what}." : $"{name} {what}: {why}.";
         }
 
+        // Used by the live battle journal at VOTE time, before Execute.
+        // The historical/replay wording of LogLine is deliberately unchanged.
+        public static string DecisionLogLine(Warrior warrior, DecisionContext context, Decision decision)
+        {
+            if (warrior == null) return "";
+            string name = Loc.Name(warrior.DisplayName);
+            string reason = Reason(warrior, context, decision);
+            string line = decision.Hesitated ? Loc.F("{0}: колеблется.", name)
+                : decision.RefusedCommand ? Loc.F("{0}: отказ от приказа; выбор души — «{1}».", name, Verb(decision.Action, context))
+                : Loc.F("{0}: выбор души — «{1}».", name, Verb(decision.Action, context));
+            return string.IsNullOrEmpty(reason) ? line : line + " " + Loc.F("Причина: {0}", reason);
+        }
+
         // ---------- причина ----------
 
         /// <summary>Взвешено «от противного» и причина нашлась — причиной или голосом.</summary>

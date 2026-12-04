@@ -20,7 +20,7 @@ namespace Sinbinder.Gameplay
     {
         private const float Blocked = 0.5f;     // какая доля удара доходит до охранника
 
-        private struct Watch { public Warrior Guard; public float Until; public bool Rescue; }
+        private struct Watch { public Warrior Guard; public float Until; public bool Rescue; public ulong RescueVote; }
         // Одна награда за одну угрозу. Повторное голосование AOS каждую секунду
         // не должно производить сотни фиктивных подвигов.
         private static readonly RescueCreditGate RescueCredits = new RescueCreditGate();
@@ -74,7 +74,8 @@ namespace Sinbinder.Gameplay
                 && existing.Until > Time.time)
                 return existing.Rescue && existing.Guard == guard;
 
-            Watched[who] = new Watch { Guard = guard, Until = Time.time + seconds, Rescue = true };
+            ulong vote = guard.GetComponent<AOS.AOSWarriorWrapper>()?.ObservationToken(AOS.ActionType.SaveAlly) ?? 0;
+            Watched[who] = new Watch { Guard = guard, Until = Time.time + seconds, Rescue = true, RescueVote = vote };
             return true;
         }
 
@@ -105,6 +106,8 @@ namespace Sinbinder.Gameplay
             // protector still takes ordinary damage, but their own watch
             // cannot send the same blow back to the first warrior.
             guardBody.TakeInterceptedDamage(damage * Blocked, attacker);
+            if (w.Rescue && w.Guard != null)
+                w.Guard.GetComponent<AOS.AOSWarriorWrapper>()?.ObserveEffect(AOS.ObservedEffect.InterceptedHit, w.RescueVote);
 
             // Звать на себя — нет: только в арьергарде (28-ORDERS, «Карган разгружен»).
             if (!FogOfWar.Hides(w.Guard))

@@ -69,9 +69,11 @@ namespace Sinbinder.UI
                 if (_group == null) _group = gameObject.AddComponent<CanvasGroup>();
             }
 
-            bool on = _wanted && !Modal.Any
+            bool on = _wanted && Core.Transparency.Shows(Core.Clarity.Log) && !Modal.Any
                    && !(Letterbox.Instance != null && Letterbox.Instance.Covering);
             _group.alpha = on ? 1f : 0f;
+            _group.blocksRaycasts = on;
+            _group.interactable = on;
 
             if (_scrollDue) { _scrollDue = false; Bottom(); }
         }
@@ -121,7 +123,7 @@ namespace Sinbinder.UI
             // журнал выдал бы, где он и что задумал.
             if (warrior == null || Gameplay.FogOfWar.Hides(warrior)) return;
 
-            string line = AOS.PhraseGenerator.LogLine(warrior, context, decision);
+            string line = AOS.PhraseGenerator.DecisionLogLine(warrior, context, decision);
 
             if (_last.TryGetValue(warrior, out var was)
                 && was.Line == line && Time.time - was.At < Repeat) return;
@@ -181,6 +183,8 @@ namespace Sinbinder.UI
             // журнала не видит — но и не теряет его насовсем.
             if (!Core.Transparency.Shows(Core.Clarity.Log)) return;
 
+            bool follow = AOS.ExecutionJournal.FollowLatest(_shown.Count == 0, _scrollDue,
+                _scroll != null ? _scroll.verticalNormalizedPosition : 0f);
             _shown.Add(text);
             if (_shown.Count > _keep) _shown.RemoveRange(0, _shown.Count - _keep);
 
@@ -198,7 +202,27 @@ namespace Sinbinder.UI
             // Canvas.ForceUpdateCanvases — пересборку всех холстов сцены с полосками над
             // каждой головой. На поле в 400 строка журнала стоила ~20 мс, а строк в бою —
             // десятки в секунду (замер 27.10, TugBench).
-            _scrollDue = true;
+            _scrollDue = follow;
+        }
+
+        // Write after the command was cleared or after the actual transfer.
+        // Do not emit a line for an attempted attack, a pending movement,
+        // or each hit: the existing combat/rescue log owns those events.
+        internal void OrderEnded(Gameplay.Warrior warrior, AOS.OrderEnd end)
+        {
+            if (warrior == null || warrior.Team != Gameplay.Team.Player || Gameplay.FogOfWar.Hides(warrior)) return;
+            string line = WarriorTooltipUI.OrderEndWord(end);
+            if (!string.IsNullOrEmpty(line))
+                Write(Core.Loc.F("{0}: {1}", Core.Loc.Name(warrior.DisplayName), line));
+        }
+
+        internal void LootReceived(Gameplay.Warrior warrior, int gold, string equipment)
+        {
+            if (warrior == null || warrior.Team != Gameplay.Team.Player || Gameplay.FogOfWar.Hides(warrior)) return;
+            var effect = AOS.ExecutionJournal.LootEffect(gold, !string.IsNullOrEmpty(equipment));
+            string word = WarriorTooltipUI.EffectWord(effect);
+            if (!string.IsNullOrEmpty(word))
+                Write(Core.Loc.F("{0}: подтверждено — {1}.", Core.Loc.Name(warrior.DisplayName), word));
         }
 
         private bool _scrollDue;

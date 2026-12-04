@@ -17920,3 +17920,413 @@ msgstr "F — open the council"
 #: Integrated PR #48
 msgid "F — открыть ворота склепа"
 msgstr "F — open the crypt gate"
+
+
+#: UI/SelectedUnitPanelUI.cs
+msgid "Выбрано {0} · для Суда выберите одного"
+msgstr "Selected {0} · select one for Court"
+
+
+#: UI/SelectedUnitPanelUI.cs
+msgid "{0}: нет прохода"
+msgstr "{0}: no passage"
+
+
+#: UI/SelectedUnitPanelUI.cs
+msgid "ещё {0} — решают сами"
+msgstr "{0} more — deciding independently"
+
+
+#: UI/WarriorTooltipUI.cs
+msgid "Приказ завершён или снят. Ожидаем самостоятельного решения."
+msgstr "Order ended or cancelled. Awaiting an independent decision."
+
+
+#: UI/WarriorTooltipUI.cs
+msgid "Решение души (не итог действия):"
+msgstr "Soul's decision (not the outcome):"
+
+
+#: UI/WarriorTooltipUI.cs
+msgid "Поддался шёпоту: выбрано подчинение вопреки голосованию души."
+msgstr "Yielded to the whisper: obedience chosen despite the soul's vote."
+
+
+#: UI/WarriorTooltipUI.cs
+msgid "подходящая цель не найдена"
+msgstr "no suitable target found"
+
+
+#: UI/WarriorTooltipUI.cs
+msgid "запрошено движение"
+msgstr "movement requested"
+
+
+#: UI/WarriorTooltipUI.cs
+msgid "запрошена атака"
+msgstr "attack requested"
+
+
+#: UI/WarriorTooltipUI.cs
+msgid "защита установлена, перехват ещё не подтверждён"
+msgstr "protection set, interception not yet confirmed"
+
+
+#: UI/WarriorTooltipUI.cs
+msgid "не удалось установить защиту"
+msgstr "could not establish protection"
+
+
+#: UI/WarriorTooltipUI.cs
+msgid "добыча не получена"
+msgstr "loot not received"
+
+
+#: UI/WarriorTooltipUI.cs
+msgid "добыча получена"
+msgstr "loot received"
+
+
+#: UI/WarriorTooltipUI.cs
+msgid "движение недоступно"
+msgstr "movement unavailable"
+
+
+#: UI/WarriorTooltipUI.cs
+msgid "запрошено умение"
+msgstr "skill requested"
+
+
+#: UI/WarriorTooltipUI.cs
+msgid "умение недоступно"
+msgstr "skill unavailable"
+
+
+#: UI/WarriorTooltipUI.cs
+msgid "начата обработка приказа"
+msgstr "order processing started"
+
+
+#: UI/WarriorTooltipUI.cs
+msgid "запрошена остановка"
+msgstr "stop requested"
+
+
+#: UI/WarriorTooltipUI.cs
+msgid "нанесён урон"
+msgstr "damage dealt"
+
+
+#: UI/WarriorTooltipUI.cs
+msgid "перехвачен удар по товарищу"
+msgstr "intercepted a blow meant for a comrade"
+
+
+#: UI/WarriorTooltipUI.cs
+msgid "получено золото"
+msgstr "gold received"
+
+
+#: UI/WarriorTooltipUI.cs
+msgid "получен трофей"
+msgstr "trophy received"
+
+
+#: UI/WarriorTooltipUI.cs
+msgid "получены золото и трофей"
+msgstr "gold and trophy received"
+
+
+#: UI/WarriorTooltipUI.cs
+msgid "Последняя попытка: {0}."
+msgstr "Last attempt: {0}."
+
+
+#: UI/WarriorTooltipUI.cs
+msgid "Последний подтверждённый результат: {0}."
+msgstr "Last confirmed result: {0}."
+
+
+#: UI/WarriorTooltipUI.cs
+msgid "Результат этого решения: {0}."
+msgstr "Outcome of this decision: {0}."
+
+
+#: UI/WarriorTooltipUI.cs
+msgid "Результат прошлого решения: {0}."
+msgstr "Outcome of a previous decision: {0}."
+
+
+#: UI/WarriorTooltipUI.cs, AOS Engine/PhraseGenerator.cs
+msgid "Приказ завершён: точка достигнута."
+msgstr "Order ended: destination reached."
+
+
+#: UI/WarriorTooltipUI.cs, AOS Engine/PhraseGenerator.cs
+msgid "Приказ снят: нет прохода."
+msgstr "Order cleared: no passage."
+
+
+#: UI/WarriorTooltipUI.cs, AOS Engine/PhraseGenerator.cs
+msgid "Приказ снят: остановился до цели."
+msgstr "Order cleared: stopped short of the destination."
+
+
+#: UI/WarriorTooltipUI.cs, AOS Engine/PhraseGenerator.cs
+msgid "Приказ завершён: цель повержена."
+msgstr "Order ended: target defeated."
+
+
+#: UI/WarriorTooltipUI.cs, AOS Engine/PhraseGenerator.cs
+msgid "Приказ снят: цель недоступна."
+msgstr "Order cleared: target unavailable."
+
+
+#: UI/WarriorTooltipUI.cs, AOS Engine/PhraseGenerator.cs
+msgid "{0}: колеблется."
+msgstr "{0}: hesitating."
+
+
+#: UI/WarriorTooltipUI.cs, AOS Engine/PhraseGenerator.cs
+msgid "{0}: отказ от приказа; выбор души — «{1}»."
+msgstr "{0}: order refused; soul's choice: “{1}.”"
+
+
+#: UI/WarriorTooltipUI.cs, AOS Engine/PhraseGenerator.cs
+msgid "{0}: выбор души — «{1}»."
+msgstr "{0}: soul's choice: “{1}.”"
+
+
+#: UI/SelectedUnitPanelUI.cs
+msgid "Голоса души спорили, но уговор изменил решение."
+msgstr "The soul's voices argued, but the bargain changed the decision."
+
+
+#: UI/WarriorTooltipUI.cs
+msgid "Вклад особенности {0}: усиливает выбор «{1}»."
+msgstr "Trait {0} contributes in favour of “{1}.”"
+
+
+#: UI/WarriorTooltipUI.cs
+msgid "Вклад особенности {0}: ослабляет выбор «{1}»."
+msgstr "Trait {0} contributes against “{1}.”"
+
+
+#: UI/WarriorTooltipUI.cs
+msgid "Память: {0}"
+msgstr "Memory: {0}"
+
+
+#: UI/WarriorTooltipUI.cs, Core/RelationshipSystem.cs
+msgid "Голос Памяти: за выбор «{0}»."
+msgstr "Memory's vote: in favour of “{0}.”"
+
+
+#: UI/WarriorTooltipUI.cs, Core/RelationshipSystem.cs
+msgid "Голос Памяти: против выбора «{0}»."
+msgstr "Memory's vote: against “{0}.”"
+
+
+#: UI/WarriorTooltipUI.cs, Core/RelationshipSystem.cs
+msgid "Воспоминания о воине {0} в сумме положительные."
+msgstr "Memories of {0} are positive overall."
+
+
+#: UI/WarriorTooltipUI.cs, Core/RelationshipSystem.cs
+msgid "Воспоминания о воине {0} в сумме отрицательные."
+msgstr "Memories of {0} are negative overall."
+
+
+#: UI/WarriorTooltipUI.cs
+msgid "Задержите курсор — подробнее о душе."
+msgstr "Keep hovering for soul details."
+
+
+#: UI/WarriorTooltipUI.cs
+msgid "Результат: {0}"
+msgstr "Result: {0}"
+
+
+#: UI/WarriorTooltipUI.cs
+msgid "Попытка: {0}"
+msgstr "Attempt: {0}"
+
+
+#: Gameplay/DreamTutorialDirector.cs, Gameplay/Lesson.cs
+msgid "Выбор души совпал с приказом. Достигнута ли цель — смотрите в мире."
+msgstr "The soul's choice matches the order. Watch the world to see whether the goal is reached."
+
+
+#: Gameplay/DreamTutorialDirector.cs, Gameplay/Lesson.cs
+msgid "Душа отказалась. Приказ не равен решению."
+msgstr "The soul refused. An order is not a decision."
+
+
+#: Gameplay/DreamTutorialDirector.cs, Gameplay/Lesson.cs
+msgid "Душа колеблется. Это ещё не отказ."
+msgstr "The soul is hesitating. That is not a refusal."
+
+
+#: Gameplay/DreamTutorialDirector.cs, Gameplay/Lesson.cs
+msgid "Душа выбрала своё действие. Смотрите, что произойдёт."
+msgstr "The soul chose its own action. Watch what happens."
+
+
+#: Gameplay/DreamTutorialDirector.cs, Gameplay/Lesson.cs
+msgid "Наведите курсор на воина — узнаете причину."
+msgstr "Hover over the warrior to learn the reason."
+
+
+#: Gameplay/DreamTutorialDirector.cs, Gameplay/Lesson.cs
+msgid "Суд объясняет выбор, а не обещает результат. Выберите одного воина: {0} — повторить Суд приказа."
+msgstr "The Court explains a choice, not a guaranteed result. Select one warrior: {0} to review the order's Court."
+
+
+#: Gameplay/DreamTutorialDirector.cs, Gameplay/Lesson.cs
+msgid "Выберите одного воина: {0} — Суд решения по приказу."
+msgstr "Select one warrior: {0} to review the order's Court."
+
+
+#: Gameplay/DreamTutorialDirector.cs
+msgid "Весы до приказа — прогноз, не обещание послушания."
+msgstr "The scales before an order are a forecast, not a promise of obedience."
+
+
+#: UI/BattleLogUI.cs
+msgid "{0}: подтверждено — {1}."
+msgstr "{0}: confirmed — {1}."
+
+
+#: UI/GearPanel.cs
+msgid "История решений"
+msgstr "Decision history"
+
+
+#: UI/GearPanel.cs
+msgid "Решения: {0}"
+msgstr "Decisions: {0}"
+
+
+#: UI/GearPanel.cs
+msgid "Недавние выборы"
+msgstr "Recent choices"
+
+
+#: UI/GearPanel.cs
+msgid "Более ранние выборы"
+msgstr "Earlier choices"
+
+
+#: UI/GearPanel.cs
+msgid "Причина записана при начале выбора. Результат указан только при подтверждении."
+msgstr "Reason recorded at the start of the choice. Outcome shown only when confirmed."
+
+
+#: UI/GearPanel.cs
+msgid "История этой сцены. Повторяющиеся выборы объединены."
+msgstr "History of this scene. Repeated choices are grouped."
+
+
+#: UI/GearPanel.cs
+msgid "Самостоятельных решений пока нет."
+msgstr "No autonomous decisions recorded yet."
+
+
+#: UI/GearPanel.cs
+msgid "Выбор: {0}"
+msgstr "Choice: {0}"
+
+
+#: UI/GearPanel.cs
+msgid "Результат не записан"
+msgstr "No outcome recorded"
+
+
+#: UI/GearPanel.cs
+msgid "Причина не записана"
+msgstr "No reason recorded"
+
+
+#: UI/GearPanel.cs
+msgid "Попытка: {0} · итог не записан"
+msgstr "Attempt: {0} · no outcome recorded"
+
+
+#: UI/GearPanel.cs
+msgid "Последние самостоятельные выборы этой сцены. Повторы объединены."
+msgstr "Recent autonomous choices in this scene. Repeated choices are grouped."
+
+
+#: UI/GearPanel.cs
+msgid "Отношения"
+msgstr "Relationships"
+
+
+#: UI/GearPanel.cs
+msgid "Отношения: {0}"
+msgstr "Relationships: {0}"
+
+
+#: UI/GearPanel.cs
+msgid "Товарищи"
+msgstr "Comrades"
+
+
+#: UI/GearPanel.cs
+msgid "Отношение выбранного воина к другим. Не обязательно взаимное."
+msgstr "The selected warrior's attitude to others. Not necessarily mutual."
+
+
+#: UI/GearPanel.cs
+msgid "Только сохранившиеся воспоминания о живых видимых товарищах."
+msgstr "Only surviving memories of living, visible comrades."
+
+
+#: UI/GearPanel.cs
+msgid "Нет достоверных сведений об отношениях."
+msgstr "No reliable relationship data."
+
+
+#: UI/GearPanel.cs
+msgid "Нет доступных товарищей."
+msgstr "No available comrades."
+
+
+#: UI/GearPanel.cs
+msgid "Страница {0} из {1}"
+msgstr "Page {0} of {1}"
+
+
+#: UI/GearPanel.cs
+msgid "Отношение не установлено: личность не подтверждена."
+msgstr "Attitude unknown: identity not confirmed."
+
+
+#: UI/GearPanel.cs
+msgid "Нет сохранившихся воспоминаний."
+msgstr "No surviving memories."
+
+
+#: UI/GearPanel.cs
+msgid "Положительные воспоминания преобладают."
+msgstr "Positive memories prevail."
+
+
+#: UI/GearPanel.cs
+msgid "Отрицательные воспоминания преобладают."
+msgstr "Negative memories prevail."
+
+
+#: UI/GearPanel.cs
+msgid "Воспоминания уравновешивают друг друга."
+msgstr "Memories balance each other."
+
+
+#: UI/GearPanel.cs
+msgid "Есть положительные воспоминания без подробного описания."
+msgstr "Positive memories without a detailed account."
+
+
+#: UI/GearPanel.cs
+msgid "Есть отрицательные воспоминания без подробного описания."
+msgstr "Negative memories without a detailed account."

@@ -160,8 +160,11 @@ namespace Sinbinder.Gameplay
             // Modifiers can invalidate an otherwise valid hit. Never poison HP or heal via damage.
             if (damage <= 0f || float.IsNaN(damage) || float.IsInfinity(damage)) return;
 
+            float hpBeforeObservation = _hp;
             _hp -= damage;
             LastHitAt = Time.time;
+            if (_hp < hpBeforeObservation && attacker != null && attacker.TryGetComponent<AOS.AOSWarriorWrapper>(out var observer))
+                observer.ObserveEffect(AOS.ObservedEffect.DamageApplied);
 
             // Испуг — чувство, а не только голос (26.11, полировка AOS). Таблица весов эмоций
             // (EmotionSystem.GetEmotionWeight) обещала: испуганный слушает Страх в полтора раза громче,

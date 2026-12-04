@@ -1296,7 +1296,8 @@ namespace Sinbinder.Gameplay
                 return ("Z", Loc.T("Это и есть «почему»: что перевесило приказ.")
                            + "\n" + Grammar.Pick(g,
                                Loc.T("Уберите помеху — или искусите: подойдите к нему и нажмите Z."),
-                               Loc.T("Уберите помеху — или искусите: подойдите к ней и нажмите Z.")));
+                               Loc.T("Уберите помеху — или искусите: подойдите к ней и нажмите Z."))
+                           + "\n" + Loc.F("Выберите одного воина: {0} — Суд решения по приказу.", Controls.Name(Act.Review)));
 
             var view = Object.FindFirstObjectByType<RTS_Camera>();
             bool eyes = view != null && view.FirstPersonNow;

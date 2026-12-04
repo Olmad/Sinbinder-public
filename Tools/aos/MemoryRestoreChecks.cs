@@ -154,6 +154,29 @@ internal static class MemoryRestoreChecks
             check(live.ProjectTarget(returned).TargetID == "new-a" && live.TargetID == "collision",
                 "unique returning person resolves to current body while original memory remains intact");
 
+            var pairRecords = new[] {
+                new MemoryRecord { TargetID = "b", TargetPersonId = "p", EventType = "AllySavedMe",
+                    Emotion = EmotionType.Joy, Importance = 0.9f, CreationTime = 10f },
+                new MemoryRecord { TargetID = "b", TargetPersonId = "p", EventType = "AllyBetrayedMe",
+                    Emotion = EmotionType.Anger, Importance = 1f, CreationTime = 10f },
+                new MemoryRecord { TargetID = "other", TargetPersonId = "other", EventType = "AllySavedMe",
+                    Emotion = EmotionType.Joy, Importance = 1f, CreationTime = 10f }
+            };
+            var known = RelationshipSystem.ReadKnownPair(pairRecords, "b", "p", 10f);
+            check(known.Score < 0f && known.Positive.Count == 1 && known.Negative.Count == 1 &&
+                !known.Ambiguous, "known pair preserves conflicting memories and actual signed aggregate");
+            var stranger = RelationshipSystem.ReadKnownPair(pairRecords, "missing", "missing", 10f);
+            check(stranger.Score == 0f && stranger.Positive.Count == 0 && stranger.Negative.Count == 0,
+                "unrelated person has no invented history");
+            var collision = RelationshipSystem.ReadKnownPair(pairRecords, "b", "different", 10f);
+            check(collision.Ambiguous && collision.Score == null && collision.Positive.Count == 0,
+                "reused body cannot identify a remembered person");
+            pairRecords[2].TargetID = "b"; pairRecords[2].TargetPersonId = null;
+            var legacy = RelationshipSystem.ReadKnownPair(pairRecords, "b", "p", 10f);
+            check(legacy.Ambiguous && legacy.Score == null && legacy.Positive.Count == 1,
+                "legacy memory does not silently contaminate known identity or aggregate");
+            check(RelationshipSystem.ReadKnownPair(pairRecords, "b", "", 10f).Score == null,
+                "missing stable identity gives unknown, not neutral");
             // Actual RelationshipSystem reads the actual stored memory. A
             // rescue changes one directed relationship, not automatically
             // its reverse; a second identical event at the same time does
@@ -167,6 +190,10 @@ internal static class MemoryRestoreChecks
                 RelationshipSystem.DescribeChange("Ивар", "Карган", before, after) ==
                 "Ивар: отношение к воину Карган улучшилось.",
                 "real rescue memory improves directed relation and explains it in RU");
+            check(RelationshipSystem.DescribeCurrent("Карган", after) ==
+                "Воспоминания о воине Карган в сумме положительные." &&
+                RelationshipSystem.DescribeCurrent("Ивар", relation.ReadForNotice("notice-target", "notice-owner")) == "",
+                "current remembered attitude is directed and does not fabricate reciprocity");
             check(relation.ReadForNotice("notice-target", "notice-owner") == 0f &&
                 relation.ReadForNotice("notice-owner", "stranger") == 0f,
                 "rescue notice must not invent reciprocal or unrelated relation change");
@@ -176,6 +203,9 @@ internal static class MemoryRestoreChecks
                 "same-time identical rescue does not falsely announce another change");
             system.CreateMemoryById("notice-owner", "AllyBetrayedMe", "notice-target", EmotionType.Anger, 1f);
             float? betrayed = relation.ReadForNotice("notice-owner", "notice-target");
+            check(RelationshipSystem.DescribeCurrent("Карган", betrayed) == "Воспоминания о воине Карган в сумме отрицательные." &&
+                RelationshipSystem.DescribeCurrent("Карган", null) == "" && RelationshipSystem.DescribeCurrent("Карган", float.NaN) == "",
+                "actual negative remembered attitude, unknown or invalid data hidden");
             check(betrayed < after && RelationshipSystem.DescribeChange("Ивар", "Карган", after, betrayed) ==
                 "Ивар: отношение к воину Карган ухудшилось.",
                 "real betrayal memory worsens directed relation and explains it in RU");

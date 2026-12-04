@@ -21,6 +21,121 @@ internal static class Program
 
     private static int Main(string[] args)
     {
+        Check(ExecutionJournal.LootEffect(0, false) == ObservedEffect.None &&
+              ExecutionJournal.LootEffect(-1, false) == ObservedEffect.None &&
+              ExecutionJournal.LootEffect(3, false) == ObservedEffect.GoldCollected &&
+              ExecutionJournal.LootEffect(0, true) == ObservedEffect.EquipmentCollected &&
+              ExecutionJournal.LootEffect(3, true) == ObservedEffect.MixedLootCollected,
+            "journal and receipt classify only actually accepted loot");
+        Check(ExecutionJournal.FollowLatest(true, false, 1f) &&
+              ExecutionJournal.FollowLatest(false, true, 0.6f) &&
+              ExecutionJournal.FollowLatest(false, false, 0.02f) &&
+              !ExecutionJournal.FollowLatest(false, false, 0.6f) &&
+              !ExecutionJournal.FollowLatest(false, false, float.NaN) &&
+              !ExecutionJournal.FollowLatest(false, false, float.PositiveInfinity),
+            "journal follows the live edge only, preserving deliberate upward reading");
+        var choices = new ChoiceEpisodeHistory<ActionType>();
+        var firstChoice = choices.Record(1, true, true, ActionType.SaveAlly, false);
+        firstChoice.Describe("save", "original reason");
+        Check(choices.Record(2, true, true, ActionType.SaveAlly, false) == null &&
+              choices.Entries.Count == 1, "repeat autonomous ticks are one episode");
+        choices.Record(3, false, true, ActionType.SaveAlly, false);
+        var secondChoice = choices.Record(4, true, true, ActionType.SaveAlly, false);
+        secondChoice.Describe("save again", "new reason");
+        choices.Observe(2, ObservedEffect.InterceptedHit);
+        choices.Observe(3, ObservedEffect.GoldCollected);
+        choices.Observe(0, ObservedEffect.DamageApplied);
+        Check(firstChoice.Effect == ObservedEffect.InterceptedHit &&
+              secondChoice.Effect == ObservedEffect.None &&
+              firstChoice.Reason == "original reason", "delayed effect belongs to exact prior episode, not command or unknown token");
+        choices.Record(5, true, false, ActionType.Idle, false);
+        Check(choices.Record(6, true, true, ActionType.SaveAlly, false) != null &&
+              choices.Entries.Count == 3, "ordinary idle ends episode without adding an entry");
+        Check(choices.Record(7, true, true, ActionType.Idle, true) != null, "autonomous hesitation is significant");
+        choices.BreakContinuity();
+        Check(choices.Record(8, true, true, ActionType.Idle, true) != null, "team continuity break prevents merging");
+        for (ulong n = 9; n < 40; n++)
+            choices.Record(n, true, true, n % 2 == 0 ? ActionType.Attack : ActionType.Loot, false);
+        Check(choices.Entries.Count == ChoiceEpisodeHistory<ActionType>.Capacity &&
+              choices.Entries[0].Action == ActionType.Loot, "history is bounded and newest first");
+        choices.Observe(1, ObservedEffect.GoldCollected);
+        Check(choices.Entries[0].Effect == ObservedEffect.None, "evicted result cannot migrate");
+        var split = new ChoiceEpisodeHistory<ActionType>();
+        var early = split.Record(1, true, true, ActionType.SaveAlly, false, 10u);
+        split.RecordAttempt(1, ExecutionAttempt.MoveRequested);
+        var later = split.Record(2, true, true, ActionType.SaveAlly, false, 12u);
+        split.RecordAttempt(1, ExecutionAttempt.ProtectionSet);
+        split.RecordAttempt(0, ExecutionAttempt.LootCollected);
+        Check(later != null && early.Attempt == ExecutionAttempt.MoveRequested &&
+              later.Attempt == ExecutionAttempt.None, "new command revision splits episodes and stale/unknown attempts cannot migrate");
+        split.RecordAttempt(2, ExecutionAttempt.NoTarget);
+        Check(later.Attempt == ExecutionAttempt.NoTarget && later.Effect == ObservedEffect.None,
+            "attempt without actual effect does not fabricate outcome");
+        split.Observe(1, ObservedEffect.InterceptedHit);
+        Check(early.Effect == ObservedEffect.InterceptedHit && later.Effect == ObservedEffect.None,
+            "delayed effect still reaches old exact episode after command revision changes");
+        var end = new OrderEndObservation();
+        Check(end.Read(1u, false) == OrderEnd.None, "no fabricated order ending");
+        Check(OrderEndObservation.Movement(true, true) == OrderEnd.ReachedPoint &&
+              OrderEndObservation.Movement(false, true) == OrderEnd.NoPassage &&
+              OrderEndObservation.Movement(false, false) == OrderEnd.StoppedShort,
+            "arrival, blocked passage and short stop remain separate");
+        end.Record(10u, OrderEnd.ReachedPoint);
+        Check(end.Read(10u, true) == OrderEnd.None && end.Read(11u, false) == OrderEnd.ReachedPoint,
+            "order receipt visible only after its clear");
+        Check(end.Read(12u, true) == OrderEnd.None && end.Read(13u, false) == OrderEnd.None,
+            "new order or subsequent cancellation cannot reuse old completion");
+        end.Record(uint.MaxValue, OrderEnd.TargetUnavailable);
+        Check(end.Read(0u, false) == OrderEnd.TargetUnavailable, "revision wrap retains exact cleared order");
+        var observation = new ExecutionObservation<ActionType>();
+        Check(observation.Current(1u, ActionType.SaveAlly) == ExecutionAttempt.None &&
+              observation.LastEffect == ObservedEffect.None, "no fabricated attempt or result before voting");
+        observation.Begin(1u, ActionType.SaveAlly);
+        observation.Attempt(1u, ActionType.SaveAlly, ExecutionAttempt.ProtectionSet);
+        Check(observation.Current(1u, ActionType.SaveAlly) == ExecutionAttempt.ProtectionSet &&
+              observation.LastEffect == ObservedEffect.None, "protection request is not a rescue");
+        observation.Observe(ObservedEffect.InterceptedHit);
+        observation.Begin(2u, ActionType.Attack);
+        observation.Attempt(1u, ActionType.SaveAlly, ExecutionAttempt.ProtectionSet);
+        observation.Attempt(2u, ActionType.Loot, ExecutionAttempt.LootCollected);
+        Check(observation.Current(2u, ActionType.Attack) == ExecutionAttempt.None &&
+              observation.LastEffect == ObservedEffect.InterceptedHit, "stale and fallback attempts cannot impersonate current vote");
+        observation.Attempt(2u, ActionType.Attack, ExecutionAttempt.AttackRequested);
+        Check(observation.Current(3u, ActionType.Attack) == ExecutionAttempt.None &&
+              observation.LastEffect == ObservedEffect.InterceptedHit, "new order hides old attempt but not factual effect");
+        observation.Observe(ObservedEffect.DamageApplied);
+        observation.Observe(ObservedEffect.None);
+        Check(observation.LastEffect == ObservedEffect.DamageApplied, "actual delayed damage updates factual effect only");
+        observation.Begin(3u, ActionType.Loot);
+        observation.Attempt(3u, ActionType.Loot, ExecutionAttempt.LootRejected);
+        Check(observation.LastEffect == ObservedEffect.DamageApplied, "refused loot cannot fabricate receipt");
+        observation.Attempt(3u, ActionType.Loot, ExecutionAttempt.LootCollected);
+        observation.Observe(ObservedEffect.MixedLootCollected);
+        Check(observation.Current(3u, ActionType.Loot) == ExecutionAttempt.LootCollected &&
+              observation.LastEffect == ObservedEffect.MixedLootCollected, "successful transfer records current attempt and factual effect");
+        observation.Begin(3u, ActionType.Loot);
+        Check(observation.Current(3u, ActionType.Loot) == ExecutionAttempt.None &&
+              observation.LastEffect == ObservedEffect.MixedLootCollected, "new vote resets attempt even with same action and revision");
+
+        var linked = new ExecutionObservation<ActionType>();
+        linked.Begin(4u, ActionType.SaveAlly);
+        ulong rescueToken = linked.VoteToken(4u, ActionType.SaveAlly);
+        Check(rescueToken != 0 && linked.VoteToken(5u, ActionType.SaveAlly) == 0 &&
+              linked.VoteToken(4u, ActionType.Attack) == 0, "only exact current action and revision exposes a token");
+        linked.Begin(4u, ActionType.SaveAlly);
+        linked.Observe(ObservedEffect.InterceptedHit, rescueToken);
+        Check(linked.LastEffectVote == rescueToken && !linked.IsEffectFor(4u, ActionType.SaveAlly),
+            "delayed interception keeps original vote even if next vote has same action and revision");
+        linked.Begin(5u, ActionType.Loot);
+        linked.Observe(ObservedEffect.GoldCollected, linked.VoteToken(5u, ActionType.Loot));
+        Check(linked.IsEffectFor(5u, ActionType.Loot) && !linked.IsEffectFor(6u, ActionType.Loot),
+            "accepted synchronous loot is linked to exact vote, not later order");
+        linked.Observe(ObservedEffect.DamageApplied);
+        Check(linked.LastEffectVote == 0 && !linked.IsEffectFor(5u, ActionType.Loot),
+            "unattributed damage is not linked to the latest vote");
+        linked.Observe(ObservedEffect.DamageApplied, ulong.MaxValue);
+        Check(linked.LastEffectVote == 0, "future invented token is ignored");
+
         // Exercise the same bounded order review history used by the live wrapper.
         var history = new OrderReviewHistory<string>();
         Check(!history.TryGet(false, 0u, out _, out _), "no invented historical order");
@@ -146,6 +261,69 @@ internal static class Program
               rescueHub.IndexOf("CreateMemory(w, \"WitnessedBetrayal\"", StringComparison.Ordinal),
             "rescue and betrayal notices compare the actual directed relationship across real memory writes");
 
+        string observedDamage = File.ReadAllText(Path.Combine(reviewRoot, "Assets/Scripts/Gameplay/Damageable.cs"));
+        Check(observedDamage.IndexOf("_hp -= damage;", StringComparison.Ordinal) <
+              observedDamage.IndexOf("observer.ObserveEffect(AOS.ObservedEffect.DamageApplied)", StringComparison.Ordinal) &&
+              observedDamage.Contains("observer.ObserveEffect(AOS.ObservedEffect.DamageApplied)") &&
+              observedDamage.Contains("if (_hp < hpBeforeObservation && attacker != null"),
+            "damage effect follows actual HP subtraction");
+        Check(rescueBody.Contains("ObserveEffect(AOS.ObservedEffect.InterceptedHit, w.RescueVote)") &&
+              rescueBody.Contains("RescueVote = vote") &&
+              rescueBody.IndexOf("guardBody.TakeInterceptedDamage", StringComparison.Ordinal) <
+              rescueBody.IndexOf("ObserveEffect(AOS.ObservedEffect.InterceptedHit, w.RescueVote)", StringComparison.Ordinal),
+            "interception effect follows the actual redirected hit");
+        Check(wrapperReview.Contains("_execution.Begin(LastDecisionCommandRevision, LastDecision)") &&
+              wrapperReview.Contains("if (gold == 0 && equipment == null) { NoteAttempt") &&
+              wrapperReview.Contains("ObserveEffect(ExecutionJournal.LootEffect(gold, !string.IsNullOrEmpty(equipment)), lootVote)") &&
+              wrapperReview.Contains("bool guarding = Bodyguard.GuardForRescue(best, _warrior)"),
+            "wrapper records attempts and accepted loot through real executor");
+        Check(wrapperReview.Contains("FinishObservedOrder(OrderEndObservation.Movement(moveReached, moveBlocked))") &&
+              wrapperReview.Contains("FinishObservedOrder(OrderEndObservation.Movement(attackMoveReached, attackMoveBlocked))") &&
+              wrapperReview.Contains("OrderEnd.TargetDown : OrderEnd.TargetUnavailable"),
+            "real order executor distinguishes reached, blocked, short and missing target");
+        string liveJournal = File.ReadAllText(Path.Combine(reviewRoot, "Assets/Scripts/UI/BattleLogUI.cs"));
+        Check(liveJournal.Contains("PhraseGenerator.DecisionLogLine(warrior, context, decision)"),
+            "live vote journal does not claim completed actions");
+        int finishStart = wrapperReview.IndexOf("private void FinishObservedOrder(", StringComparison.Ordinal);
+        int finishEnd = wrapperReview.IndexOf("public ExecutionAttempt LatestAttempt", finishStart, StringComparison.Ordinal);
+        string finishSource = wrapperReview.Substring(finishStart, finishEnd - finishStart);
+        Check(finishSource.Contains("_warrior.HasCommand") &&
+              finishSource.IndexOf("_warrior.ClearCommand();", StringComparison.Ordinal) <
+              finishSource.IndexOf("?.OrderEnded(_warrior, end)", StringComparison.Ordinal) &&
+              finishSource.Contains("record && LastOrderEnd == end"),
+            "journal emits real exact cleared order only after clearing");
+        int lootStart = wrapperReview.IndexOf("private void ExecuteLoot()", StringComparison.Ordinal);
+        int lootEnd = wrapperReview.IndexOf("private void ExecuteSaveAlly()", lootStart, StringComparison.Ordinal);
+        string lootSource = wrapperReview.Substring(lootStart, lootEnd - lootStart);
+        Check(lootSource.IndexOf("closest.GatherLoot(_warrior)", StringComparison.Ordinal) <
+              lootSource.IndexOf("?.LootReceived(_warrior, gold, equipment)", StringComparison.Ordinal) &&
+              lootSource.IndexOf("if (gold == 0 && equipment == null)", StringComparison.Ordinal) <
+              lootSource.IndexOf("?.LootReceived(_warrior, gold, equipment)", StringComparison.Ordinal) &&
+              liveJournal.Contains("AOS.ExecutionJournal.LootEffect(gold, !string.IsNullOrEmpty(equipment))") &&
+              liveJournal.Contains("Gameplay.FogOfWar.Hides(warrior)"),
+            "journal shows actual loot and keeps visibility guard");
+        Check(liveJournal.Contains("AOS.ExecutionJournal.FollowLatest(_shown.Count == 0, _scrollDue,") &&
+              liveJournal.Contains("_scrollDue = follow;") &&
+              liveJournal.Contains("bool on = _wanted && Core.Transparency.Shows(Core.Clarity.Log) && !Modal.Any") &&
+              liveJournal.Contains("_group.blocksRaycasts = on;"),
+            "live journal uses tested follow policy and hidden log does not intercept input");
+        string gearHistory = File.ReadAllText(Path.Combine(reviewRoot, "Assets/Scripts/UI/GearPanel.cs"));
+        Check(wrapperReview.Contains("_choices.Record(ObservationToken(LastDecision), !context.HasCommand,") &&
+              wrapperReview.Contains("_choices.Observe(origin, effect)") &&
+              wrapperReview.Contains("_choices.RecordAttempt(ObservationToken(action), attempt)") &&
+              wrapperReview.Contains("else _choices.BreakContinuity()") &&
+              gearHistory.Contains("if (_choiceHistory) { RedrawChoices(); return; }") &&
+              gearHistory.Contains("mind.RecentChoices") &&
+              gearHistory.Contains("FogOfWar.Hides(_warrior)") &&
+              gearHistory.Contains("Результат не записан"),
+            "actual autonomous vote episodes and correlated receipts reach a separate visible-warrior history page");
+        Check(gearHistory.Contains("RelationshipSystem.ReadKnownPair(records, person.Id, person.Soul.PersonId, Time.time)") &&
+              gearHistory.Contains("!UniqueRelationIdentity(candidate, all)") &&
+              gearHistory.Contains("if (_relations) { RedrawRelations(); return; }") &&
+              gearHistory.Contains("AOS.MemoryRecord.DescribeStrongestSocial(pair.Positive, Time.time, null)") &&
+              gearHistory.Contains("AOS.MemoryRecord.DescribeStrongestSocial(pair.Negative, Time.time, null)") &&
+              gearHistory.Contains("int pages = (people.Count + 5) / 6;"),
+            "relationship view uses actual memories, both signs, unique identity and bounded pagination");
         // Exercise actual advice formatting and the production localization parser.
         string adviceRoot = args.Length > 0 ? args[0] : ".";
         string adviceSource = File.ReadAllText(Path.Combine(adviceRoot, "Assets/Scripts/UI/AOSDecisionAdvice.cs"));
@@ -196,6 +374,24 @@ internal static class Program
               talkMenuSource.Contains("Act = () => Choose(4)"),
             "social memories are accessible via existing conversation and cannot misname hidden or ambiguous people");
 
+        string traitSource = File.ReadAllText(Path.Combine(adviceRoot, "Assets/Scripts/AOS Engine/Traits.cs"));
+        string traitResolver = File.ReadAllText(Path.Combine(adviceRoot, "Assets/Scripts/AOS Engine/BehaviorResolver.cs"));
+        string traitPerks = File.ReadAllText(Path.Combine(adviceRoot, "Assets/Scripts/AOS Engine/PerkResolver.cs"));
+        string traitHover = File.ReadAllText(Path.Combine(adviceRoot, "Assets/Scripts/UI/WarriorTooltipUI.cs"));
+        Check(traitSource.Contains("scores[v.Action] += v.Bonus;") &&
+              traitSource.Contains("witness?.Add(new TraitContribution(t.Name, v.Action, v.Bonus))") &&
+              traitResolver.Contains("null, decisionBallot, traitWitness") &&
+              traitResolver.Contains("PerkResolver.ApplyPerks(scores, warrior, context, Perks, silenced, traitWitness)") &&
+              traitPerks.Contains("context, mutedTrait, witness") &&
+              wrapperReview.Contains("LastTraitContributions = traitWitness?.AsReadOnly()") &&
+              traitHover.Contains("TraitWitnessLine(warrior, wrapper.LastTraitContributions, actualVote, wrapper.LastContext.HasCommand)") &&
+              traitHover.Contains("Traits.TryStrongestContribution(witness, natural.TopContender, natural.RunnerUp,"),
+            "actual initial tally captures trait contributions separately from thirteen judge votes");
+        Check(traitHover.Contains("Dialogue.TalkLines.KnownSocialMemory(warrior, includeRelationship: true)") &&
+              traitHover.Contains("MemoryVoteLine(wrapper.LastDecisionBallot, actualVote, wrapper.LastContext.HasCommand)") &&
+              talkMemorySource.Contains("w.Relationships?.ReadForNotice(w.Id, remembered.Id)") &&
+              talkMemorySource.Contains("string line = KnownSocialMemory(w)"),
+            "hover and conversation share identity-safe real social memory");
         Check(OrderIntegrity.SameKnownTarget("brother-a", "brother-a"), "known rescue target matches");
         Check(!OrderIntegrity.SameKnownTarget("brother-a", "stranger") &&
               !OrderIntegrity.SameKnownTarget("brother-a", "BROTHER-A") &&
@@ -374,36 +570,70 @@ WitnessGriefChecks.Run(Check);
         Contains(aosWrapper, "LastDecisionCommandRevision = _warrior.CommandRevision;", "each real vote stamps the current command");
         Contains(aosWrapper, "LastDecisionCommandRevision == _warrior.CommandRevision", "verdict freshness compares exact revision");
         Contains(ui, "if (who.HasCommand && !wrapper.HasCurrentCommandDecision)", "selected unit shows pending verdict for a new order");
-        Contains(ui, "if (d == null || !d.HasCurrentCommandDecision) return false;", "group refuses only for current order");
+        Contains(ui, "current && d.LastDecisionDetail.RefusedCommand", "group refuses only for current order");
         // Group UI must distinguish an undeliberated order from a genuine
         // non-refusal; otherwise "in formation" implies obedience prematurely.
         string panelSource = File.ReadAllText(ui);
         int groupStart = panelSource.IndexOf("private void Group(Warrior shown)", StringComparison.Ordinal);
-        int groupEnd = panelSource.IndexOf("private static bool Disagrees(Warrior w)", groupStart, StringComparison.Ordinal);
+        int groupEnd = panelSource.IndexOf("private static GroupOrderState GroupState", groupStart, StringComparison.Ordinal);
         Check(groupStart >= 0 && groupEnd > groupStart, "group verdict summary exists in production panel");
         string groupSource = panelSource.Substring(groupStart, groupEnd - groupStart);
-        int unorderedBranch = groupSource.IndexOf("if (!w.HasCommand)", StringComparison.Ordinal);
-        int pendingBranch = groupSource.IndexOf("else if (d == null || !d.HasCurrentCommandDecision)", StringComparison.Ordinal);
-        int disagreementBranch = groupSource.IndexOf("else if (Disagrees(w))", StringComparison.Ordinal);
-        int decidedBranch = groupSource.IndexOf("else decided++;", StringComparison.Ordinal);
-        Check(unorderedBranch >= 0 && pendingBranch > unorderedBranch &&
-              disagreementBranch > pendingBranch && decidedBranch > disagreementBranch,
-            "unordered, pending, refused and decided squad members have separate branches");
-        Check(groupSource.Contains("unordered++;") && groupSource.Contains("pending++;") &&
-              // Author 16.11: the original "в строю" wording is restored for
-              // unordered and agreeing warriors; pending verdicts stay separate.
-              groupSource.Contains("ожидают решения") && groupSource.Contains("в строю") &&
+        foreach (GroupOrderState state in Enum.GetValues(typeof(GroupOrderState)))
+            Check(groupSource.Contains("case GroupOrderState." + state + ":"), "group renders " + state);
+        Check(groupSource.Contains("ожидают решения") && groupSource.Contains("в строю") &&
               groupSource.Contains("int calm = unordered + decided;"),
-            "group feedback never presents missing orders as accepted or executed");
-        Contains(tooltip, "if (hasDecision && !waitingForCommand && !blocked)", "tooltip hides old decision while order pending or path failure is shown");
+            "author-approved calm wording is preserved, pending remains separate");
+        Check(OrderIntegrity.GroupState(false, true, false, false, false, false) == GroupOrderState.Blocked,
+            "just-cleared blocked order remains visible");
+        Check(OrderIntegrity.GroupState(false, false, true, true, true, true) == GroupOrderState.Unordered,
+            "cleared order cannot reuse stale verdict");
+        Check(OrderIntegrity.GroupState(true, false, false, true, true, true) == GroupOrderState.Pending,
+            "new order ignores stale refusal and matching flags");
+        Check(OrderIntegrity.GroupState(true, false, true, true, true, false) == GroupOrderState.Hesitating,
+            "hesitation is not refusal");
+        Check(OrderIntegrity.GroupState(true, false, true, true, false, false) == GroupOrderState.Refused,
+            "current genuine refusal stays distinct");
+        Check(OrderIntegrity.GroupState(true, false, true, false, false, true) == GroupOrderState.Matching &&
+              OrderIntegrity.GroupState(true, false, true, false, false, false) == GroupOrderState.Independent,
+            "matching choice and autonomous disagreement are not physical execution");
+        Check(OrderIntegrity.GroupPriority(GroupOrderState.Refused) > OrderIntegrity.GroupPriority(GroupOrderState.Blocked) &&
+              OrderIntegrity.GroupPriority(GroupOrderState.Blocked) > OrderIntegrity.GroupPriority(GroupOrderState.Hesitating) &&
+              OrderIntegrity.GroupPriority(GroupOrderState.Hesitating) > OrderIntegrity.GroupPriority(GroupOrderState.Pending),
+            "portrait priority exposes the most relevant problem");
+        Contains(ui, "OrderIntegrity.GroupState(w.HasCommand", "production group uses tested state classifier");
+        Contains(ui, "OrderIntegrity.GroupPriority(state)", "production portrait uses tested priority");
+        Contains(tooltip, "if (hasDecision && !waitingForCommand && !blocked && !endedOrder)", "tooltip hides old decision while order pending or path failure is shown");
         Contains(tooltip, "Новый приказ отдан. Ожидаем решения воина.", "tooltip explains pending status without promising obedience");
+        Check(OrderIntegrity.IsEndedOrderVote(false, true) &&
+              !OrderIntegrity.IsEndedOrderVote(true, true) &&
+              !OrderIntegrity.IsEndedOrderVote(false, false) &&
+              !OrderIntegrity.IsEndedOrderVote(true, false),
+            "only recorded order followed by cancellation is stale for current tooltip");
+        Contains(tooltip, "OrderIntegrity.IsEndedOrderVote(warrior.HasCommand,",
+            "tooltip uses tested stale order classifier");
+        Contains(tooltip, "wrapper.EffectMatchesLatestVote ? EffectWord(wrapper.LastObservedEffect) :",
+            "selected evidence never labels old/unattributed receipt as current");
+        Contains(ui, "TooltipViewportFit.FirstNonempty(evidence, voice)",
+            "autonomous selected panel shows real execution evidence before fallback voice");
+        Contains(ui, "TooltipViewportFit.FirstNonempty(WarriorTooltipUI.CurrentEvidence(wrapper),",
+            "matching independent choice exposes actual evidence");
+        Contains(tooltip, "Решение души (не итог действия):",
+            "hover explicitly distinguishes vote from execution outcome");
         // Neutral match warriors have an attitude prefix. It must not hide
         // the first pending AOS verdict when no LastContext exists yet.
-        Contains(tooltip, "hasDecision || waitingForCommand ? \"\\n\" + _text.text : string.Empty",
+        Contains(tooltip, "hasDecision || waitingForCommand || blocked ? \"\\n\" + _text.text : string.Empty",
             "neutral warrior tooltip retains first-order pending feedback alongside attitude");
         Contains(aosWrapper, "OrderIntegrity.MayRoamCamp(", "real AOS executor uses camp movement gate");
         Contains(aosWrapper, "case ActionType.Idle:", "idle has an explicit execution path");
-        Contains(aosWrapper, "GetComponent<UnitMover>()?.Stop();", "idle stops stale NavMesh path");
+        string idleSource = File.ReadAllText(aosWrapper);
+        int idleStart = idleSource.IndexOf("case ActionType.Idle:", StringComparison.Ordinal);
+        int idleEnd = idleSource.IndexOf("case ActionType.Attack:", idleStart, StringComparison.Ordinal);
+        Check(idleStart >= 0 && idleEnd > idleStart, "idle execution branch exists");
+        string idleBranch = idleSource.Substring(idleStart, idleEnd - idleStart);
+        Check(idleBranch.Contains("var idleMover = GetComponent<UnitMover>();") &&
+              idleBranch.Contains("if (idleMover != null) { idleMover.Stop(); NoteAttempt(action, ExecutionAttempt.StopRequested); }") &&
+              idleBranch.Contains("else NoteAttempt(action, ExecutionAttempt.NoMover);"),
+            "idle stops stale NavMesh path and reports request only when mover exists");
         Contains(aosWrapper, "ExecuteDefenseAtPost();", "Defend uses the no-pursuit executor");
         Contains(aosWrapper, "distance <= aa.Reach && distance < closestDistance",
             "defensive attack requires the nearest enemy within the warrior's weapon reach");

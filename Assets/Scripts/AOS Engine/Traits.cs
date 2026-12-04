@@ -383,7 +383,7 @@ namespace Sinbinder.AOS
         /// которая в этом подсчёте молчит (пересчёт «от противного»); null — говорят все.
         /// </summary>
         public static void Apply(Dictionary<ActionType, float> scores, List<NarrativePerk> perks, DecisionContext c,
-                                 string muted = null)
+                                 string muted = null, List<TraitContribution> witness = null)
         {
             if (scores == null || perks == null || c == null) return;
             foreach (var p in perks)
@@ -392,8 +392,38 @@ namespace Sinbinder.AOS
                 var t = Find(p.PerkName);
                 if (t == null) continue;
                 foreach (var v in t.Votes)
-                    if (scores.ContainsKey(v.Action) && v.When(c)) scores[v.Action] += v.Bonus;
+                    if (scores.ContainsKey(v.Action) && v.When(c))
+                    {
+                        scores[v.Action] += v.Bonus;
+                        if (v.Bonus != 0f) witness?.Add(new TraitContribution(t.Name, v.Action, v.Bonus));
+                    }
             }
+        }
+
+        // Read the actual witness only. Net entries for one trait/action
+        // may cancel; never report a cancelled adjustment as an influence.
+        public static bool TryStrongestContribution(IReadOnlyList<TraitContribution> witness,
+            ActionType first, ActionType second, bool includeOrder, out TraitContribution result)
+        {
+            result = default;
+            if (witness == null) return false;
+            float strength = 0f;
+            for (int i = 0; i < witness.Count; i++)
+            {
+                var entry = witness[i];
+                if (string.IsNullOrEmpty(entry.Name) ||
+                    (entry.Action != first && entry.Action != second &&
+                    !(includeOrder && entry.Action == ActionType.ObeyCommand))) continue;
+                float net = 0f;
+                for (int j = 0; j < witness.Count; j++)
+                    if (witness[j].Name == entry.Name && witness[j].Action == entry.Action)
+                        net += witness[j].Delta;
+                float magnitude = Math.Abs(net);
+                if (float.IsNaN(magnitude) || float.IsInfinity(magnitude) || magnitude <= strength) continue;
+                strength = magnitude;
+                result = new TraitContribution(entry.Name, entry.Action, net);
+            }
+            return strength > 0f;
         }
 
         /// <summary>

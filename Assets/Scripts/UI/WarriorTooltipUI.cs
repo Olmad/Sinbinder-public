@@ -29,6 +29,8 @@ namespace Sinbinder.UI
         private Outline _edge;
         private Warrior _shown;
         private float _nextRefresh;
+        private float _hoverStarted;
+        private bool _details;
         // The tooltip may be resized by viewport fitting; keep the prefab's
         // own scale so repeated hovers and resolution changes never compound it.
         private Vector3 _nativePanelScale;
@@ -110,9 +112,15 @@ namespace Sinbinder.UI
 
             // При подарке или приказе отношение меняется, даже если мышь не сдвинулась.
             // Не перерисовываем сложное объяснение каждый кадр: достаточно 3 раз в секунду.
-            if (warrior != _shown || Time.unscaledTime >= _nextRefresh)
+            bool changed = warrior != _shown;
+            if (changed) _hoverStarted = Time.unscaledTime;
+            bool details = TooltipViewportFit.ShowDetails(Time.unscaledTime - _hoverStarted,
+                Pinned == warrior || tutorialNeedsAttitude || Lesson.Holding ||
+                DreamTutorialDirector.Instance != null || warrior.Team != Team.Player);
+            if (changed || details != _details || Time.unscaledTime >= _nextRefresh)
             {
                 _shown = warrior;
+                _details = details;
                 Refresh(warrior);
                 _nextRefresh = Time.unscaledTime + 0.35f;
             }
@@ -221,9 +229,12 @@ namespace Sinbinder.UI
                 (wrapper == null || !wrapper.HasCurrentCommandDecision);
             bool hasDecision = wrapper != null && wrapper.LastContext != null;
             bool isNeutralInMatch = warrior.Team == Team.Neutral && Lords.Active;
+            bool blocked = wrapper != null && wrapper.OrderBlocked;
+            bool endedOrder = OrderIntegrity.IsEndedOrderVote(warrior.HasCommand,
+                hasDecision && wrapper.LastContext.HasCommand);
             // У только появившегося ничьего ещё нет решения ИИ, но отношение к нему уже есть.
             // Без этой ветки подсказка не появлялась и второй урок мог стать непроходимым.
-            if (!hasDecision && !isNeutralInMatch && !waitingForCommand) { Hide(); return; }
+            if (!hasDecision && !isNeutralInMatch && !waitingForCommand && !blocked) { Hide(); return; }
 
             if (_text != null)
             {
@@ -232,15 +243,17 @@ namespace Sinbinder.UI
                 // that the external whisper changed what actually happened.
                 var actualVote = hasDecision && wrapper.LastWhisperCompelled
                     ? wrapper.NaturalDecisionDetail : hasDecision ? wrapper.LastDecisionDetail : default;
-                bool blocked = wrapper != null && wrapper.OrderBlocked;
                 _text.text = blocked ? Core.Loc.T("Нет прохода. Воин принял приказ, но не может добраться.")
                     : waitingForCommand
                     ? Core.Loc.T("Новый приказ отдан. Ожидаем решения воина.")
+                    : endedOrder
+                    ? Core.Loc.T("Приказ завершён или снят. Ожидаем самостоятельного решения.")
                     : hasDecision
-                        ? PhraseGenerator.Explain(warrior, wrapper.LastContext, actualVote)
+                        ? Core.Loc.T("Решение души (не итог действия):") + "\n" +
+                          PhraseGenerator.Explain(warrior, wrapper.LastContext, actualVote)
                         : string.Empty;
                 // Весы — языком суда из сна: кто за приказ, кто против, цветами голосов (63-TEACHING, п. 4).
-                if (hasDecision && !waitingForCommand && !blocked)
+                if (hasDecision && !waitingForCommand && !blocked && !endedOrder)
                 {
                     // A context alone is not a complete visual cache key: hovering
                     // another warrior (or compelling this verdict) must not reuse
@@ -248,12 +261,22 @@ namespace Sinbinder.UI
                     // The verdict may change while the context object and warrior stay
                     // the same. Refresh from the current vote, not a stale UI cache.
                     // Refresh() already runs at most once per 0.35 seconds.
-                    string scales = SoulCourt.ScalesLine(warrior, actualVote, wrapper.LastContext,
-                        originalVotes: wrapper.LastDecisionBallot);
-                    if (!string.IsNullOrEmpty(scales)) _text.text += "\n" + scales;
+                    if (_details)
+                    {
+                        string scales = SoulCourt.ScalesLine(warrior, actualVote, wrapper.LastContext,
+                            originalVotes: wrapper.LastDecisionBallot);
+                        if (!string.IsNullOrEmpty(scales)) _text.text += "\n" + scales;
+                    }
+                    if (_details && warrior.Team == Team.Player)
+                    {
+                        string traits = TraitWitnessLine(warrior, wrapper.LastTraitContributions, actualVote, wrapper.LastContext.HasCommand);
+                        if (!string.IsNullOrEmpty(traits)) _text.text += "\n" + traits;
+                        string memoryVote = MemoryVoteLine(wrapper.LastDecisionBallot, actualVote, wrapper.LastContext.HasCommand);
+                        if (!string.IsNullOrEmpty(memoryVote)) _text.text += "\n" + memoryVote;
+                    }
                     if (wrapper.LastWhisperCompelled)
                         _text.text += "\n" + Core.Loc.T(
-                            "Поддался шёпоту: исполняет текущий приказ вопреки голосованию души.");
+                            "Поддался шёпоту: выбрано подчинение вопреки голосованию души.");
 
                     // После отказа игроку нужен следующий осмысленный шаг,
                     // а не ещё один процент послушания. Весь текст исходит
@@ -272,20 +295,52 @@ namespace Sinbinder.UI
                         _text.text += "\n" + Core.Loc.T("Решение совпало с приказом по собственной воле.");
                     }
                 }
+                string orderEnd = wrapper != null ? OrderEndWord(wrapper.LastOrderEnd) : "";
+                if (!string.IsNullOrEmpty(orderEnd) && !(blocked && wrapper.LastOrderEnd == OrderEnd.NoPassage))
+                    _text.text += "\n" + orderEnd;
+                // The attempt belongs to the current vote only; the last factual
+                // effect is separately labelled and can predate that vote.
+                if (warrior.Team == Team.Player && wrapper != null)
+                {
+                    if (hasDecision && !waitingForCommand && !blocked && !endedOrder)
+                    {
+                        string attempt = AttemptWord(wrapper.LatestAttempt);
+                        if (!string.IsNullOrEmpty(attempt))
+                            _text.text += "\n" + Core.Loc.F("Последняя попытка: {0}.", attempt);
+                    }
+                    string effect = EffectWord(wrapper.LastObservedEffect);
+                    bool current = hasDecision && !waitingForCommand && !blocked && !endedOrder &&
+                        wrapper.EffectMatchesLatestVote;
+                    if (!string.IsNullOrEmpty(effect) && (_details || current))
+                    {
+                        string line = current ? Core.Loc.F("Результат этого решения: {0}.", effect)
+                            : wrapper.HasObservedEffectOrigin
+                                ? Core.Loc.F("Результат прошлого решения: {0}.", effect)
+                                : Core.Loc.F("Последний подтверждённый результат: {0}.", effect);
+                        _text.text += "\n" + line;
+                    }
+                }
+                if (_details && warrior.Team == Team.Player && !FogOfWar.Hides(warrior))
+                {
+                    string memory = Dialogue.TalkLines.KnownSocialMemory(warrior, includeRelationship: true);
+                    if (!string.IsNullOrEmpty(memory)) _text.text += "\n" + Core.Loc.F("Память: {0}", memory);
+                }
                 // После суда тот же язык работает на поле боя: герой может
                 // увидеть, какое искушение принёс конкретный предмет, не
                 // возвращаясь в полный суд и не открывая панель снаряжения.
                 int shownTemptations = 0;
-                foreach (var item in warrior.Carried)
+                if (_details) foreach (var item in warrior.Carried)
                 {
                     if (item == null || Mathf.Approximately(item.TemptationValue, 0f)) continue;
                     string effect = SquadGear.Effect(item);
                     _text.text += "\n" + Core.Loc.F("{0}: {1}", Core.Loc.Name(item.Name), effect);
                     if (++shownTemptations >= 2) break;
                 }
+                if (!_details && warrior.Team == Team.Player)
+                    _text.text += "\n" + Core.Loc.T("Задержите курсор — подробнее о душе.");
                 if (isNeutralInMatch)
                     _text.text = Favor.Attitude(warrior) +
-                        (hasDecision || waitingForCommand ? "\n" + _text.text : string.Empty);
+                        (hasDecision || waitingForCommand || blocked ? "\n" + _text.text : string.Empty);
                 // Титулованный или легенда — дар словами (Gift).
                 if (Lords.Active && warrior.TryGetComponent<Gift>(out var gift))
                 {
@@ -309,6 +364,100 @@ namespace Sinbinder.UI
         /// на жёлтом Уныния белый текст и цветные имена голосов в строке весов не читались
         /// (кадр лагеря 06.11). Теперь фон лишь чуть тронут этим цветом.
         /// </summary>
+        private static string TraitWitnessLine(Warrior who,
+            System.Collections.Generic.IReadOnlyList<TraitContribution> witness, Decision natural, bool hasOrder)
+        {
+            if (!Traits.TryStrongestContribution(witness, natural.TopContender, natural.RunnerUp,
+                hasOrder, out var best)) return "";
+            return Core.Loc.F(best.Delta > 0f
+                    ? "Вклад особенности {0}: усиливает выбор «{1}»."
+                    : "Вклад особенности {0}: ослабляет выбор «{1}».",
+                Traits.Title(best.Name, who.Gender), PhraseGenerator.Doing(best.Action));
+        }
+
+        // Separate the actual Memory judge's vote from the remembered
+        // story below. A strong remembered event need not be the cause.
+        private static string MemoryVoteLine(System.Collections.Generic.IReadOnlyList<Vote> ballot,
+            Decision natural, bool hasOrder)
+        {
+            if (ballot == null) return "";
+            Vote best = default;
+            float strength = 0f;
+            foreach (var vote in ballot)
+            {
+                if (vote.Module != "Memory" ||
+                    (vote.Action != natural.TopContender && vote.Action != natural.RunnerUp &&
+                    !(hasOrder && vote.Action == ActionType.ObeyCommand))) continue;
+                float magnitude = Mathf.Abs(vote.Voice);
+                if (float.IsNaN(magnitude) || float.IsInfinity(magnitude) || magnitude <= strength) continue;
+                best = vote;
+                strength = magnitude;
+            }
+            if (strength <= 0f) return "";
+            return Core.Loc.F(best.Voice > 0f
+                ? "Голос Памяти: за выбор «{0}»."
+                : "Голос Памяти: против выбора «{0}».", PhraseGenerator.Doing(best.Action));
+        }
+
+        internal static string OrderEndWord(OrderEnd end)
+        {
+            switch (end)
+            {
+                case OrderEnd.ReachedPoint: return Core.Loc.T("Приказ завершён: точка достигнута.");
+                case OrderEnd.NoPassage: return Core.Loc.T("Приказ снят: нет прохода.");
+                case OrderEnd.StoppedShort: return Core.Loc.T("Приказ снят: остановился до цели.");
+                case OrderEnd.TargetDown: return Core.Loc.T("Приказ завершён: цель повержена.");
+                case OrderEnd.TargetUnavailable: return Core.Loc.T("Приказ снят: цель недоступна.");
+                default: return "";
+            }
+        }
+
+        internal static string AttemptWord(ExecutionAttempt attempt)
+        {
+            switch (attempt)
+            {
+                case ExecutionAttempt.NoTarget: return Core.Loc.T("подходящая цель не найдена");
+                case ExecutionAttempt.MoveRequested: return Core.Loc.T("запрошено движение");
+                case ExecutionAttempt.AttackRequested: return Core.Loc.T("запрошена атака");
+                case ExecutionAttempt.ProtectionSet: return Core.Loc.T("защита установлена, перехват ещё не подтверждён");
+                case ExecutionAttempt.ProtectionUnavailable: return Core.Loc.T("не удалось установить защиту");
+                case ExecutionAttempt.LootRejected: return Core.Loc.T("добыча не получена");
+                case ExecutionAttempt.LootCollected: return Core.Loc.T("добыча получена");
+                case ExecutionAttempt.NoMover: return Core.Loc.T("движение недоступно");
+                case ExecutionAttempt.SkillRequested: return Core.Loc.T("запрошено умение");
+                case ExecutionAttempt.SkillUnavailable: return Core.Loc.T("умение недоступно");
+                case ExecutionAttempt.CommandRequested: return Core.Loc.T("начата обработка приказа");
+                case ExecutionAttempt.StopRequested: return Core.Loc.T("запрошена остановка");
+                default: return "";
+            }
+        }
+
+        // Compact selected strip uses exactly the same factual vocabulary
+        // as hover. Never put a historical or unattributed result next to
+        // today's choice as though it were its consequence.
+        internal static string CurrentEvidence(AOSWarriorWrapper wrapper)
+        {
+            if (wrapper == null) return "";
+            string effect = wrapper.EffectMatchesLatestVote ? EffectWord(wrapper.LastObservedEffect) : "";
+            string attempt = AttemptWord(wrapper.LatestAttempt);
+            return TooltipViewportFit.FirstNonempty(
+                string.IsNullOrEmpty(effect) ? "" : Core.Loc.F("Результат: {0}", effect),
+                string.IsNullOrEmpty(attempt) ? "" : Core.Loc.F("Попытка: {0}", attempt));
+        }
+
+        internal static string EffectWord(ObservedEffect effect)
+        {
+            switch (effect)
+            {
+                case ObservedEffect.DamageApplied: return Core.Loc.T("нанесён урон");
+                case ObservedEffect.InterceptedHit: return Core.Loc.T("перехвачен удар по товарищу");
+                case ObservedEffect.GoldCollected: return Core.Loc.T("получено золото");
+                case ObservedEffect.EquipmentCollected: return Core.Loc.T("получен трофей");
+                case ObservedEffect.MixedLootCollected: return Core.Loc.T("получены золото и трофей");
+                default: return "";
+            }
+        }
+
         private void Tint(Color edge)
         {
             if (_frame == null) return;
@@ -328,6 +477,8 @@ namespace Sinbinder.UI
         {
             _shown = null;
             Hovered = null;
+            _details = false;
+            _hoverStarted = 0f;
             if (_panel != null)
             {
                 // Hidden/next tooltip starts at the prefab's native size.

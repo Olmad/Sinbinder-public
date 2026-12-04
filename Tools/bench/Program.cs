@@ -4225,6 +4225,43 @@ static class Bench
         Traits.Apply(probe, new List<NarrativePerk> { new NarrativePerk { PerkName = "Клятва" } }, probeCtx, "Клятва");
         Check(probe[ActionType.ObeyCommand] == 0f, "приглушённая особенность всё равно голосует (Traits.Apply, muted)");
 
+        var witness = new List<TraitContribution>();
+        var oath = new List<NarrativePerk> { new NarrativePerk { PerkName = "Клятва" } };
+        var plainScores = new Dictionary<ActionType, float>(probe);
+        var observedScores = new Dictionary<ActionType, float>(probe);
+        Traits.Apply(plainScores, oath, probeCtx);
+        Traits.Apply(observedScores, oath, probeCtx, null, witness);
+        Check(plainScores[ActionType.ObeyCommand] == observedScores[ActionType.ObeyCommand] &&
+              plainScores[ActionType.Idle] == observedScores[ActionType.Idle] &&
+              witness.Count == 1 && witness[0].Name == "Клятва" &&
+              witness[0].Action == ActionType.ObeyCommand && witness[0].Delta == 60f,
+            "trait witness records exact applied contribution without changing scores");
+        witness.Clear();
+        Traits.Apply(probe, oath, probeCtx, "Клятва", witness);
+        Check(witness.Count == 0, "silenced trait leaves no contribution receipt");
+        Traits.Apply(new Dictionary<ActionType, float> { { ActionType.Idle, 0f } }, oath, probeCtx, null, witness);
+        Check(witness.Count == 0, "unavailable action leaves no contribution receipt");
+        Traits.Apply(probe, oath, new DecisionContext { HasCommand = false }, null, witness);
+        Check(witness.Count == 0, "unmet trait condition leaves no contribution receipt");
+        var nag = new List<NarrativePerk> { new NarrativePerk { PerkName = "Не терпит окрика" } };
+        Traits.Apply(probe, nag, new DecisionContext { HasCommand = true, CommandNagged = true }, null, witness);
+        Check(witness.Count == 1 && witness[0].Delta == -25f &&
+              witness[0].Action == ActionType.ObeyCommand, "negative contribution retains its actual sign");
+
+        var cancelling = new List<TraitContribution> {
+            new TraitContribution("Клятва", ActionType.ObeyCommand, 60f),
+            new TraitContribution("Клятва", ActionType.ObeyCommand, -60f),
+            new TraitContribution("Не терпит окрика", ActionType.ObeyCommand, -25f),
+            new TraitContribution("irrelevant", ActionType.Loot, 100f)
+        };
+        Check(Traits.TryStrongestContribution(cancelling, ActionType.Idle, ActionType.Attack, true, out var strongest) &&
+              strongest.Name == "Не терпит окрика" && strongest.Delta == -25f,
+            "cancelled and irrelevant trait contributions cannot overshadow the real net");
+        Check(!Traits.TryStrongestContribution(cancelling, ActionType.Idle, ActionType.Attack, false, out _),
+            "order-only contributions do not leak into autonomous decision");
+        Check(!Traits.TryStrongestContribution(cancelling.GetRange(0, 2), ActionType.Idle, ActionType.ObeyCommand, true, out _),
+            "zero net has no influence line");
+
         int balks = 0, byTrait = 0, wasVoice = 0, wrongWords = 0, fake = 0;
         var namedBy = new Dictionary<string, int>();
         var rh = new Random(9090);

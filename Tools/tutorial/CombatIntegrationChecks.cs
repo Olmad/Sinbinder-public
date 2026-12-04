@@ -28,6 +28,30 @@ internal static class CombatIntegrationChecks
         TugKnockdown(check);
         Fright(check);
         HitTimestamp(check);
+        DamageObservation(check);
+    }
+
+    // Real Damageable, recording adapter at the AOS boundary.
+    private static void DamageObservation(Action<bool, string> check)
+    {
+        using var battle = new Fixture();
+        var ally = battle.Spawn(Team.Player, "observer");
+        var enemy = battle.Spawn(Team.Enemy, "target");
+        var receipt = ally.gameObject.AddComponent<AOSWarriorWrapper>();
+        enemy.TakeDamage(0f, ally.gameObject);
+        enemy.TakeDamage(float.NaN, ally.gameObject);
+        enemy.TakeDamage(-1f, ally.gameObject);
+        check(receipt.Observed.Count == 0, "invalid hits produce no observed damage receipt");
+        float before = enemy.HP;
+        enemy.TakeDamage(1f, ally.gameObject);
+        check(enemy.HP < before && receipt.Observed.SequenceEqual(new[] { ObservedEffect.DamageApplied }),
+            "real HP decrease produces exactly one damage receipt");
+        enemy.TakeArrow(1f, ally.gameObject);
+        check(receipt.Observed.Count == 2, "actual arrow impact produces one additional receipt");
+        Kill(enemy, ally);
+        check(receipt.Observed.Count == 3, "lethal hit records actual damage once");
+        enemy.TakeDamage(1f, ally.gameObject);
+        check(receipt.Observed.Count == 3, "late hit on dead target produces no new receipt");
     }
 
     // Drive the existing Unity time shim, rather than suppressing CS0649.
