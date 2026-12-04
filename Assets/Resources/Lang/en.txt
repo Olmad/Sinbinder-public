@@ -18255,3 +18255,78 @@ msgstr "Attempt: {0} · no outcome recorded"
 #: UI/GearPanel.cs
 msgid "Последние самостоятельные выборы этой сцены. Повторы объединены."
 msgstr "Recent autonomous choices in this scene. Repeated choices are grouped."
+
+
+#: UI/GearPanel.cs
+msgid "Отношения"
+msgstr "Relationships"
+
+
+#: UI/GearPanel.cs
+msgid "Отношения: {0}"
+msgstr "Relationships: {0}"
+
+
+#: UI/GearPanel.cs
+msgid "Товарищи"
+msgstr "Comrades"
+
+
+#: UI/GearPanel.cs
+msgid "Отношение выбранного воина к другим. Не обязательно взаимное."
+msgstr "The selected warrior's attitude to others. Not necessarily mutual."
+
+
+#: UI/GearPanel.cs
+msgid "Только сохранившиеся воспоминания о живых видимых товарищах."
+msgstr "Only surviving memories of living, visible comrades."
+
+
+#: UI/GearPanel.cs
+msgid "Нет достоверных сведений об отношениях."
+msgstr "No reliable relationship data."
+
+
+#: UI/GearPanel.cs
+msgid "Нет доступных товарищей."
+msgstr "No available comrades."
+
+
+#: UI/GearPanel.cs
+msgid "Страница {0} из {1}"
+msgstr "Page {0} of {1}"
+
+
+#: UI/GearPanel.cs
+msgid "Отношение не установлено: личность не подтверждена."
+msgstr "Attitude unknown: identity not confirmed."
+
+
+#: UI/GearPanel.cs
+msgid "Нет сохранившихся воспоминаний."
+msgstr "No surviving memories."
+
+
+#: UI/GearPanel.cs
+msgid "Положительные воспоминания преобладают."
+msgstr "Positive memories prevail."
+
+
+#: UI/GearPanel.cs
+msgid "Отрицательные воспоминания преобладают."
+msgstr "Negative memories prevail."
+
+
+#: UI/GearPanel.cs
+msgid "Воспоминания уравновешивают друг друга."
+msgstr "Memories balance each other."
+
+
+#: UI/GearPanel.cs
+msgid "Есть положительные воспоминания без подробного описания."
+msgstr "Positive memories without a detailed account."
+
+
+#: UI/GearPanel.cs
+msgid "Есть отрицательные воспоминания без подробного описания."
+msgstr "Negative memories without a detailed account."

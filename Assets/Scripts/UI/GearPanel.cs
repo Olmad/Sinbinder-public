@@ -71,6 +71,10 @@ namespace Sinbinder.UI
         /// </summary>
         private bool _menu;
         private bool _choiceHistory;
+        private bool _relations;
+        private int _relationPage;
+        private Button _relationToggle, _relationPrev, _relationNext;
+        private Text _relationToggleText;
         private Button _historyToggle;
         private Text _historyToggleText;
         private Warrior _warrior;
@@ -185,7 +189,7 @@ namespace Sinbinder.UI
             }
             if (_prompt != null) _prompt.text = "";
 
-            if (_choiceHistory && (_warrior == null || _warrior.Team != Team.Player || FogOfWar.Hides(_warrior)))
+            if ((_choiceHistory || _relations) && (_warrior == null || _warrior.Team != Team.Player || FogOfWar.Hides(_warrior)))
             { Close(); return; }
             // Воин мог пасть или исчезнуть, пока экран был открыт.
             if (_chest == null && !_bagOnly && (_warrior == null || _warrior.IsDead)) { Close(); return; }
@@ -531,6 +535,8 @@ namespace Sinbinder.UI
 
             _warrior = w;
             _choiceHistory = false;
+            _relations = false;
+            _relationPage = 0;
             _chest = null;
             _bagOnly = false;
             _near = near;
@@ -546,6 +552,8 @@ namespace Sinbinder.UI
         {
             _open = false;
             _choiceHistory = false;
+            _relations = false;
+            _relationPage = 0;
             _menu = false;
             _chest = null;
             _bagOnly = false;
@@ -605,9 +613,17 @@ namespace Sinbinder.UI
                 _historyToggle.gameObject.SetActive(canHistory);
                 _historyToggleText.text = _choiceHistory ? Loc.T("Снаряжение") : Loc.T("История решений");
             }
+            if (_relationToggle != null)
+            {
+                _relationToggle.gameObject.SetActive(canHistory);
+                _relationToggleText.text = _relations ? Loc.T("Снаряжение") : Loc.T("Отношения");
+                _relationPrev.gameObject.SetActive(false);
+                _relationNext.gameObject.SetActive(false);
+            }
             var titleRect = _title.rectTransform;
-            titleRect.offsetMax = new Vector2(canHistory ? -290f : -28f, titleRect.offsetMax.y);
-            if (!canHistory) _choiceHistory = false;
+            titleRect.offsetMax = new Vector2(canHistory ? -430f : -28f, titleRect.offsetMax.y);
+            if (!canHistory) { _choiceHistory = false; _relations = false; }
+            if (_relations) { RedrawRelations(); return; }
             if (_choiceHistory) { RedrawChoices(); return; }
             if (_chest != null) { RedrawChest(); return; }
             if (_bagOnly) { RedrawBag(); return; }
@@ -712,6 +728,98 @@ namespace Sinbinder.UI
         /// Меню разговора: слева — что сказать, справа — что Греховод знает
         /// о нём. Долг назван словами; плата — одна, как у алтаря склепа.
         /// </summary>
+        private void RedrawRelations()
+        {
+            _title.text = Loc.F("Отношения: {0}", Loc.Name(_warrior.DisplayName));
+            _leftTitle.text = Loc.T("Товарищи");
+            _bagTitle.text = Loc.T("Товарищи");
+            _gold.text = "";
+            _reply.text = Loc.T("Отношение выбранного воина к другим. Не обязательно взаимное.");
+            _hint.text = Loc.T("Только сохранившиеся воспоминания о живых видимых товарищах.");
+            Clear(_hands);
+            Clear(_store);
+
+            var all = CombatManager.Instance?.GetAllWarriors();
+            var memory = AOS.MemoryProcessor.Instance;
+            if (all == null || memory == null || _warrior.Soul == null ||
+                string.IsNullOrEmpty(_warrior.Soul.PersonId) || string.IsNullOrEmpty(_warrior.Id) ||
+                !UniqueRelationIdentity(_warrior, all))
+            {
+                Row(_hands, Loc.T("Нет достоверных сведений об отношениях."), "", null);
+                return;
+            }
+            var records = memory.GetMemories(_warrior);
+            var people = new List<Warrior>();
+            foreach (var candidate in all)
+            {
+                if (candidate == null || candidate == _warrior || candidate is SinbinderPlayer ||
+                    candidate.IsDead || !candidate.gameObject.activeInHierarchy ||
+                    candidate.Team != Team.Player || FogOfWar.Hides(candidate) ||
+                    candidate.Soul == null || string.IsNullOrEmpty(candidate.Id) ||
+                    string.IsNullOrEmpty(candidate.Soul.PersonId) || !UniqueRelationIdentity(candidate, all)) continue;
+                people.Add(candidate);
+            }
+            if (people.Count == 0)
+            {
+                Row(_hands, Loc.T("Нет доступных товарищей."), "", null);
+                return;
+            }
+            int pages = (people.Count + 5) / 6;
+            _relationPage = Mathf.Clamp(_relationPage, 0, pages - 1);
+            _gold.text = Loc.F("Страница {0} из {1}", _relationPage + 1, pages);
+            _relationPrev.gameObject.SetActive(pages > 1);
+            _relationNext.gameObject.SetActive(pages > 1);
+            _relationPrev.interactable = _relationPage > 0;
+            _relationNext.interactable = _relationPage + 1 < pages;
+            for (int i = _relationPage * 6; i < Mathf.Min(people.Count, (_relationPage + 1) * 6); i++)
+            {
+                var person = people[i];
+                var pair = RelationshipSystem.ReadKnownPair(records, person.Id, person.Soul.PersonId, Time.time);
+                string name = Loc.Name(person.DisplayName);
+                string attitude = !pair.Score.HasValue ? Loc.T("Отношение не установлено: личность не подтверждена.")
+                    : pair.Positive.Count + pair.Negative.Count == 0 ? Loc.T("Нет сохранившихся воспоминаний.")
+                    : pair.Score.Value > 0.0001f ? Loc.T("Положительные воспоминания преобладают.")
+                    : pair.Score.Value < -0.0001f ? Loc.T("Отрицательные воспоминания преобладают.")
+                    : Loc.T("Воспоминания уравновешивают друг друга.");
+                string positive = AOS.MemoryRecord.DescribeStrongestSocial(pair.Positive, Time.time, null);
+                string negative = AOS.MemoryRecord.DescribeStrongestSocial(pair.Negative, Time.time, null);
+                if (string.IsNullOrEmpty(positive) && pair.Positive.Count > 0)
+                    positive = Loc.T("Есть положительные воспоминания без подробного описания.");
+                if (string.IsNullOrEmpty(negative) && pair.Negative.Count > 0)
+                    negative = Loc.T("Есть отрицательные воспоминания без подробного описания.");
+                var column = i % 6 < 3 ? _hands : _store;
+                var rt = Box("Отношение", column, new Vector2(0f, 1f), new Vector2(1f, 1f),
+                    Vector2.zero, new Vector2(0f, 108f), new Color(0.12f, 0.105f, 0.095f, 1f));
+                var heading = Label(rt, "Имя", 20, TextAnchor.UpperLeft,
+                    Vector2.zero, Vector2.one, new Vector2(12f, 79f), new Vector2(-10f, -5f));
+                heading.text = name;
+                heading.resizeTextForBestFit = true;
+                heading.resizeTextMinSize = 13;
+                heading.resizeTextMaxSize = 20;
+                var body = Label(rt, "Воспоминания", 16, TextAnchor.UpperLeft,
+                    Vector2.zero, Vector2.one, new Vector2(12f, 5f), new Vector2(-10f, -30f));
+                body.text = attitude + (string.IsNullOrEmpty(positive) ? "" : "\n" + positive) +
+                    (string.IsNullOrEmpty(negative) ? "" : "\n" + negative);
+                body.resizeTextForBestFit = true;
+                body.resizeTextMinSize = 12;
+                body.resizeTextMaxSize = 16;
+            }
+        }
+
+        // Reject duplicate live body OR person IDs, including enemies and
+        // hidden units: filtering visibility first could hide a collision.
+        private static bool UniqueRelationIdentity(Warrior subject, List<Warrior> all)
+        {
+            int matches = 0;
+            foreach (var w in all)
+            {
+                if (w == null || w.IsDead || !w.gameObject.activeInHierarchy || w.Soul == null) continue;
+                if (w.Id != subject.Id && w.Soul.PersonId != subject.Soul.PersonId) continue;
+                if (w != subject || ++matches > 1) return false;
+            }
+            return matches == 1;
+        }
+
         private void RedrawChoices()
         {
             _title.text = Loc.F("Решения: {0}", Loc.Name(_warrior.DisplayName));
@@ -975,13 +1083,14 @@ namespace Sinbinder.UI
                            new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(28f, -64f), new Vector2(-28f, -18f));
 
             var history = Box("История решений", panel, new Vector2(1f, 1f), new Vector2(1f, 1f),
-                new Vector2(-155f, -40f), new Vector2(245f, 40f), new Color(0.20f, 0.16f, 0.11f, 1f));
+                new Vector2(-285f, -40f), new Vector2(195f, 40f), new Color(0.20f, 0.16f, 0.11f, 1f));
             _historyToggle = history.gameObject.AddComponent<Button>();
             _historyToggle.targetGraphic = history.GetComponent<Image>();
             _historyToggle.onClick.AddListener(() =>
             {
                 if (_warrior == null || _warrior.Team != Team.Player || FogOfWar.Hides(_warrior) || _menu) return;
                 _choiceHistory = !_choiceHistory;
+                _relations = false;
                 Redraw();
             });
             _historyToggleText = Label(history, "Текст", 19, TextAnchor.MiddleCenter,
@@ -990,6 +1099,22 @@ namespace Sinbinder.UI
             _historyToggleText.resizeTextMinSize = 14;
             _historyToggleText.resizeTextMaxSize = 19;
             history.gameObject.SetActive(false);
+
+            _relationToggle = RelationButton(panel, "Отношения", new Vector2(1f, 1f),
+                new Vector2(-107f, -40f), new Vector2(145f, 40f), () =>
+                {
+                    if (_warrior == null || _warrior.Team != Team.Player || FogOfWar.Hides(_warrior) || _menu) return;
+                    _relations = !_relations;
+                    _choiceHistory = false;
+                    _relationPage = 0;
+                    Redraw();
+                }, out _relationToggleText);
+            _relationPrev = RelationButton(panel, "‹", new Vector2(0.5f, 0f),
+                new Vector2(-62f, 84f), new Vector2(42f, 30f),
+                () => { if (_relations) { _relationPage--; Redraw(); } }, out _);
+            _relationNext = RelationButton(panel, "›", new Vector2(0.5f, 0f),
+                new Vector2(-12f, 84f), new Vector2(42f, 30f),
+                () => { if (_relations) { _relationPage++; Redraw(); } }, out _);
 
             _leftTitle = Label(panel, "Слева", 20, TextAnchor.UpperLeft,
                                new Vector2(0f, 1f), new Vector2(0.5f, 1f), new Vector2(28f, -100f), new Vector2(-12f, -70f));
@@ -1019,6 +1144,23 @@ namespace Sinbinder.UI
             _hint.color = new Color(0.55f, 0.52f, 0.48f);
 
             _root.SetActive(false);
+        }
+
+        private Button RelationButton(RectTransform parent, string word, Vector2 anchor,
+            Vector2 position, Vector2 size, System.Action action, out Text label)
+        {
+            var rt = Box(word, parent, anchor, anchor, position, size, new Color(0.20f, 0.16f, 0.11f, 1f));
+            var button = rt.gameObject.AddComponent<Button>();
+            button.targetGraphic = rt.GetComponent<Image>();
+            button.onClick.AddListener(() => action());
+            label = Label(rt, "Текст", 18, TextAnchor.MiddleCenter, Vector2.zero, Vector2.one,
+                new Vector2(4f, 3f), new Vector2(-4f, -3f));
+            label.text = Loc.T(word);
+            label.resizeTextForBestFit = true;
+            label.resizeTextMinSize = 12;
+            label.resizeTextMaxSize = 18;
+            rt.gameObject.SetActive(false);
+            return button;
         }
 
         private RectTransform Column(RectTransform parent, string name, Vector2 min, Vector2 max,

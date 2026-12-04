@@ -317,6 +317,13 @@ internal static class Program
               gearHistory.Contains("FogOfWar.Hides(_warrior)") &&
               gearHistory.Contains("Результат не записан"),
             "actual autonomous vote episodes and correlated receipts reach a separate visible-warrior history page");
+        Check(gearHistory.Contains("RelationshipSystem.ReadKnownPair(records, person.Id, person.Soul.PersonId, Time.time)") &&
+              gearHistory.Contains("!UniqueRelationIdentity(candidate, all)") &&
+              gearHistory.Contains("if (_relations) { RedrawRelations(); return; }") &&
+              gearHistory.Contains("AOS.MemoryRecord.DescribeStrongestSocial(pair.Positive, Time.time, null)") &&
+              gearHistory.Contains("AOS.MemoryRecord.DescribeStrongestSocial(pair.Negative, Time.time, null)") &&
+              gearHistory.Contains("int pages = (people.Count + 5) / 6;"),
+            "relationship view uses actual memories, both signs, unique identity and bounded pagination");
         // Exercise actual advice formatting and the production localization parser.
         string adviceRoot = args.Length > 0 ? args[0] : ".";
         string adviceSource = File.ReadAllText(Path.Combine(adviceRoot, "Assets/Scripts/UI/AOSDecisionAdvice.cs"));
