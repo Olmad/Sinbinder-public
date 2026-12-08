@@ -47,8 +47,8 @@ internal static class ArmyOverviewChecks
         check(gear.Contains("skill != null && skill.Known") &&
               gear.Contains("null, warriorRowHeight);") &&
               !gear.Contains("skill.Ask(") &&
-              gear.Contains("_near ? () => TakeBack(item)") &&
-              gear.Contains("_near ? () => HandOver(item)"),
+              gear.Contains("_near && store != null ? () => TakeBack(shown, item)") &&
+              gear.Contains("_near ? () => HandOver(shown, item)"),
             "gear lists only discovered skills and does not add a remote action (source wiring)");
         check(gear.Contains("store.Count, store.MaxSlots"), "bag capacity uses the real inventory (source wiring)");
         var mission = Read(root, "UI/MissionMapUI.cs");

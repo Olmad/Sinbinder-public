@@ -51,7 +51,7 @@ namespace Sinbinder.UI
         public static bool Open => _instance != null && _instance._open;
 
         /// <summary>Открыт разговором вблизи — там, где вещи передают. Спрашивает урок обмена.</summary>
-        public static bool Talking => Open && _instance._near && _instance._warrior != null;
+        public static bool Talking => Open && _instance._near && _instance.CanTalkTo(_instance._warrior);
 
         /// <summary>
         /// Дальность разговора. Спрашивает кнопка «Говорить» на полосе
@@ -137,7 +137,8 @@ namespace Sinbinder.UI
         /// </summary>
         public static void TalkTo(Warrior w)
         {
-            if (_instance == null || _instance._open || w == null || PlayerInventory.Instance == null) return;
+            if (_instance == null || _instance._open || !_instance.CanTalkTo(w) ||
+                PlayerInventory.Instance == null || GamePauseController.Instance?.IsPaused == true) return;
             _instance.OpenMenu(w);
         }
 
@@ -166,6 +167,14 @@ namespace Sinbinder.UI
             else _instance.TryOpen();
         }
 
+        /// <summary>View the Sinbinder's own supplies through the existing bag panel.</summary>
+        public static void ViewSupplies()
+        {
+            if (_instance == null || Modal.Any || PlayerInventory.Instance == null ||
+                GamePauseController.Instance?.IsPaused == true) return;
+            _instance.OpenBag();
+        }
+
         void Update()
         {
             Prompt();
@@ -183,7 +192,8 @@ namespace Sinbinder.UI
             }
 
             // Воин мог пасть или исчезнуть, пока экран был открыт.
-            if (_chest == null && !_bagOnly && (_warrior == null || _warrior.IsDead)) { Close(); return; }
+            if (_chest == null && !_bagOnly &&
+                (!IsOwnWarrior(_warrior) || (_near && !CanTalkTo(_warrior)))) { Close(); return; }
 
             if (_menu)
             {
@@ -269,6 +279,7 @@ namespace Sinbinder.UI
         private void Choose(int option)
         {
             if (!_menu || _warrior == null) return;
+            if (!CanTalkTo(_warrior) || PlayerInventory.Instance == null) { Close(); return; }
             string name = Loc.Name(_warrior.DisplayName);
 
 
@@ -323,10 +334,19 @@ namespace Sinbinder.UI
             if (!Physics.Raycast(ray, out var hit, eyes ? _talkReach + 2f : 200f)) return null;
 
             var w = hit.collider.GetComponentInParent<Warrior>();
-            if (w == null || w is SinbinderPlayer || w.IsDead || w.Team != Team.Player) return null;
-            if (SinbinderPlayer.Exists
-                && CampFocus.GroundDistance(SinbinderPlayer.Where, w.transform.position) > _talkReach) return null;
-            return w;
+            return CanTalkTo(w) ? w : null;
+        }
+
+        private static bool IsOwnWarrior(Warrior w)
+            => w != null && w.isActiveAndEnabled && !(w is SinbinderPlayer) && !w.IsDead &&
+               w.Team == Team.Player && w.Soul != null;
+
+        private bool CanTalkTo(Warrior w)
+        {
+            var hero = SinbinderPlayer.Instance;
+            return IsOwnWarrior(w) && hero != null && hero.isActiveAndEnabled && !hero.IsDead &&
+                hero.Team == Team.Player && hero.gameObject.scene == w.gameObject.scene &&
+                CampFocus.GroundDistance(hero.transform.position, w.transform.position) <= _talkReach;
         }
 
         /// <summary>
@@ -598,8 +618,7 @@ namespace Sinbinder.UI
             {
                 if (unit == null) continue;
                 var w = unit.GetComponentInParent<Warrior>();
-                if (w != null && !(w is SinbinderPlayer) && !w.IsDead && w.Team == Team.Player)
-                    return w;
+                if (IsOwnWarrior(w)) return w;
             }
             return null;
         }
@@ -619,6 +638,7 @@ namespace Sinbinder.UI
             if (_menu) { RedrawMenu(); return; }
 
             var store = PlayerInventory.Instance;
+            var shown = _warrior;
             string name = Loc.Name(_warrior.DisplayName);
 
             _title.text = Loc.F("Снаряжение: {0}", name);
@@ -646,7 +666,7 @@ namespace Sinbinder.UI
 
                 bool gives = SquadGear.WillGive(_warrior, item, out string word);
                 Row(_hands, $"{place}: {Loc.Name(item.Name)}", Line(item, gives ? Loc.T("отдаст") : Loc.F("не отдаст: {0}", word)),
-                    _near ? () => TakeBack(item) : (System.Action)null, warriorRowHeight);
+                    _near && store != null ? () => TakeBack(shown, item) : (System.Action)null, warriorRowHeight);
             }
 
             // Личный карман (docs/34-GEAR.md §9.3): своё золото воина.
@@ -657,7 +677,7 @@ namespace Sinbinder.UI
                 Row(_hands, Loc.F("Карман: {0}", SquadGear.GoldWord(_warrior.PocketGold)),
                     Core.Grammar.For(_warrior.Gender, gives ? Loc.T("своё золото · отдаст, если попросить")
                                                             : Loc.F("своё золото · не отдаст: {0}", word)),
-                    _near ? AskPocket : (System.Action)null, warriorRowHeight);
+                    _near && store != null ? () => AskPocket(shown) : (System.Action)null, warriorRowHeight);
             }
 
             if (showSkill)
@@ -670,18 +690,16 @@ namespace Sinbinder.UI
             {
                 var bag = Bag(store);
                 float height = RowHeight(_store, bag.Count);
-                int shown = 0;
                 foreach (var item in bag)
                 {
                     bool takes = SquadGear.WillTake(_warrior, item, out string word);
                     string than = SquadGear.Compare(_warrior, item);
                     if (!string.IsNullOrEmpty(than)) word = $"{than} · {word}";
                     Row(_store, Loc.Name(item.Name), Line(item, takes ? word : Loc.F("не возьмёт: {0}", word)),
-                        _near ? () => HandOver(item) : (System.Action)null, height);
-                    shown++;
+                        _near ? () => HandOver(shown, item) : (System.Action)null, height);
                 }
 
-                if (shown == 0) Row(_store, Loc.T("— Пусто —"), "", null);
+                if (bag.Count == 0) Row(_store, Loc.T("— Пусто —"), "", null);
                 _gold.text = Loc.F("Кошель Греховода: {0}", Grammar.Coins(store.Gold));
             }
 
@@ -815,7 +833,7 @@ namespace Sinbinder.UI
             _title.text = Loc.T("Мешок Греховода");
             _leftTitle.text = store == null ? Loc.T("В мешке")
                 : Loc.F("В мешке · занято {0} из {1}", store.Count, store.MaxSlots);
-            _bagTitle.text = Loc.T("Как отдать");
+            _bagTitle.text = Loc.T("Сума и руки");
             Clear(_hands);
             Clear(_store);
 
@@ -824,14 +842,27 @@ namespace Sinbinder.UI
             foreach (var item in bag) Row(_hands, Loc.Name(item.Name), Plain(item, Loc.T(item.Description)), null, height);
             if (bag.Count == 0) Row(_hands, Loc.T("— Пусто —"), "", null);
 
-            Row(_store, Loc.T("Воину"), Loc.T("подойти к нему и F от первого лица"), null);
-            Row(_store, Loc.T("Посмотреть, что на воине"), Loc.T("выделить его и I — или «Вещи»"), null);
-            if (TrophyChest.Store) Row(_store, Loc.T("В сундук лагеря"), Loc.T("подойти к сундуку и F"), null);
+            int jars = Satchel.Jars;
+            Row(_store, Loc.F("Души в суме: {0} из {1}", ArmyOverviewReadout.FilledJars(), jars),
+                jars == 0 ? Loc.T("Банок при себе нет.")
+                    : Loc.F("Под рукой: {0}.", JarInHandLine(Satchel.Selected)), null);
+            Row(_store, Loc.T("Руки Греховода"), Crypt.CryptHands.What, null);
+            Row(_store, Loc.T("Воину"), Loc.F("подойдите и нажмите {0}", Controls.Name(Act.Interact)), null);
+            Row(_store, Loc.T("Посмотреть, что на воине"),
+                Loc.F("выделите воина и нажмите {0}", Controls.Name(Act.Inventory)), null);
+            if (TrophyChest.Store) Row(_store, Loc.T("В сундук лагеря"),
+                Loc.F("подойдите и нажмите {0}", Controls.Name(Act.Interact)), null);
 
             _gold.text = store == null ? ""
                 : Loc.F("Кошель Греховода: {0}", Grammar.Coins(store.Gold));
-            _hint.text = Loc.T("I или Esc — закрыть.");
+            _hint.text = Loc.F("{0} или Esc — закрыть.", Controls.Name(Act.Inventory));
             _reply.text = "";
+        }
+
+        private static string JarInHandLine(int index)
+        {
+            var slot = Satchel.At(index);
+            return slot.FullJar ? Loc.Name(slot.Soul.Name) : Satchel.Describe(index);
         }
 
         private void FromChest(InventoryItem item)
@@ -879,23 +910,31 @@ namespace Sinbinder.UI
             return string.IsNullOrEmpty(effect) ? how : $"{effect} · {how}";
         }
 
-        private void HandOver(InventoryItem item)
+        private bool CanExchange(Warrior shown)
+            => _open && _near && !_menu && !_bagOnly && _chest == null &&
+                ReferenceEquals(_warrior, shown) && CanTalkTo(shown) && PlayerInventory.Instance != null &&
+                (GamePauseController.Instance == null || GamePauseController.Instance.Stamp == _stamp);
+
+        private void HandOver(Warrior shown, InventoryItem item)
         {
-            bool ok = SquadGear.Hand(_warrior, item, PlayerInventory.Instance, out string word);
+            if (!CanExchange(shown)) return;
+            bool ok = SquadGear.Hand(shown, item, PlayerInventory.Instance, out string word);
             Answer(ok ? $"{Loc.Name(_warrior.DisplayName)} {word}: {Loc.Name(item.Name).ToLowerInvariant()}."
                       : $"{Loc.Name(_warrior.DisplayName)} {word}.");
         }
 
-        private void TakeBack(InventoryItem item)
+        private void TakeBack(Warrior shown, InventoryItem item)
         {
-            bool ok = SquadGear.Take(_warrior, item, PlayerInventory.Instance, out string word);
+            if (!CanExchange(shown)) return;
+            bool ok = SquadGear.Take(shown, item, PlayerInventory.Instance, out string word);
             Answer(ok ? $"{Loc.Name(_warrior.DisplayName)} {word}: {Loc.Name(item.Name).ToLowerInvariant()}."
                       : $"{Loc.Name(_warrior.DisplayName)} {word}.");
         }
 
-        private void AskPocket()
+        private void AskPocket(Warrior shown)
         {
-            bool ok = SquadGear.AskPocket(_warrior, PlayerInventory.Instance, out string word);
+            if (!CanExchange(shown)) return;
+            bool ok = SquadGear.AskPocket(shown, PlayerInventory.Instance, out string word);
             Answer(ok ? Loc.F("{0} отдаёт своё золото в кошель Греховода.", Loc.Name(_warrior.DisplayName))
                       : $"{Loc.Name(_warrior.DisplayName)} {word}.");
         }

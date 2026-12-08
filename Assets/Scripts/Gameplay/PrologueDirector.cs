@@ -113,6 +113,7 @@ namespace Sinbinder.Gameplay
             PersonalExpedition.Forget();
             Survivors.Forget();
             ExpeditionReplayArchive.Forget();
+            KnownRescueRelations.Forget();
             ExpeditionMemoryLedger.Forget(); // по имени: тот же Вейн новой игры не помнит прошлых походов
             UI.MovementHintUI.Forget();
             UI.HarvestHintUI.Forget();

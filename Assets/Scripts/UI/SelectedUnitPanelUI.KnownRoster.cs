@@ -9,7 +9,7 @@ namespace Sinbinder.UI
 {
     public partial class SelectedUnitPanelUI
     {
-        private Button _rosterTab, _rosterPrev, _rosterNext, _upgradeSwitch;
+        private Button _rosterTab, _rosterPrev, _rosterNext, _upgradeSwitch, _suppliesLink;
         private Text _rosterTabLabel, _rosterFooter;
         private readonly Text[] _rosterRows = new Text[KnownRosterPage.Size];
         private RectTransform _rosterContent;
@@ -26,6 +26,11 @@ namespace Sinbinder.UI
                     ClearButtonFocus(_rosterTab);
                     _rosterOpen = !_rosterOpen;
                     if (!_rosterOpen) ResetRosterPage();
+                    else
+                    {
+                        _relationsPerson = null;
+                        ClearKnownHistory();
+                    }
                     Refresh();
                 });
             _rosterTabLabel = _rosterTab.GetComponentInChildren<Text>();
@@ -53,6 +58,14 @@ namespace Sinbinder.UI
                     _showUpgrades = !_showUpgrades;
                     Refresh();
                 });
+            _suppliesLink = RosterButton("View supplies", parent, new Vector2(1f, 1f),
+                new Vector2(-17f, -10f), new Vector2(148f, 28f), () =>
+                {
+                    if (!_rosterOpen || _showUpgrades || !CanOpenRoster(Current())) return;
+                    ClearButtonFocus(_suppliesLink);
+                    GearPanel.ViewSupplies();
+                });
+            _suppliesLink.gameObject.SetActive(false);
             _rosterContent.gameObject.SetActive(false);
             _rosterTab.gameObject.SetActive(false);
         }
@@ -79,11 +92,11 @@ namespace Sinbinder.UI
                 PersonalExpedition.Active || Lords.Active || Modal.Any ||
                 Cursor.lockState == CursorLockMode.Locked) return false;
             string scene = SceneManager.GetActiveScene().name;
-            return scene == "Prologue_Camp" || scene == "Crypt_Entrance";
+            return scene == "Prologue_Camp" || scene == "Crypt_Entrance" || Crypt.CryptUpgrades.InLaboratory;
         }
 
         private static bool CanSeeCryptUpgrades()
-            => SceneManager.GetActiveScene().name == "Crypt_Entrance";
+            => SceneManager.GetActiveScene().name == "Crypt_Entrance" || Crypt.CryptUpgrades.InLaboratory;
 
         private void ResetRosterPage()
         {
@@ -122,7 +135,9 @@ namespace Sinbinder.UI
                                                       Crypt.CryptUpgrades.Brought(upgrade)))
                     + "\n" + Crypt.CryptUpgrades.Does(upgrade);
             }
-            _rosterFooter.text = Loc.T("Установка только у гнезда в склепе.");
+            _rosterFooter.text = Crypt.CryptUpgrades.InLaboratory
+                ? Loc.T("Установка только у гнезда в склепе.")
+                : Loc.T("В демо гнёзд нет. Установка доступна на полигоне.");
             _rosterPrev.gameObject.SetActive(false);
             _rosterNext.gameObject.SetActive(false);
         }
@@ -133,6 +148,8 @@ namespace Sinbinder.UI
             bool available = CanOpenRoster(who);
             if (!available) ResetRosterPage();
             _rosterTab.gameObject.SetActive(available);
+            _suppliesLink.gameObject.SetActive(available && _rosterOpen && !_showUpgrades);
+            _suppliesLink.GetComponentInChildren<Text>().text = Loc.T("Мешок Греховода");
             _rosterContent.gameObject.SetActive(_rosterOpen);
             if (!available) return;
             _rosterTabLabel.text = _rosterOpen ? Loc.T("Обзор") : Loc.T("Мой отряд");

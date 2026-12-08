@@ -303,6 +303,7 @@ namespace Sinbinder.Gameplay
         public sealed partial class Member
         {
             public string WarriorId;
+            public string Title;
             public bool IsAway;
             public string Unavailable;
             public float Leadership=100f;

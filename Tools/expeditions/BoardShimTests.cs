@@ -395,6 +395,48 @@ static class BoardShimTests
             "retried cold homecoming delivers bodies, loot and replay only once");
     }
 
+    static void ArchivedCrewUsesStableDepartureIdentity(Mission mission)
+    {
+        Reset();
+        var board = new MissionBoard();
+        var captain = Make("Старший");
+        captain.SoulPersonId = "captain-soul";
+        captain.Title = "Дозорный";
+        var scout = Make("Спутник");
+        scout.SoulPersonId = "scout-soul";
+        SquadRoster.Members.AddRange(new[] { captain, scout });
+        PlaceWarrior(captain, true);
+        PlaceWarrior(scout, true);
+        board.Send(mission, captain.Name, new[] { scout.Name }, null);
+        var sent = MissionBoard.Journeys.Single();
+        Check(sent.DepartureCrew.Count == 2 &&
+              sent.DepartureCrew.Any(x => x.PersonId == captain.SoulPersonId && x.IsLeader),
+            "departure captures actual dispatched member IDs and leader status");
+        Check(ExpeditionReplayArchive.ForPerson(captain.SoulPersonId).Count == 0,
+            "unresolved journey cannot appear as a personal archive item");
+        var detached = MissionBoard.SnapshotJourneys();
+        detached[0].DepartureCrew[0].DisplayName = "corrupted";
+        Check(sent.DepartureCrew[0].DisplayName != "corrupted",
+            "departed crew arrays are detached from save snapshots");
+
+        Check(board.RecallJourney(captain.Name), "test recalls the outgoing crew");
+        MissionBoard.RestoreJourneys(JsonRoundtrip(MissionBoard.SnapshotJourneys()));
+        // A later title mutation cannot rewrite the earlier, confirmed title;
+        // replacing the identity under one name cannot prove that person's outcome.
+        captain.Title = "Новый";
+        scout.SoulPersonId = "replacement-scout";
+        board.AdvanceJourneys(60f, true);
+        var record = ExpeditionReplayArchive.ForPerson(captain.SoulPersonId).Single();
+        var oldCaptain = record.CrewMember(captain.SoulPersonId);
+        Check(record.MissionKey == mission.Name && oldCaptain.Title == "Дозорный" &&
+              oldCaptain.Outcome == RecordedExpeditionReturn.Returned && oldCaptain.IsLeader,
+            "settled recalled crew keeps verified historical title and return across a save");
+        var unconfirmed = record.CrewMember("scout-soul");
+        Check(unconfirmed != null && unconfirmed.Outcome == RecordedExpeditionReturn.Unknown &&
+              ExpeditionReplayArchive.ForPerson("replacement-scout").Count == 0,
+            "name reuse never attributes an outcome or crew participation to the wrong person");
+    }
+
     static void RecallWithAndWithoutBody(MissionBoard board, Mission mission)
     {
         Reset();
@@ -607,6 +649,7 @@ static class BoardShimTests
 
         ColdHomecoming(board,mission);
         RecallWithAndWithoutBody(board,mission);
+        ArchivedCrewUsesStableDepartureIdentity(mission);
         BlockedEncountersStayBlocked();
         AmbiguousPartyIsRejected(mission);
         DepartureHidesSelectedIdentities(mission);

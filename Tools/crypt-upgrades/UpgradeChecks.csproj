@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../Assets/Scripts/Core/Soul/ShellType.cs" Link="ShellType.cs" />
+    <Compile Include="../../Assets/Scripts/Core/Loc.cs" Link="Loc.cs" />
+    <Compile Include="../../Assets/Scripts/Crypt/CryptUpgrades.cs" Link="CryptUpgrades.cs" />
+  </ItemGroup>
+</Project>

@@ -67,6 +67,39 @@ namespace Sinbinder.Inventory
             return true;
         }
 
+        /// <summary>Take custody of a non-gold item only after its current owner released it.</summary>
+        internal bool ReceiveFrom(InventoryItem item, System.Func<bool> release)
+        {
+            if (item == null || item.Type == ItemType.Gold || release == null ||
+                _items.Count >= _maxSlots || _items.Exists(existing => SameItem(existing, item)))
+                return false;
+
+            if (!release()) return false;
+            _items.Add(item);
+            OnInventoryChanged?.Invoke();
+            return true;
+        }
+
+        /// <summary>Worn gear may return into the same slot that the outgoing piece vacates.</summary>
+        internal bool TradeTo(InventoryItem offered, InventoryItem replaced, System.Func<bool> accept)
+        {
+            if (offered == null || offered.Type == ItemType.Gold || accept == null) return false;
+            int i = _items.IndexOf(offered); // exact object seen in this player's bag
+            if (i < 0) return false;
+            if (replaced != null && (replaced.Type == ItemType.Gold ||
+                _items.Exists(existing => SameItem(existing, replaced)))) return false;
+
+            if (!accept()) return false;
+            if (replaced == null) _items.RemoveAt(i);
+            else _items[i] = replaced;
+            OnInventoryChanged?.Invoke();
+            return true;
+        }
+
+        private static bool SameItem(InventoryItem existing, InventoryItem item)
+            => existing == item ||
+               (existing != null && !string.IsNullOrEmpty(item.Id) && existing.Id == item.Id);
+
         public List<InventoryItem> GetAllItems() => _items;
 
         /// <summary>

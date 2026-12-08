@@ -31,7 +31,16 @@ namespace Sinbinder.UI
         /// сменил игрок язык — табличка уже на новом (docs/38-LANG.md §6).
         /// Строки нет в таблице — это имя (павший на колышке): Loc.Name.
         /// </summary>
-        public string Text => _mesh != null ? Shown(_mesh.text) : string.Empty;
+        public string Text => _upgrade != null ? FirstLine(_upgrade.Label)
+            : _mesh != null ? Shown(_mesh.text) : string.Empty;
+
+        private Crypt.UpgradeSocket _upgrade;
+
+        private static string FirstLine(string text)
+        {
+            int newline = text.IndexOf('\n');
+            return newline < 0 ? text : text.Substring(0, newline);
+        }
 
         private static string Shown(string baked)
             => Loc.Has(baked) ? Loc.T(baked) : Loc.Name(baked);
@@ -39,6 +48,7 @@ namespace Sinbinder.UI
         void Awake()
         {
             _mesh = GetComponent<TextMesh>();
+            _upgrade = GetComponentInParent<Crypt.UpgradeSocket>();
 
             if (_mesh == null)
             {

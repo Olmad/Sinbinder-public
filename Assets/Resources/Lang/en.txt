@@ -17800,3 +17800,117 @@ msgstr "Expedition archive"
 
 msgid "Завершённых походов с записью пока нет."
 msgstr "No completed expeditions with a record yet."
+
+msgid "Защита"
+msgstr "Protection"
+
+msgid "Перехват удара: защитник — {0}, под защитой — {1}."
+msgstr "Intercepted blow: defender — {0}; protected — {1}."
+
+msgid "Источник: журнал боя · в текущем походном цикле."
+msgstr "Source: battle log · current expedition cycle."
+
+msgid "Источник: журнал боя · походных циклов назад: {0}."
+msgstr "Source: battle log · expedition cycles ago: {0}."
+
+msgid "Подтверждённых сведений об отношениях пока нет."
+msgstr "No confirmed relationship evidence yet."
+
+msgid "Открыть состав похода"
+msgstr "View expedition crew"
+
+msgid "Открыть архивный состав"
+msgstr "View archived crew"
+
+msgid "Состав похода: {0}"
+msgstr "Expedition crew: {0}"
+
+msgid "Состав отдельного похода"
+msgstr "Crew for this expedition"
+
+msgid "Старший похода"
+msgstr "Expedition leader"
+
+msgid "Спутник"
+msgstr "Companion"
+
+msgid "{0} · Титул на момент выхода: {1}"
+msgstr "{0} · Title at departure: {1}"
+
+msgid "Открыть подтверждённую историю участника"
+msgstr "View this member's confirmed history"
+
+msgid "Имя из записи похода; личность не подтверждена."
+msgstr "Name from the expedition record; identity is unconfirmed."
+
+msgid "К карте походов"
+msgstr "Back to expedition map"
+
+msgid "Открыть место на карте"
+msgstr "Open destination on the map"
+
+msgid "Смотреть реплей"
+msgstr "Watch replay"
+
+msgid "История походов: {0}"
+msgstr "Expedition history: {0}"
+
+msgid "В архиве пока нет подтверждённых походов этого участника."
+msgstr "No confirmed expeditions for this member are in the archive yet."
+
+msgid "Старые записи без личности не связываются по имени."
+msgstr "Old records without identities are not linked by name."
+
+msgid "Назад к составу"
+msgstr "Back to crew"
+
+msgid "Вернулся из похода"
+msgstr "Returned from the expedition"
+
+msgid "Из похода не вернулся"
+msgstr "Did not return from the expedition"
+
+msgid "Личный исход не подтверждён"
+msgstr "Personal outcome unconfirmed"
+
+msgid "Занят в этом походе"
+msgstr "Assigned to this expedition"
+
+msgid "вещь больше нельзя забрать"
+msgstr "won't give up this item now"
+
+msgid "Сума и руки"
+msgstr "Satchel and hands"
+
+msgid "Души в суме: {0} из {1}"
+msgstr "Souls in satchel: {0} of {1}"
+
+msgid "Руки Греховода"
+msgstr "Sinbinder's hands"
+
+msgid "подойдите и нажмите {0}"
+msgstr "approach and press {0}"
+
+msgid "выделите воина и нажмите {0}"
+msgstr "select the warrior and press {0}"
+
+msgid "{0} или Esc — закрыть."
+msgstr "{0} or Esc to close."
+
+msgid "{0} — следующая банка · {1} — душу в руку или обратно в суму"
+msgstr "{0} — next jar · {1} — move the soul to your hand or back to the satchel"
+
+msgid "{0} — отпустить"
+msgstr "{0} — release"
+
+msgid "В демо гнёзд нет. Установка доступна на полигоне."
+msgstr "The demo has no sockets. Install upgrades in the test chamber."
+
+msgid "История"
+msgstr "History"
+
+msgid "Подтверждённая история"
+msgstr "Confirmed history"
+
+msgid "Источник: архив походов."
+msgstr "Source: expedition archive."

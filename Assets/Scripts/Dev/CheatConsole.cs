@@ -152,6 +152,7 @@ namespace Sinbinder.Dev
             ["chamber reset"] = c => c.RepeatChamber(),
             ["chamber next"] = c => c.NextChamberSubject(),
             ["chamber status"] = c => c.ChamberStatus(),
+            ["chamber upgrade delivery"] = c => c.StockUpgradeFixture(),
             ["missions"] = c => c.OpenMissionBoard(),
             ["expeditions"] = c => c.OpenMissionBoard(),
             ["replays"] = c => c.OpenMissionBoard(),
@@ -198,6 +199,22 @@ namespace Sinbinder.Dev
             if (chamber == null)
                 Write("TestChamber is not active. Run 'chamber' first.");
             return chamber;
+        }
+
+        private void StockUpgradeFixture()
+        {
+            if (!QASceneAvailable()) return;
+            if (!Crypt.CryptUpgrades.InLaboratory || Gameplay.Lords.Active || Chamber() == null)
+            {
+                Write("Upgrade deliveries are available only in the mechanics test chamber.");
+                return;
+            }
+            if (!Crypt.CryptUpgrades.Bring(out var what))
+            {
+                Write("All three upgrade fixtures have already been delivered.");
+                return;
+            }
+            Write("Test delivery: " + Crypt.CryptUpgrades.Name(what) + ". Install it at a physical socket.");
         }
 
         private void GoToChamber()
@@ -424,6 +441,7 @@ namespace Sinbinder.Dev
             Write("QA: chamber | chamber reset | chamber next | chamber status.");
             Write("MISSIONS: missions (real board: auto + squad + personal).");
             Write("SOLO: expedition salt | expedition chapel.");
+            Write("UPGRADE QA: chamber upgrade delivery (test chamber only).");
             Write("REPLAY: replay latest | replays (full archive).");
             Write("SETTINGS: aos | all | voice | combat | loot | camp | store.");
             Write("SETTINGS: reason | lessons | workshop | map.");

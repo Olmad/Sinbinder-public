@@ -23,6 +23,8 @@ namespace Sinbinder.Gameplay
             {
                 MissionName = source.MissionName ?? "",
                 Leader = source.Leader ?? "",
+                MissionKey = source.MissionKey ?? "",
+                Crew = RecordedExpeditionMember.Copy(source.Crew),
                 Squad = source.Squad == null
                     ? new List<string>() : new List<string>(source.Squad),
                 Frames = new List<ExpeditionReplayFrame>(source.Frames.Count)
@@ -58,6 +60,21 @@ namespace Sinbinder.Gameplay
             if (stable == null) return;
             Entries.Add(stable);
             if (Entries.Count > Capacity) Entries.RemoveAt(0);
+        }
+
+        /// <summary>Newest first, only records with one authoritative stable identity.</summary>
+        public static List<ExpeditionReplayData> ForPerson(string personId)
+        {
+            var records = new List<ExpeditionReplayData>();
+            if (string.IsNullOrWhiteSpace(personId)) return records;
+            for (int i = Entries.Count - 1; i >= 0; i--)
+            {
+                var replay = Entries[i];
+                if (replay.CrewMember(personId) == null) continue;
+                var stable = Copy(replay);
+                if (stable != null) records.Add(stable);
+            }
+            return records;
         }
 
         public static List<ExpeditionReplayData> Snapshot()

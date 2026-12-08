@@ -129,6 +129,7 @@ namespace Sinbinder.UI
             Fit();
             BuildRelationships();
             BuildKnownRoster();
+            BuildKnownHistory();
             Refresh();
         }
 
@@ -202,6 +203,7 @@ namespace Sinbinder.UI
             {
                 RefreshRelationships(null);
                 RefreshKnownRoster(null);
+                RefreshKnownHistory(null);
                 _panel.SetActive(false);
                 return;
             }
@@ -217,6 +219,7 @@ namespace Sinbinder.UI
             Hands(who);
             RefreshRelationships(who);
             RefreshKnownRoster(who);
+            RefreshKnownHistory(who);
         }
 
         /// <summary>Голоса воина или сума Греховода — одно из двух на том же месте.</summary>
@@ -569,16 +572,33 @@ namespace Sinbinder.UI
         private Text _relationsTabLabel, _relationsBody;
         private string _relationsPerson;
         private bool _relationshipDiagram;
-        private Button _diagramToggle;
-        private Text _diagramToggleLabel, _diagramSubject, _diagramRelative, _diagramEdge, _diagramSource;
+        private int _relationIndex;
+        private Button _diagramToggle, _relationsPrev, _relationsNext;
+        private Text _diagramToggleLabel, _diagramSubject, _diagramSource, _relationCount;
         private RectTransform _diagram;
+        private const int RelationListPageSize = 2;
+        private readonly Button[] _relationNodes = new Button[RelationListPageSize];
+        private readonly Text[] _relationNodeNames = new Text[RelationListPageSize];
+        private readonly Text[] _relationEdges = new Text[RelationListPageSize];
+
+        private readonly struct RelationReadout
+        {
+            internal readonly string Other, Label, Evidence, Arrow;
+            internal RelationReadout(string other, string label, string evidence, string arrow)
+            {
+                Other = other;
+                Label = label;
+                Evidence = evidence;
+                Arrow = arrow;
+            }
+        }
 
         private void BuildRelationships()
         {
             if (_voicesTitle == null || !(_voicesTitle.transform.parent is RectTransform parent)) return;
 
             var rt = RelationshipRect("Relations tab", parent, new Vector2(1f, 1f),
-                new Vector2(-17f, -209f), new Vector2(148f, 26f));
+                new Vector2(-179f, -209f), new Vector2(148f, 26f));
             var bg = rt.gameObject.AddComponent<Image>();
             bg.color = HandOn;
             bg.sprite = UiStyle.Pill;
@@ -618,6 +638,15 @@ namespace Sinbinder.UI
             _relationsBody.gameObject.SetActive(false);
             _relationsTab.gameObject.SetActive(false);
             BuildRelationshipDiagram(parent);
+            _relationsPrev = RosterButton("Previous relationship", parent, new Vector2(0f, 1f),
+                new Vector2(134f, -209f), new Vector2(36f, 26f), () => StepRelationship(-1));
+            _relationsNext = RosterButton("Next relationship", parent, new Vector2(0f, 1f),
+                new Vector2(236f, -209f), new Vector2(36f, 26f), () => StepRelationship(1));
+            _relationsPrev.GetComponentInChildren<Text>().text = "‹";
+            _relationsNext.GetComponentInChildren<Text>().text = "›";
+            _relationCount = DiagramText("Relationship page", parent,
+                new Vector2(173f, -210f), new Vector2(60f, 25f), 16);
+            ShowRelationPaging(false);
         }
 
         private void BuildRelationshipDiagram(RectTransform parent)
@@ -642,14 +671,18 @@ namespace Sinbinder.UI
 
             _diagram = RelationshipRect("Relationship diagram", parent, new Vector2(0f, 1f),
                 new Vector2(20f, -55f), new Vector2(560f, 148f));
-            _diagramSubject = DiagramNode("Selected warrior", _diagram, new Vector2(0f, -29f));
-            _diagramRelative = DiagramNode("Known relative", _diagram, new Vector2(356f, -29f));
-            var line = RelationshipRect("Known kin link", _diagram, new Vector2(0f, 1f),
-                new Vector2(204f, -51f), new Vector2(152f, 2f)).gameObject.AddComponent<Image>();
-            line.color = Muted;
-            line.raycastTarget = false;
-            _diagramEdge = DiagramText("Kind of link", _diagram, new Vector2(204f, -22f), new Vector2(152f, 24f), 17);
-            _diagramSource = DiagramText("Evidence", _diagram, new Vector2(0f, -88f), new Vector2(560f, 47f), 18);
+            _diagramSubject = DiagramNode("Selected warrior", _diagram, new Vector2(0f, -20f));
+            for (int i = 0; i < RelationListPageSize; i++)
+            {
+                int cell = i;
+                float y = -i * 46f;
+                _relationNodes[i] = RosterButton("Known other " + i, _diagram, new Vector2(0f, 1f),
+                    new Vector2(356f, y), new Vector2(204f, 42f), () => SelectRelationshipNode(cell));
+                _relationNodeNames[i] = _relationNodes[i].GetComponentInChildren<Text>();
+                _relationEdges[i] = DiagramText("Kind of link " + i, _diagram,
+                    new Vector2(204f, y), new Vector2(152f, 42f), 19);
+            }
+            _diagramSource = DiagramText("Evidence", _diagram, new Vector2(0f, -95f), new Vector2(560f, 53f), 18);
             _diagramSource.alignment = TextAnchor.UpperLeft;
             _diagram.gameObject.SetActive(false);
             _diagramToggle.gameObject.SetActive(false);
@@ -690,9 +723,9 @@ namespace Sinbinder.UI
             return rt;
         }
 
-        private static bool CanShowRelationships(Warrior who)
-            => who != null && !(who is SinbinderPlayer) && !who.IsDead &&
-               !string.IsNullOrEmpty(who.Soul?.PersonId) && DreamTutorialDirector.Instance != null &&
+        private bool CanShowRelationships(Warrior who)
+            => !_rosterOpen && _historyPerson == null && who != null && !(who is SinbinderPlayer) && who.Team == Team.Player && !who.IsDead &&
+               !Lords.Active && !string.IsNullOrEmpty(who.Soul?.PersonId) &&
                Picked().Count == 1 && !Modal.Any && Cursor.lockState != CursorLockMode.Locked;
 
         private void ToggleRelationships()
@@ -712,6 +745,48 @@ namespace Sinbinder.UI
                 events.SetSelectedGameObject(null);
         }
 
+        private void StepRelationship(int delta)
+        {
+            if (_relationsPerson == null || !CanShowRelationships(Current())) return;
+            ClearButtonFocus(delta < 0 ? _relationsPrev : _relationsNext);
+            _relationIndex = Mathf.Max(0, (_relationIndex / RelationListPageSize + delta) * RelationListPageSize);
+            Refresh();
+        }
+
+        private void SelectRelationshipNode(int cell)
+        {
+            if (_relationsPerson == null || !_relationshipDiagram || !CanShowRelationships(Current())) return;
+            ClearButtonFocus(_relationNodes[cell]);
+            _relationIndex = _relationIndex / RelationListPageSize * RelationListPageSize + cell;
+            Refresh();
+        }
+
+        private void ShowRelationPaging(bool shown)
+        {
+            _relationsPrev.gameObject.SetActive(shown);
+            _relationsNext.gameObject.SetActive(shown);
+            _relationCount.gameObject.SetActive(shown);
+        }
+
+        private static System.Collections.Generic.List<RelationReadout> KnownRelationships(string person)
+        {
+            var result = new System.Collections.Generic.List<RelationReadout>();
+            foreach (var fact in DreamTutorialDirector.KnownKinFor(person))
+                result.Add(new RelationReadout(Loc.Name(fact.Name), Loc.T("Родство"),
+                    fact.Describe() + "\n" + Loc.T("Источник: сообщение о поднятии стража у печатей."), "────"));
+            if (DreamTutorialDirector.Instance != null) return result;
+
+            foreach (var rescue in KnownRescueRelations.For(person))
+            {
+                bool outgoing = rescue.GuardId == person;
+                result.Add(new RelationReadout(Loc.Name(outgoing ? rescue.ProtectedName : rescue.GuardName),
+                    Loc.T("Защита"), KnownRescueRelations.PublishedLine(rescue.GuardName, rescue.ProtectedName)
+                    + "\n" + KnownRescueRelations.Source(rescue.Sortie, Sorties.Count),
+                    outgoing ? "→" : "←"));
+            }
+            return result;
+        }
+
         private void RefreshRelationships(Warrior who)
         {
             if (_relationsTab == null) return;
@@ -723,8 +798,10 @@ namespace Sinbinder.UI
             if (!open)
             {
                 _relationshipDiagram = false;
+                _relationIndex = 0;
                 _diagram.gameObject.SetActive(false);
                 _diagramToggle.gameObject.SetActive(false);
+                ShowRelationPaging(false);
             }
 
             if (available)
@@ -735,42 +812,56 @@ namespace Sinbinder.UI
                 _orderPlate, _orderLine, _orderWhy, _groupLine })
                 if (g != null) g.gameObject.SetActive(false);
             Set(_voicesTitle, Loc.T("Известные отношения"), Bone);
-            var facts = DreamTutorialDirector.KnownKinFor(who.Soul.PersonId);
-            // Первый сюжетный источник раскрывает одну пару. Если сведений
-            // несколько, полный список остаётся доступным и не теряет записи.
-            bool diagramAvailable = facts.Count == 1;
+            var facts = KnownRelationships(who.Soul.PersonId);
+            bool diagramAvailable = facts.Count > 0;
             _diagramToggle.gameObject.SetActive(diagramAvailable);
             _relationshipDiagram &= diagramAvailable;
             _diagram.gameObject.SetActive(_relationshipDiagram);
             if (diagramAvailable) _diagramToggleLabel.text = _relationshipDiagram
                 ? Loc.T("Список связей") : Loc.T("Схема связей");
+            int step = RelationListPageSize;
+            int pages = Mathf.Max(1, (facts.Count + step - 1) / step);
+            int page = Mathf.Clamp(_relationIndex / step, 0, pages - 1);
+            _relationIndex = Mathf.Clamp(_relationIndex, 0, Mathf.Max(0, facts.Count - 1));
+            ShowRelationPaging(pages > 1);
+            _relationsPrev.interactable = page > 0;
+            _relationsNext.interactable = page + 1 < pages;
+            _relationCount.text = $"{page + 1}/{pages}";
+
             if (_relationshipDiagram)
             {
+                var fact = facts[_relationIndex];
                 _diagramSubject.text = Loc.Name(who.ShownName);
-                _diagramRelative.text = Loc.Name(facts[0].Name);
-                _diagramEdge.text = Loc.T("Родство");
-                _diagramSource.text = facts[0].Describe() + "\n" + RelationshipSource();
+                for (int i = 0; i < RelationListPageSize; i++)
+                {
+                    int index = page * step + i;
+                    bool shown = index < facts.Count;
+                    _relationNodes[i].gameObject.SetActive(shown);
+                    _relationEdges[i].gameObject.SetActive(shown);
+                    if (!shown) continue;
+                    var edge = facts[index];
+                    _relationNodeNames[i].text = edge.Other;
+                    _relationNodeNames[i].color = index == _relationIndex ? Bone : Muted;
+                    _relationEdges[i].text = edge.Label + " " + edge.Arrow;
+                }
+                _diagramSource.text = fact.Evidence;
                 _relationsBody.gameObject.SetActive(false);
                 return;
             }
             if (facts.Count == 0)
             {
-                _relationsBody.text = Loc.T("О родстве этого воина пока ничего не известно.");
+                _relationsBody.text = Loc.T("Подтверждённых сведений об отношениях пока нет.");
                 return;
             }
 
             var lines = new System.Text.StringBuilder();
-            foreach (var fact in facts)
+            for (int i = page * step; i < Mathf.Min((page + 1) * step, facts.Count); i++)
             {
-                if (lines.Length != 0) lines.Append('\n');
-                lines.Append(fact.Describe());
+                if (lines.Length != 0) lines.Append("\n\n");
+                lines.Append(facts[i].Evidence);
             }
-            lines.Append("\n\n").Append(RelationshipSource());
             _relationsBody.text = lines.ToString();
         }
-
-        private static string RelationshipSource()
-            => Loc.T("Источник: сообщение о поднятии стража у печатей.");
 
         /// <summary>Тело строчными: «зомби», «скелет».</summary>
         private static string ShellLine(Warrior who)

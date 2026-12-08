@@ -82,13 +82,15 @@ namespace Sinbinder.Core
         {
             Gameplay.PersonalExpedition.BeforeSaveOrLoad();
             Gameplay.CardTable.BeforeSaveOrLoad(); // no open wager escrow in a save
+            var destination = string.IsNullOrEmpty(StagedScene) ? scene.name : StagedScene;
             var save = new SaveGame
             {
-                Scene = string.IsNullOrEmpty(StagedScene) ? scene.name : StagedScene,
+                Scene = destination,
                 Gold = Inventory.PlayerInventory.Instance != null
                      ? Inventory.PlayerInventory.Instance.Gold : 0,
-                Installed = CryptUpgrades.InstalledAll(),
-                Brought = CryptUpgrades.BroughtAll(),
+                Installed = CryptUpgrades.InstalledAll(destination),
+                Brought = CryptUpgrades.BroughtAll(destination),
+                UpgradeSockets = CryptUpgrades.SocketLayout(destination),
                 Commitment = Commitment.On,
                 CryptSandboxOpened = CryptMap.IsOpenIn(scene),
             };
@@ -101,6 +103,7 @@ namespace Sinbinder.Core
             save.AutoExpeditions = MissionBoard.SnapshotJourneys();
             save.AutoExpeditionReport = MissionBoard.SnapshotReport();
             save.ExpeditionMemories = Gameplay.ExpeditionMemoryLedger.Snapshot();
+            save.KnownRescues = KnownRescueRelations.Snapshot();
 
             if (Inventory.PlayerInventory.Instance != null)
                 save.Bag = new List<Inventory.InventoryItem>(Inventory.PlayerInventory.Instance.GetAllItems());
@@ -583,6 +586,7 @@ namespace Sinbinder.Core
             Gameplay.Sorties.Restore(save.Sorties);
             Gameplay.ExpeditionReplayArchive.Restore(save.ExpeditionReplays);
             Gameplay.ExpeditionMemoryLedger.Restore(save.ExpeditionMemories);
+            KnownRescueRelations.Restore(save.KnownRescues);
             RestoreMemories(save, previousEmotionOwners, emotionOwnerIds, resetAll: !keepScene);
             if (keepScene) RestoreEmotions(save, previousEmotionOwners, emotionOwnerIds);
             // Смена сцены: прежний Греховод ещё здесь — здоровье ждёт нового (SinbinderPlayer.Update).
@@ -590,7 +594,7 @@ namespace Sinbinder.Core
             if (keepScene) ApplyHeroHealth();
             MissionBoard.RestoreJourneys(save.AutoExpeditions);
             MissionBoard.RestoreReport(save.AutoExpeditionReport);
-            CryptUpgrades.Restore(save.Installed, save.Brought);
+            CryptUpgrades.Restore(save.Installed, save.Brought, save.UpgradeSockets, save.Scene);
             Commitment.Set(save.Commitment);
 
             Inventory.PlayerInventory.Instance?.SetGold(save.Gold);
