@@ -376,6 +376,7 @@ namespace Sinbinder.Gameplay
         private bool _courtRunning, _retestOrdered, _contrastRunning, _retestManualDecideTried, _fiveMarked;
         private float _whisperSince;
         private uint _decisionOrderRevision;
+        private uint? _bridgeFallbackRevision, _chaseFallbackRevision;
         private bool _decisionManualDecideTried;
 
         // A newer context alone is not proof that it belongs to this lesson's order.
@@ -808,6 +809,7 @@ namespace Sinbinder.Gameplay
                     {
                         _autoOrdered = true;
                         Log(Loc.N("Греховод сам велит опустить мост."));
+                        _bridgeFallbackRevision = unchecked(_zombie.CommandRevision + 1u);
                         _zombie.IssueCommand(CommandKind.Move, DreamRoad.LeverStand);
                     }
                     if (LeverOrderedSinceMark())
@@ -815,6 +817,9 @@ namespace Sinbinder.Gameplay
                         _courtOrder = _zombie.Command.Kind;
                         Mark("приказ при убийцах: " + _courtOrder);
                         _decisionOrderRevision = _zombie.CommandRevision;
+                        TraceFirstFive("court_order_detected route=bridge source="
+                            + (_bridgeFallbackRevision == _decisionOrderRevision ? "tutorial_fallback" : "not_tutorial_fallback")
+                            + " revision=" + _decisionOrderRevision);
                         _decisionManualDecideTried = false;
                         _decideSince = Time.unscaledTime;
                         Hold(_zombie, false);   // теперь решает он
@@ -1252,6 +1257,7 @@ namespace Sinbinder.Gameplay
             {
                 _standoffReal = Time.unscaledTime;
                 _autoOrdered = false;
+                _bridgeFallbackRevision = null;
                 RefusalResult = null; // Do not reuse the chase verdict as a bridge verdict.
                 MarkCommand();
                 // В кадре — оба берега: Греховод у настила, воин у рычага (кадр 19.11: вид остался у стоянки,
@@ -1290,6 +1296,7 @@ namespace Sinbinder.Gameplay
                     || Vector3.Distance(_zombie.transform.position, DreamRoad.BridgeWestEnd) < _chaseFrom - 4f)
                     return false;
                 _chaseAsked = true;
+                _chaseFallbackRevision = null;
                 _chaseAskedAt = Time.unscaledTime;
                 MarkCommand();
                 Mark("не гонится сам — нужен приказ");
@@ -1303,6 +1310,7 @@ namespace Sinbinder.Gameplay
             {
                 _autoChase = true;
                 Log(Loc.N("Греховод сам велит догнать убийц."));
+                _chaseFallbackRevision = unchecked(_zombie.CommandRevision + 1u);
                 _zombie.IssueCommand(CommandKind.Attack, puller.transform.position, puller.gameObject);
             }
             if (ChaseOrderedSinceMark())
@@ -1310,6 +1318,9 @@ namespace Sinbinder.Gameplay
                 _courtOrder = _zombie.Command.Kind;
                 Mark("приказ догнать: " + _courtOrder);
                 _decisionOrderRevision = _zombie.CommandRevision;
+                TraceFirstFive("court_order_detected route=chase source="
+                    + (_chaseFallbackRevision == _decisionOrderRevision ? "tutorial_fallback" : "not_tutorial_fallback")
+                    + " revision=" + _decisionOrderRevision);
                 _decisionManualDecideTried = false;
                 _decideSince = Time.unscaledTime;
                 _chaseCourt = true;
