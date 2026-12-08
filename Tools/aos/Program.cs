@@ -53,6 +53,7 @@ internal static class Program
         SoulDescriptionChecks.Run(Check, adviceCatalog);
         SoulKinChecks.Run(Check, adviceRoot);
         KnownDreamKinChecks.Run(Check, adviceRoot, adviceCatalog);
+        KnownRosterPageChecks.Run(Check, adviceRoot);
         RosterBiographyChecks.Run(Check, adviceRoot);
         RosterSpectraChecks.Run(Check, adviceRoot);
         SoulHarvestCustodyChecks.Run(Check, adviceRoot);

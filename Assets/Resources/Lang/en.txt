@@ -17724,3 +17724,31 @@ msgstr "Diagram"
 #: UI/SelectedUnitPanelUI.cs
 msgid "Родство"
 msgstr "Kinship"
+
+#: UI/SelectedUnitPanelUI.KnownRoster.cs
+msgid "Мой отряд"
+msgstr "My squad"
+
+#: UI/SelectedUnitPanelUI.KnownRoster.cs
+msgid "Состав отряда"
+msgstr "Squad roster"
+
+#: UI/SelectedUnitPanelUI.KnownRoster.cs
+msgid "В реестре отряда пока нет записей."
+msgstr "There are no entries in the squad roster yet."
+
+#: UI/SelectedUnitPanelUI.KnownRoster.cs
+msgid " · в отъезде по записи"
+msgstr " · recorded as away"
+
+#: UI/SelectedUnitPanelUI.KnownRoster.cs
+msgid "По записи отряда · страница {0} из {1}"
+msgstr "From the squad register · page {0} of {1}"
+
+#: UI/SelectedUnitPanelUI.KnownRoster.cs
+msgid "Предыдущая"
+msgstr "Previous"
+
+#: UI/SelectedUnitPanelUI.KnownRoster.cs
+msgid "Следующая"
+msgstr "Next"

@@ -16,6 +16,8 @@
     <Compile Include="SoulDescriptionChecks.cs" />
     <Compile Include="SoulKinChecks.cs" />
     <Compile Include="KnownDreamKinChecks.cs" />
+    <Compile Include="KnownRosterPageChecks.cs" />
+    <Compile Include="../../Assets/Scripts/Core/KnownRosterPage.cs" Link="KnownRosterPage.cs" />
     <Compile Include="../../Assets/Scripts/Core/KnownDreamKin.cs" Link="KnownDreamKin.cs" />
     <Compile Include="RosterBiographyChecks.cs" />
     <Compile Include="RosterSpectraChecks.cs" />

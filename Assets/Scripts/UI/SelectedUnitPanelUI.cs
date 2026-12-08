@@ -32,7 +32,7 @@ namespace Sinbinder.UI
     /// <b>Чисел нет</b> (00-GDD.md §7, 42-INTERFACE §2): громкость — словом
     /// и размером строки, тело — словом.
     /// </summary>
-    public class SelectedUnitPanelUI : MonoBehaviour
+    public partial class SelectedUnitPanelUI : MonoBehaviour
     {
         [SerializeField] private GameObject _panel;
 
@@ -128,6 +128,7 @@ namespace Sinbinder.UI
             Dress();
             Fit();
             BuildRelationships();
+            BuildKnownRoster();
             Refresh();
         }
 
@@ -199,6 +200,7 @@ namespace Sinbinder.UI
             if (who == null)
             {
                 RefreshRelationships(null);
+                RefreshKnownRoster(null);
                 _panel.SetActive(false);
                 return;
             }
@@ -213,6 +215,7 @@ namespace Sinbinder.UI
 
             Hands(who);
             RefreshRelationships(who);
+            RefreshKnownRoster(who);
         }
 
         /// <summary>Голоса воина или сума Греховода — одно из двух на том же месте.</summary>
