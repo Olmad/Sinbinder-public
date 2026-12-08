@@ -38,13 +38,20 @@ internal static class KnownDreamKinChecks
         check(knownA[0].Describe().StartsWith("brother — ", StringComparison.Ordinal),
             "EN kin row uses production localization");
         foreach (var k in new[] { "Обзор", "Отношения", "Известные отношения",
-            "О родстве этого воина пока ничего не известно.", "Источник: сообщение о поднятии стража у печатей." })
+            "О родстве этого воина пока ничего не известно.", "Источник: сообщение о поднятии стража у печатей.",
+            "Список связей", "Схема связей", "Родство" })
             check(Loc.Has(k), "relationship label is translated: " + k);
 
         var ui = File.ReadAllText(Path.Combine(root, "Assets/Scripts/UI/SelectedUnitPanelUI.cs"));
         check(ui.Contains("DreamTutorialDirector.KnownKinFor(who.Soul.PersonId)") &&
               !ui.Contains("FindObjectsByType<Warrior>") && !ui.Contains("SoulData.Kindred("),
             "UI obtains relationship evidence only from the reveal projection (source wiring)");
+        check(ui.Contains("bool diagramAvailable = facts.Count == 1;") &&
+              ui.Contains("_diagramRelative.text = Loc.Name(facts[0].Name)") &&
+              ui.Contains("_diagramSource.text = facts[0].Describe()") &&
+              ui.Contains("lines.Append(fact.Describe())") &&
+              ui.Contains("Append(RelationshipSource())"),
+            "list and diagram share the known fact and source; a multi-fact list is not truncated to one (source wiring)");
         var dream = File.ReadAllText(Path.Combine(root, "Assets/Scripts/Gameplay/DreamTutorialDirector.cs"));
         var begin = dream.IndexOf("private void RaiseFallen(", StringComparison.Ordinal);
         var end = dream.IndexOf("private void OpenSeals(", begin, StringComparison.Ordinal);

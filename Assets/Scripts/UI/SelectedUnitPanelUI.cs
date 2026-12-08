@@ -564,6 +564,10 @@ namespace Sinbinder.UI
         private Button _relationsTab;
         private Text _relationsTabLabel, _relationsBody;
         private string _relationsPerson;
+        private bool _relationshipDiagram;
+        private Button _diagramToggle;
+        private Text _diagramToggleLabel, _diagramSubject, _diagramRelative, _diagramEdge, _diagramSource;
+        private RectTransform _diagram;
 
         private void BuildRelationships()
         {
@@ -609,6 +613,66 @@ namespace Sinbinder.UI
             Shrink(_relationsBody, 17);
             _relationsBody.gameObject.SetActive(false);
             _relationsTab.gameObject.SetActive(false);
+            BuildRelationshipDiagram(parent);
+        }
+
+        private void BuildRelationshipDiagram(RectTransform parent)
+        {
+            var rt = RelationshipRect("Relationships view switch", parent, new Vector2(0f, 1f),
+                new Vector2(20f, -209f), new Vector2(108f, 26f));
+            var bg = rt.gameObject.AddComponent<Image>();
+            bg.color = HandOn;
+            bg.sprite = UiStyle.Pill;
+            bg.type = Image.Type.Sliced;
+            _diagramToggle = rt.gameObject.AddComponent<Button>();
+            _diagramToggle.targetGraphic = bg;
+            _diagramToggle.navigation = new Navigation { mode = Navigation.Mode.None };
+            _diagramToggleLabel = DiagramText("View", rt, Vector2.zero, new Vector2(108f, 26f), 17);
+            _diagramToggle.onClick.AddListener(() =>
+            {
+                if (_relationsPerson == null || !CanShowRelationships(Current())) return;
+                ClearButtonFocus(_diagramToggle);
+                _relationshipDiagram = !_relationshipDiagram;
+                Refresh();
+            });
+
+            _diagram = RelationshipRect("Relationship diagram", parent, new Vector2(0f, 1f),
+                new Vector2(20f, -55f), new Vector2(560f, 148f));
+            _diagramSubject = DiagramNode("Selected warrior", _diagram, new Vector2(0f, -29f));
+            _diagramRelative = DiagramNode("Known relative", _diagram, new Vector2(356f, -29f));
+            var line = RelationshipRect("Known kin link", _diagram, new Vector2(0f, 1f),
+                new Vector2(204f, -51f), new Vector2(152f, 2f)).gameObject.AddComponent<Image>();
+            line.color = Muted;
+            line.raycastTarget = false;
+            _diagramEdge = DiagramText("Kind of link", _diagram, new Vector2(204f, -22f), new Vector2(152f, 24f), 17);
+            _diagramSource = DiagramText("Evidence", _diagram, new Vector2(0f, -88f), new Vector2(560f, 47f), 18);
+            _diagramSource.alignment = TextAnchor.UpperLeft;
+            _diagram.gameObject.SetActive(false);
+            _diagramToggle.gameObject.SetActive(false);
+        }
+
+        private static Text DiagramNode(string name, RectTransform parent, Vector2 at)
+        {
+            var rect = RelationshipRect(name, parent, new Vector2(0f, 1f), at, new Vector2(204f, 48f));
+            var tile = rect.gameObject.AddComponent<Image>();
+            tile.color = HandOn;
+            tile.raycastTarget = false;
+            return DiagramText("Name", rect, new Vector2(5f, -2f), new Vector2(194f, 44f), 20);
+        }
+
+        private static Text DiagramText(string name, RectTransform parent, Vector2 at, Vector2 size, int fontSize)
+        {
+            var rt = RelationshipRect(name, parent, new Vector2(0f, 1f), at, size);
+            var text = rt.gameObject.AddComponent<Text>();
+            text.font = UiStyle.Body;
+            text.fontSize = fontSize;
+            text.color = Bone;
+            text.alignment = TextAnchor.MiddleCenter;
+            text.verticalOverflow = VerticalWrapMode.Truncate;
+            text.supportRichText = false;
+            text.raycastTarget = false;
+            Shrink(text, 16);
+            return text;
         }
 
         private static RectTransform RelationshipRect(string name, RectTransform parent,
@@ -631,12 +695,17 @@ namespace Sinbinder.UI
         {
             var who = Current();
             if (!CanShowRelationships(who)) return;
-            var events = UnityEngine.EventSystems.EventSystem.current;
-            if (events != null && events.currentSelectedGameObject == _relationsTab.gameObject)
-                events.SetSelectedGameObject(null);
+            ClearButtonFocus(_relationsTab);
             string person = who.Soul.PersonId;
             _relationsPerson = person == _relationsPerson ? null : person;
             Refresh();
+        }
+
+        private static void ClearButtonFocus(Button button)
+        {
+            var events = UnityEngine.EventSystems.EventSystem.current;
+            if (events != null && events.currentSelectedGameObject == button.gameObject)
+                events.SetSelectedGameObject(null);
         }
 
         private void RefreshRelationships(Warrior who)
@@ -647,6 +716,12 @@ namespace Sinbinder.UI
             bool open = _relationsPerson != null;
             _relationsTab.gameObject.SetActive(available);
             _relationsBody.gameObject.SetActive(open);
+            if (!open)
+            {
+                _relationshipDiagram = false;
+                _diagram.gameObject.SetActive(false);
+                _diagramToggle.gameObject.SetActive(false);
+            }
 
             if (available)
                 _relationsTabLabel.text = open ? Loc.T("Обзор") : Loc.T("Отношения");
@@ -657,6 +732,23 @@ namespace Sinbinder.UI
                 if (g != null) g.gameObject.SetActive(false);
             Set(_voicesTitle, Loc.T("Известные отношения"), Bone);
             var facts = DreamTutorialDirector.KnownKinFor(who.Soul.PersonId);
+            // Первый сюжетный источник раскрывает одну пару. Если сведений
+            // несколько, полный список остаётся доступным и не теряет записи.
+            bool diagramAvailable = facts.Count == 1;
+            _diagramToggle.gameObject.SetActive(diagramAvailable);
+            _relationshipDiagram &= diagramAvailable;
+            _diagram.gameObject.SetActive(_relationshipDiagram);
+            if (diagramAvailable) _diagramToggleLabel.text = _relationshipDiagram
+                ? Loc.T("Список связей") : Loc.T("Схема связей");
+            if (_relationshipDiagram)
+            {
+                _diagramSubject.text = Loc.Name(who.ShownName);
+                _diagramRelative.text = Loc.Name(facts[0].Name);
+                _diagramEdge.text = Loc.T("Родство");
+                _diagramSource.text = facts[0].Describe() + "\n" + RelationshipSource();
+                _relationsBody.gameObject.SetActive(false);
+                return;
+            }
             if (facts.Count == 0)
             {
                 _relationsBody.text = Loc.T("О родстве этого воина пока ничего не известно.");
@@ -669,9 +761,12 @@ namespace Sinbinder.UI
                 if (lines.Length != 0) lines.Append('\n');
                 lines.Append(fact.Describe());
             }
-            lines.Append("\n\n").Append(Loc.T("Источник: сообщение о поднятии стража у печатей."));
+            lines.Append("\n\n").Append(RelationshipSource());
             _relationsBody.text = lines.ToString();
         }
+
+        private static string RelationshipSource()
+            => Loc.T("Источник: сообщение о поднятии стража у печатей.");
 
         /// <summary>Тело строчными: «зомби», «скелет».</summary>
         private static string ShellLine(Warrior who)
