@@ -13728,8 +13728,8 @@ msgid "Свой набор — соберите галочками ниже"
 msgstr "Custom set — tick what you want below"
 
 #: UI/CommandHintUI.cs
-msgid "Щёлкните по воину, затем правой кнопкой по земле — он пойдёт туда."
-msgstr "Click a warrior, then right-click the ground — he'll go there."
+msgid "Выберите воина и нажмите ПКМ по земле, чтобы приказать идти. Воин может отказаться."
+msgstr "Click a warrior, then right-click the ground to order a move. The warrior may refuse."
 
 #: UI/CommandPanel.cs
 msgid "Приказы — сначала выберите воинов"
