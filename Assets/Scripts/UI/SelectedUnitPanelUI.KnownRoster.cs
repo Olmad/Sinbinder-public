@@ -9,11 +9,11 @@ namespace Sinbinder.UI
 {
     public partial class SelectedUnitPanelUI
     {
-        private Button _rosterTab, _rosterPrev, _rosterNext;
+        private Button _rosterTab, _rosterPrev, _rosterNext, _upgradeSwitch;
         private Text _rosterTabLabel, _rosterFooter;
         private readonly Text[] _rosterRows = new Text[KnownRosterPage.Size];
         private RectTransform _rosterContent;
-        private bool _rosterOpen;
+        private bool _rosterOpen, _showUpgrades;
         private int _rosterPage;
 
         private void BuildKnownRoster()
@@ -25,7 +25,7 @@ namespace Sinbinder.UI
                     if (!CanOpenRoster(Current())) return;
                     ClearButtonFocus(_rosterTab);
                     _rosterOpen = !_rosterOpen;
-                    if (!_rosterOpen) _rosterPage = 0;
+                    if (!_rosterOpen) ResetRosterPage();
                     Refresh();
                 });
             _rosterTabLabel = _rosterTab.GetComponentInChildren<Text>();
@@ -45,6 +45,14 @@ namespace Sinbinder.UI
                 new Vector2(0f, -158f), new Vector2(110f, 26f), () => ChangeRosterPage(-1));
             _rosterNext = RosterButton("Next page", _rosterContent, new Vector2(0f, 1f),
                 new Vector2(122f, -158f), new Vector2(110f, 26f), () => ChangeRosterPage(1));
+            _upgradeSwitch = RosterButton("Crypt upgrades", _rosterContent, new Vector2(0f, 1f),
+                new Vector2(240f, -158f), new Vector2(160f, 26f), () =>
+                {
+                    if (!_rosterOpen || !CanOpenRoster(Current()) || !CanSeeCryptUpgrades()) return;
+                    ClearButtonFocus(_upgradeSwitch);
+                    _showUpgrades = !_showUpgrades;
+                    Refresh();
+                });
             _rosterContent.gameObject.SetActive(false);
             _rosterTab.gameObject.SetActive(false);
         }
@@ -68,14 +76,25 @@ namespace Sinbinder.UI
         private static bool CanOpenRoster(Warrior who)
         {
             if (who == null || who.IsDead || DreamTutorialDirector.Instance != null ||
-                Modal.Any || Cursor.lockState == CursorLockMode.Locked) return false;
+                PersonalExpedition.Active || Lords.Active || Modal.Any ||
+                Cursor.lockState == CursorLockMode.Locked) return false;
             string scene = SceneManager.GetActiveScene().name;
             return scene == "Prologue_Camp" || scene == "Crypt_Entrance";
         }
 
+        private static bool CanSeeCryptUpgrades()
+            => SceneManager.GetActiveScene().name == "Crypt_Entrance";
+
+        private void ResetRosterPage()
+        {
+            _rosterOpen = false;
+            _rosterPage = 0;
+            _showUpgrades = false;
+        }
+
         private void ChangeRosterPage(int delta)
         {
-            if (!_rosterOpen || !CanOpenRoster(Current())) return;
+            if (!_rosterOpen || _showUpgrades || !CanOpenRoster(Current())) return;
             ClearButtonFocus(delta < 0 ? _rosterPrev : _rosterNext);
             _rosterPage += delta;
             Refresh();
@@ -88,15 +107,31 @@ namespace Sinbinder.UI
                     Crypt.CryptHands.ShellName(m.Shell), m.IsAway);
         }
 
+        private void RefreshCryptUpgradeRows()
+        {
+            Set(_voicesTitle, Loc.T("Улучшения склепа"), Bone);
+            for (int i = 0; i < _rosterRows.Length; i++)
+            {
+                var row = _rosterRows[i];
+                if (i >= Crypt.CryptUpgrades.Limit) { row.text = ""; continue; }
+                row.rectTransform.anchoredPosition = new Vector2(0f, -i * 41f);
+                row.rectTransform.sizeDelta = new Vector2(560f, 40f);
+                var upgrade = (Crypt.Upgrade)i;
+                row.text = Loc.F("{0} · {1}", Crypt.CryptUpgrades.Name(upgrade),
+                    ArmyOverviewReadout.UpgradeStatus(Crypt.CryptUpgrades.Installed(upgrade),
+                                                      Crypt.CryptUpgrades.Brought(upgrade)))
+                    + "\n" + Crypt.CryptUpgrades.Does(upgrade);
+            }
+            _rosterFooter.text = Loc.T("Установка только у гнезда в склепе.");
+            _rosterPrev.gameObject.SetActive(false);
+            _rosterNext.gameObject.SetActive(false);
+        }
+
         private void RefreshKnownRoster(Warrior who)
         {
             if (_rosterTab == null) return;
             bool available = CanOpenRoster(who);
-            if (!available)
-            {
-                _rosterOpen = false;
-                _rosterPage = 0;
-            }
+            if (!available) ResetRosterPage();
             _rosterTab.gameObject.SetActive(available);
             _rosterContent.gameObject.SetActive(_rosterOpen);
             if (!available) return;
@@ -106,6 +141,17 @@ namespace Sinbinder.UI
             foreach (var g in new Graphic[] { _voiceDot, _voiceLine, _reasonLine,
                 _orderPlate, _orderLine, _orderWhy, _groupLine, _satchelText, _purseText })
                 if (g != null) g.gameObject.SetActive(false);
+            bool canSeeUpgrades = CanSeeCryptUpgrades();
+            _showUpgrades &= canSeeUpgrades;
+            _upgradeSwitch.gameObject.SetActive(canSeeUpgrades);
+            _upgradeSwitch.GetComponentInChildren<Text>().text = _showUpgrades
+                ? Loc.T("Состав отряда") : Loc.T("Улучшения склепа");
+            if (_showUpgrades)
+            {
+                RefreshCryptUpgradeRows();
+                return;
+            }
+
             Set(_voicesTitle, Loc.T("Состав отряда"), Bone);
             var rows = KnownRosterPage.DistinctEntries(RecordedRoster());
             _rosterPage = KnownRosterPage.Clamp(_rosterPage, rows.Count);
@@ -113,6 +159,8 @@ namespace Sinbinder.UI
             for (int i = 0; i < _rosterRows.Length; i++)
             {
                 var row = _rosterRows[i];
+                row.rectTransform.anchoredPosition = new Vector2(0f, -i * 29f);
+                row.rectTransform.sizeDelta = new Vector2(560f, 28f);
                 int j = _rosterPage * KnownRosterPage.Size + i;
                 if (j >= rows.Count)
                 {

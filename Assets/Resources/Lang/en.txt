@@ -17752,3 +17752,51 @@ msgstr "Previous"
 #: UI/SelectedUnitPanelUI.KnownRoster.cs
 msgid "Следующая"
 msgstr "Next"
+
+msgid "Известный навык: {0}"
+msgstr "Known skill: {0}"
+
+msgid "Готов к применению"
+msgstr "Ready to use"
+
+msgid "Пока не готов"
+msgstr "Not ready yet"
+
+msgid "В мешке · занято {0} из {1}"
+msgstr "Bag · {0} of {1} slots used"
+
+msgid "Сума: {0} из {1} банок занято · кошель"
+msgstr "Satchel: {0} of {1} jars filled · purse"
+
+msgid "Душа в руке"
+msgstr "Soul in hand"
+
+msgid "Улучшения склепа"
+msgstr "Crypt upgrades"
+
+msgid "Установка только у гнезда в склепе."
+msgstr "Install at a socket in the crypt."
+
+msgid "поставлено"
+msgstr "installed"
+
+msgid "доставлено, ждёт установки"
+msgstr "brought back, awaiting installation"
+
+msgid "ещё не доставлено"
+msgstr "not brought back yet"
+
+msgid "Состав не записан"
+msgstr "No party recorded"
+
+msgid "Вышли: {0}"
+msgstr "Departed: {0}"
+
+msgid "Итог возвращения не записан."
+msgstr "No return outcome was recorded."
+
+msgid "Архив походов"
+msgstr "Expedition archive"
+
+msgid "Завершённых походов с записью пока нет."
+msgstr "No completed expeditions with a record yet."

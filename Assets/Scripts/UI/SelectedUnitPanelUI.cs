@@ -141,6 +141,7 @@ namespace Sinbinder.UI
         private void Fit()
         {
             Shrink(_voiceLine, 22);
+            Shrink(_voicesTitle, 19);
             foreach (var t in new[] { _reasonLine, _orderLine, _orderWhy }) Shrink(t, 18);
         }
 
@@ -879,10 +880,10 @@ namespace Sinbinder.UI
                 if (_flameInner != null) _flameInner.color = new Color(0.10f, 0.08f, 0.07f, 1f);
             }
 
-            // Голосов у него нет — есть вещи (42-INTERFACE §3, «Греховод»):
-            // сума по банкам словами и кошель числом (§2: числом — только то,
-            // чем Греховод владеет и что тратит).
-            Set(_voicesTitle, Loc.T("Сума и кошель"), Bone);
+            // The bag and the soul held in the player's hands are different
+            // containers. Show the held soul separately; never count it twice.
+            Set(_voicesTitle, Loc.F("Сума: {0} из {1} банок занято · кошель",
+                ArmyOverviewReadout.FilledJars(), Satchel.Jars), Bone);
 
             if (_satchelText != null)
             {
@@ -902,6 +903,8 @@ namespace Sinbinder.UI
                 _purseText.text = purse != null
                     ? Loc.F("Кошель: {0}\n\nR — в руку и обратно\nJ — следующая банка", purse.Gold)
                     : Loc.T("R — в руку и обратно\nJ — следующая банка");
+                if (Crypt.CryptHands.HasSoul)
+                    _purseText.text = Loc.T("Душа в руке") + "\n" + _purseText.text;
                 _purseText.color = Muted;
             }
         }

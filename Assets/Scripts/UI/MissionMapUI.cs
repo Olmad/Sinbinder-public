@@ -238,8 +238,9 @@ namespace Sinbinder.UI
                         : journey.Phase==1 ? (System.Action)(() => PickJourneyDecision(commanderId))
                         : journey.Phase==0 ? (System.Action)(() =>
                             { _board.RecallJourney(commanderId); ShowMissions(); })
-                        : null,125f));
-                y-=133f;
+                        : null,172f,
+                    ArmyOverviewReadout.PartyLine(journey.Party)));
+                y-=180f;
             }
 
             // Wounds are no longer an eternal penalty with no way to
@@ -277,6 +278,12 @@ namespace Sinbinder.UI
             // reachable even after eight automatic expeditions.
             _replayPage = Mathf.Clamp(_replayPage, 0,
                 Mathf.Max(0,(history.Count-1)/2));
+            if (history.Count == 0)
+            {
+                _spawned.Add(Row(y,false,Loc.T("Архив походов"),
+                    Loc.T("Завершённых походов с записью пока нет."),"",null,78f));
+                y-=86f;
+            }
             int last = history.Count - 1 - _replayPage*2;
             int first = Mathf.Max(0,last-1);
             for(int i=last; i>=first; i--)
@@ -287,8 +294,9 @@ namespace Sinbinder.UI
                     Loc.F("▶ Реплей: {0}",replay.MissionName),
                     Loc.F("Командир: {0} · событий: {1}",replay.Leader,replay.Frames.Count),
                     Loc.T("Полная хронология решений, без вымышленных координат."),
-                    () => ExpeditionReplayViewer.Open(replay),105f));
-                y-=113f;
+                    () => ExpeditionReplayViewer.Open(replay),172f,
+                    ArmyOverviewReadout.RecordedReturn(replay)));
+                y-=180f;
             }
             if(history.Count>2)
             {
@@ -743,7 +751,7 @@ namespace Sinbinder.UI
         }
 
         private GameObject Row(float y, bool bright, string title, string second,
-            string third, System.Action onClick, float height = 140f)
+            string third, System.Action onClick, float height = 140f, string evidence = null)
         {
             var go = new GameObject(title, typeof(RectTransform));
             go.transform.SetParent(_rows, false);
@@ -789,7 +797,13 @@ namespace Sinbinder.UI
 
             Label(rt, title, 28, new Vector2(18f, -10f), 36f, bright);
             Label(rt, second, 20, new Vector2(18f, -46f), 28f, bright);
-            Label(rt, third, 20, new Vector2(18f, -76f), 58f, bright);
+            if (evidence == null)
+                Label(rt, third, 20, new Vector2(18f, -76f), 58f, bright);
+            else
+            {
+                Label(rt, evidence, 18, new Vector2(18f, -75f), 46f, bright, fit: true);
+                Label(rt, third, 19, new Vector2(18f, -122f), 45f, bright, fit: true);
+            }
 
             return go;
         }
@@ -1013,7 +1027,7 @@ namespace Sinbinder.UI
         }
 
         private void Label(RectTransform parent, string text, int size,
-            Vector2 offset, float height, bool bright)
+            Vector2 offset, float height, bool bright, bool fit = false)
         {
             var go = new GameObject("Строка", typeof(RectTransform));
             go.transform.SetParent(parent, false);
@@ -1035,7 +1049,13 @@ namespace Sinbinder.UI
                 ? new Color(0.91f, 0.89f, 0.85f)
                 : new Color(0.55f, 0.52f, 0.48f);
             label.horizontalOverflow = HorizontalWrapMode.Wrap;
-            label.verticalOverflow = VerticalWrapMode.Overflow;
+            label.verticalOverflow = fit ? VerticalWrapMode.Truncate : VerticalWrapMode.Overflow;
+            if (fit)
+            {
+                label.resizeTextForBestFit = true;
+                label.resizeTextMinSize = 16;
+                label.resizeTextMaxSize = size;
+            }
             label.raycastTarget = false;
             label.text = text;
         }

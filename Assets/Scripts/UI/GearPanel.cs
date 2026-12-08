@@ -626,28 +626,46 @@ namespace Sinbinder.UI
             Clear(_hands);
             Clear(_store);
 
+            // The command panel and this overview use the same discovery flag.
+            // Listing a skill here never asks the warrior to use it.
+            var skill = _warrior.GetComponent<IAskableSkill>();
+            bool showSkill = skill != null && skill.Known;
+            bool hasPocket = _warrior.PocketGold > 0;
+            float warriorRowHeight = RowHeight(_hands, SquadGear.Slots.Length +
+                (hasPocket ? 1 : 0) + (showSkill ? 1 : 0));
+
             foreach (var slot in SquadGear.Slots)
             {
                 var item = _warrior.Worn(slot);
                 string place = SquadGear.SlotWord(slot);
-                if (item == null) { Row(_hands, Loc.F("{0}: — Пусто —", place), "", null); continue; }
+                if (item == null)
+                {
+                    Row(_hands, Loc.F("{0}: — Пусто —", place), "", null, warriorRowHeight);
+                    continue;
+                }
 
                 bool gives = SquadGear.WillGive(_warrior, item, out string word);
                 Row(_hands, $"{place}: {Loc.Name(item.Name)}", Line(item, gives ? Loc.T("отдаст") : Loc.F("не отдаст: {0}", word)),
-                    _near ? () => TakeBack(item) : (System.Action)null);
+                    _near ? () => TakeBack(item) : (System.Action)null, warriorRowHeight);
             }
 
             // Личный карман (docs/34-GEAR.md §9.3): своё золото воина.
             // Строка — только когда в нём что-то есть.
-            if (_warrior.PocketGold > 0)
+            if (hasPocket)
             {
                 bool gives = SquadGear.WillGivePocket(_warrior, out string word);
                 Row(_hands, Loc.F("Карман: {0}", SquadGear.GoldWord(_warrior.PocketGold)),
                     Core.Grammar.For(_warrior.Gender, gives ? Loc.T("своё золото · отдаст, если попросить")
                                                             : Loc.F("своё золото · не отдаст: {0}", word)),
-                    _near ? AskPocket : (System.Action)null);
+                    _near ? AskPocket : (System.Action)null, warriorRowHeight);
             }
 
+            if (showSkill)
+                Row(_hands, Loc.F("Известный навык: {0}", skill.Word),
+                    skill.Ready ? Loc.T("Готов к применению") : Loc.T("Пока не готов"),
+                    null, warriorRowHeight);
+
+            _gold.text = "";
             if (store != null)
             {
                 var bag = Bag(store);
@@ -795,7 +813,8 @@ namespace Sinbinder.UI
             var store = PlayerInventory.Instance;
 
             _title.text = Loc.T("Мешок Греховода");
-            _leftTitle.text = Loc.T("В мешке");
+            _leftTitle.text = store == null ? Loc.T("В мешке")
+                : Loc.F("В мешке · занято {0} из {1}", store.Count, store.MaxSlots);
             _bagTitle.text = Loc.T("Как отдать");
             Clear(_hands);
             Clear(_store);
@@ -809,7 +828,8 @@ namespace Sinbinder.UI
             Row(_store, Loc.T("Посмотреть, что на воине"), Loc.T("выделить его и I — или «Вещи»"), null);
             if (TrophyChest.Store) Row(_store, Loc.T("В сундук лагеря"), Loc.T("подойти к сундуку и F"), null);
 
-            if (store != null) _gold.text = Loc.F("Кошель Греховода: {0}", Grammar.Coins(store.Gold));
+            _gold.text = store == null ? ""
+                : Loc.F("Кошель Греховода: {0}", Grammar.Coins(store.Gold));
             _hint.text = Loc.T("I или Esc — закрыть.");
             _reply.text = "";
         }
