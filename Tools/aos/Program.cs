@@ -52,6 +52,7 @@ internal static class Program
             "unknown decisive factor gets neutral advice");
         SoulDescriptionChecks.Run(Check, adviceCatalog);
         SoulKinChecks.Run(Check, adviceRoot);
+        KnownDreamKinChecks.Run(Check, adviceRoot, adviceCatalog);
         RosterBiographyChecks.Run(Check, adviceRoot);
         RosterSpectraChecks.Run(Check, adviceRoot);
         SoulHarvestCustodyChecks.Run(Check, adviceRoot);

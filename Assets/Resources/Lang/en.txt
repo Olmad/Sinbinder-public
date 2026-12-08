@@ -17692,3 +17692,23 @@ msgstr "Your staff is always in your hand. There is a practice dummy by the road
 #. нет в коде
 msgid "Впереди у дороги — чучело: подойдите к нему."
 msgstr "There is a practice dummy by the road ahead: approach it."
+
+#: UI/SelectedUnitPanelUI.cs
+msgid "Обзор"
+msgstr "Overview"
+
+#: UI/SelectedUnitPanelUI.cs
+msgid "Отношения"
+msgstr "Relationships"
+
+#: UI/SelectedUnitPanelUI.cs
+msgid "Известные отношения"
+msgstr "Known relationships"
+
+#: UI/SelectedUnitPanelUI.cs
+msgid "О родстве этого воина пока ничего не известно."
+msgstr "You do not yet know of any relatives of this warrior."
+
+#: UI/SelectedUnitPanelUI.cs
+msgid "Источник: сообщение о поднятии стража у печатей."
+msgstr "Source: the account of raising the guard at the seals."

@@ -32,6 +32,10 @@ namespace Sinbinder.Gameplay
         public static bool InputLocked => Instance != null && Instance._handBusy;
         public static bool ProtectingHero => Instance != null && Instance._stage == Stage.Battle;
 
+        private readonly KnownDreamKin _knownKin = new();
+        internal static IReadOnlyList<KnownDreamKin.Fact> KnownKinFor(string personId)
+            => Instance != null ? Instance._knownKin.For(personId) : System.Array.Empty<KnownDreamKin.Fact>();
+
         [SerializeField] private Vector3 _start = new Vector3(0, 0, -27);
         [SerializeField] private Vector3 _woundedAt = new Vector3(0, 0, -2);
         [SerializeField] private Vector3 _allowed = new Vector3(0, 0, 1);
@@ -2236,6 +2240,8 @@ namespace Sinbinder.Gameplay
                     Loc.N("Страж поднят. Выделите его и ПКМ по печати."),
                     Loc.N("Стража поднята. Выделите её и ПКМ по печати."));
             Log(_line);
+            // Это именно та пара, которую назвали в этой подсказке.
+            if (kin != null) _knownKin.Reveal(risen.Soul, kin.Soul);
         }
 
         private void OpenSeals()
