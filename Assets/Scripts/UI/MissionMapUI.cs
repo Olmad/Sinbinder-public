@@ -63,6 +63,7 @@ namespace Sinbinder.UI
         private bool _gathering;
         private bool _personal;
         private int _replayPage;
+        private System.Action _reviewBack;
         private string _leader;
         private readonly HashSet<string> _party = new();
 
@@ -138,6 +139,7 @@ namespace Sinbinder.UI
         /// </summary>
         private void Back()
         {
+            if (_reviewBack != null) { _reviewBack(); return; }
             if (_gathering) { PickCommander(_chosen); return; }
             if (_pickingCommander) { ShowCard(_chosen); return; }
             if (_card) { ShowMissions(); return; }
@@ -186,15 +188,14 @@ namespace Sinbinder.UI
 
         private void ShowMissions()
         {
+            _reviewBack = null;
             _personal = false;
             _pickingCommander = false;
             _gathering = false;
             _card = false;
 
             if (_title != null)
-                _title.text = string.IsNullOrEmpty(_board.LastReport)
-                    ? Loc.T("Куда послать отряд?")
-                    : _board.LastReport;
+                _title.text = Loc.T("Куда послать отряд?");
 
             Rows(out float y);
 
@@ -208,12 +209,15 @@ namespace Sinbinder.UI
             foreach (var journey in MissionBoard.Journeys)
             {
                 string commanderId=journey.Commander;
+                bool canAdvise=journey.Phase==1 && JourneyJunction(journey.MissionName)!=Junction.None;
                 var phase=journey.CombatBlocked
                     ? Loc.T("AOS-бой остановлен: снимок требует проверки")
                     : journey.ReturnBlocked
                     ? Loc.T("Возврат заблокирован: необходимо восстановить состав")
                     : journey.Phase==0 ? Loc.T("В пути к цели")
-                    : journey.Phase==1 ? Loc.T("Ожидает совета (решит сам, если совета нет)")
+                    : journey.Phase==1
+                    ? (canAdvise ? Loc.T("Ожидает совета (решит сам, если совета нет)")
+                        : Loc.T("Ожидает решения старшего"))
                     : journey.Phase==3 ? Loc.T("Идёт реальный AOS-бой")
                     : Loc.T("Возвращается в склеп");
                 int completed=journey.BattleCheckpoint!=null
@@ -226,8 +230,11 @@ namespace Sinbinder.UI
                     ? Loc.F("Завершено ходов AOS: {0}. До следующего хода около {1} сек.",
                         completed,Mathf.CeilToInt(journey.SecondsRemaining))
                     : journey.Phase==1
-                    ? Loc.F("Старший решит сам через {0} сек. Нажмите, чтобы дать совет.",
-                        Mathf.CeilToInt(journey.SecondsRemaining))
+                    ? (canAdvise
+                        ? Loc.F("Старший решит сам через {0} сек. Нажмите, чтобы дать совет.",
+                            Mathf.CeilToInt(journey.SecondsRemaining))
+                        : Loc.F("Старший решит сам через {0} сек. Нажмите, чтобы не ждать.",
+                            Mathf.CeilToInt(journey.SecondsRemaining)))
                     : journey.Phase==0 ? Loc.F("До прибытия около {0} сек. Нажмите, чтобы отозвать.",
                         Mathf.CeilToInt(journey.SecondsRemaining))
                     : Loc.F("До возвращения около {0} сек.",Mathf.CeilToInt(journey.SecondsRemaining));
@@ -238,8 +245,14 @@ namespace Sinbinder.UI
                         : journey.Phase==1 ? (System.Action)(() => PickJourneyDecision(commanderId))
                         : journey.Phase==0 ? (System.Action)(() =>
                             { _board.RecallJourney(commanderId); ShowMissions(); })
-                        : null,125f));
-                y-=133f;
+                        : null,172f,
+                    ArmyOverviewReadout.PartyLine(journey.Party)));
+                y-=180f;
+                _spawned.Add(Row(y,true,Loc.T("Открыть состав похода"),"", "",
+                    () => ShowCrew(journey.MissionName, Loc.Name(journey.MissionName),
+                        journey.Commander, phase, journey.Party, journey.DepartureCrew,
+                        null, ReturnToMap()),54f));
+                y-=62f;
             }
 
             // Wounds are no longer an eternal penalty with no way to
@@ -268,7 +281,11 @@ namespace Sinbinder.UI
                 y-=126f;
             }
 
-            // The old summary still fits the title, but the complete
+            // Current decisions and treatment must remain above an arbitrarily long past report.
+            if (!string.IsNullOrEmpty(_board.LastReport))
+                y -= TextBlock(y, Loc.T("Последний отчёт"), _board.LastReport) + 8f;
+
+            // The summary is in the scroll content; the complete
             // auto-battle log is now a separate user-controlled viewer.
             // A new mission does not erase old complete battle records.
             // These are actual events from the resolver, not invented shots.
@@ -277,6 +294,12 @@ namespace Sinbinder.UI
             // reachable even after eight automatic expeditions.
             _replayPage = Mathf.Clamp(_replayPage, 0,
                 Mathf.Max(0,(history.Count-1)/2));
+            if (history.Count == 0)
+            {
+                _spawned.Add(Row(y,false,Loc.T("Архив походов"),
+                    Loc.T("Завершённых походов с записью пока нет."),"",null,78f));
+                y-=86f;
+            }
             int last = history.Count - 1 - _replayPage*2;
             int first = Mathf.Max(0,last-1);
             for(int i=last; i>=first; i--)
@@ -284,11 +307,17 @@ namespace Sinbinder.UI
                 var replay=history[i];
                 if(replay==null || replay.Frames==null || replay.Frames.Count==0) continue;
                 _spawned.Add(Row(y,true,
-                    Loc.F("▶ Реплей: {0}",replay.MissionName),
-                    Loc.F("Командир: {0} · событий: {1}",replay.Leader,replay.Frames.Count),
+                    Loc.F("▶ Реплей: {0}",ReplayPlace(replay)),
+                    Loc.F("Командир: {0} · событий: {1}",ReplayLeader(replay),replay.Frames.Count),
                     Loc.T("Полная хронология решений, без вымышленных координат."),
-                    () => ExpeditionReplayViewer.Open(replay),105f));
-                y-=113f;
+                    () => ExpeditionReplayViewer.Open(replay),172f,
+                    ArmyOverviewReadout.RecordedReturn(replay)));
+                y-=180f;
+                _spawned.Add(Row(y,true,Loc.T("Открыть архивный состав"),"", "",
+                    () => ShowCrew(replay.MissionKey, ReplayPlace(replay), ReplayLeader(replay),
+                        ArmyOverviewReadout.RecordedReturn(replay), replay.Squad,
+                        replay.Crew, replay, ReturnToMap()),54f));
+                y-=62f;
             }
             if(history.Count>2)
             {
@@ -306,6 +335,131 @@ namespace Sinbinder.UI
             }
 
         }
+
+        private System.Action ReturnToMap()
+        {
+            float scroll = _missionScroll != null ? _missionScroll.verticalNormalizedPosition : 1f;
+            return () =>
+            {
+                ShowMissions();
+                if (_missionScroll != null)
+                {
+                    Canvas.ForceUpdateCanvases();
+                    _missionScroll.verticalNormalizedPosition = scroll;
+                }
+            };
+        }
+
+        private static string ReplayPlace(ExpeditionReplayData replay)
+            => string.IsNullOrWhiteSpace(replay.MissionKey)
+                ? replay.MissionName : Loc.Name(replay.MissionKey);
+
+        private static string ReplayLeader(ExpeditionReplayData replay)
+        {
+            if (replay.Crew != null)
+                foreach (var entry in replay.Crew)
+                    if (entry != null && entry.IsLeader && !string.IsNullOrWhiteSpace(entry.RosterName))
+                        return Loc.Name(entry.RosterName);
+            return replay.Leader;
+        }
+
+        private void ShowCrew(string missionKey, string title, string leader, string status,
+            List<string> names, List<RecordedExpeditionMember> crew,
+            ExpeditionReplayData replay, System.Action back)
+        {
+            _reviewBack = back;
+            if (_title != null) _title.text = Loc.F("Состав похода: {0}", title);
+            Rows(out float y);
+            y -= TextBlock(y, Loc.T("Состав отдельного похода"),
+                Loc.F("Старший: {0} · {1}", Loc.Name(leader), status)) + 8f;
+
+            bool identityRecorded = crew != null && crew.Count > 0;
+            if (identityRecorded)
+            {
+                // One row per member, not a shortened sentence. Role and historical title
+                // were captured on departure, not recomputed from today's biography.
+                foreach (var entry in crew)
+                {
+                    if (entry == null || string.IsNullOrWhiteSpace(entry.RosterName)) continue;
+                    string name = Loc.Name(string.IsNullOrWhiteSpace(entry.DisplayName)
+                        ? entry.RosterName : entry.DisplayName);
+                    string role = entry.IsLeader ? Loc.T("Старший похода") : Loc.T("Спутник");
+                    string info = string.IsNullOrWhiteSpace(entry.Title)
+                        ? role : Loc.F("{0} · Титул на момент выхода: {1}", role, Loc.Name(entry.Title));
+                    if (replay != null) info += " · " + KnownOutcome(entry.Outcome);
+                    else info += " · " + Loc.T("Занят в этом походе");
+                    string personId = entry.PersonId;
+                    bool canSeeHistory = !string.IsNullOrWhiteSpace(personId)
+                        && (replay == null || replay.CrewMember(personId) != null);
+                    _spawned.Add(Row(y,true,name,info,
+                        canSeeHistory ? Loc.T("Открыть подтверждённую историю участника") : "",
+                        canSeeHistory ? (System.Action)(() => ShowPersonHistory(personId, name,
+                            () => ShowCrew(missionKey, title, leader, status, names, crew, replay, back))) : null,
+                        canSeeHistory ? 115f : 80f, fitHead: true));
+                    y -= canSeeHistory ? 123f : 88f;
+                }
+            }
+            else if (names != null && names.Count > 0)
+            {
+                var seen = new HashSet<string>();
+                foreach (var name in names)
+                {
+                    if (string.IsNullOrWhiteSpace(name) || !seen.Add(name)) continue;
+                    _spawned.Add(Row(y,true,Loc.Name(name),
+                        Loc.T("Имя из записи похода; личность не подтверждена."),"",null,78f));
+                    y -= 86f;
+                }
+            }
+            else
+                y -= TextBlock(y, Loc.T("Состав не записан"), "") + 8f;
+
+            bool hasPlace = false;
+            Mission destination = default;
+            if (!string.IsNullOrWhiteSpace(missionKey))
+                foreach (var candidate in MissionCatalog.All())
+                    if (candidate.Name == missionKey)
+                    { destination = candidate; hasPlace = true; break; }
+
+            Buttons(y, (Loc.T("К карте походов"), true, back),
+                replay == null
+                    ? (Loc.T("Открыть место на карте"), hasPlace, (System.Action)(() =>
+                    {
+                        _reviewBack = null;
+                        ShowCard(destination);
+                    }))
+                    : (Loc.T("Смотреть реплей"), true, (System.Action)(() => ExpeditionReplayViewer.Open(replay))));
+        }
+
+        private void ShowPersonHistory(string personId, string displayName, System.Action back)
+        {
+            _reviewBack = back;
+            if (_title != null) _title.text = Loc.F("История походов: {0}", displayName);
+            Rows(out float y);
+            var history = ExpeditionReplayArchive.ForPerson(personId);
+            if (history.Count == 0)
+                y -= TextBlock(y, Loc.T("В архиве пока нет подтверждённых походов этого участника."),
+                    Loc.T("Старые записи без личности не связываются по имени.")) + 8f;
+            foreach (var replay in history)
+            {
+                var entry = replay.CrewMember(personId);
+                if (entry == null) continue;
+                string role = entry.IsLeader ? Loc.T("Старший похода") : Loc.T("Спутник");
+                if (!string.IsNullOrWhiteSpace(entry.Title))
+                    role = Loc.F("{0} · Титул на момент выхода: {1}", role, Loc.Name(entry.Title));
+                _spawned.Add(Row(y,true,ReplayPlace(replay), role, Loc.T("Смотреть реплей"),
+                    () => ExpeditionReplayViewer.Open(replay),172f, KnownOutcome(entry.Outcome), fitHead: true));
+                y -= 180f;
+            }
+            _spawned.Add(Row(y,true,Loc.T("Назад к составу"),"", "",back,54f));
+        }
+
+        private static string KnownOutcome(RecordedExpeditionReturn outcome)
+            => outcome switch
+            {
+                RecordedExpeditionReturn.Returned => Loc.T("Вернулся из похода"),
+                RecordedExpeditionReturn.DidNotReturn => Loc.T("Из похода не вернулся"),
+                _ => Loc.T("Личный исход не подтверждён")
+            };
 
         /// <summary>Можно ли сюда идти: есть кому вести, или Греховод пойдёт сам (личная карта).</summary>
         private bool CanGo(Mission m)
@@ -628,6 +782,13 @@ namespace Sinbinder.UI
                 () => Send(commanderName, null)));
         }
 
+        private Junction JourneyJunction(string missionName)
+        {
+            foreach(var mission in _board.Missions)
+                if(mission.Name==missionName) return mission.Junction;
+            return Junction.None;
+        }
+
         private void PickJourneyDecision(string commanderId)
         {
             SavedAutoExpedition pending=null;
@@ -635,10 +796,8 @@ namespace Sinbinder.UI
                 if(journey.Commander==commanderId && journey.Phase==1)
                 { pending=journey; break; }
             if(pending==null) { ShowMissions(); return; }
-            Mission mission=default;
-            foreach(var item in _board.Missions)
-                if(item.Name==pending.MissionName) { mission=item; break; }
-            if(mission.Junction==Junction.None)
+            var junction=JourneyJunction(pending.MissionName);
+            if(junction==Junction.None)
             {
                 _board.OfferJourneyOrder(commanderId,null);
                 ShowMissions();
@@ -646,10 +805,10 @@ namespace Sinbinder.UI
             }
             _pickingCommander=true;
             if(_title!=null)
-                _title.text=JunctionCatalog.Situation(mission.Junction)+
+                _title.text=JunctionCatalog.Situation(junction)+
                     Loc.T(" Ваш совет будет передан старшему; окончательное решение за ним.");
             Rows(out float y);
-            foreach(var option in JunctionCatalog.Options(mission.Junction))
+            foreach(var option in JunctionCatalog.Options(junction))
             {
                 var value=option;
                 _spawned.Add(Row(y,true,JunctionCatalog.Offer(value),
@@ -743,7 +902,7 @@ namespace Sinbinder.UI
         }
 
         private GameObject Row(float y, bool bright, string title, string second,
-            string third, System.Action onClick, float height = 140f)
+            string third, System.Action onClick, float height = 140f, string evidence = null, bool fitHead = false)
         {
             var go = new GameObject(title, typeof(RectTransform));
             go.transform.SetParent(_rows, false);
@@ -776,20 +935,26 @@ namespace Sinbinder.UI
             {
                 var button = go.AddComponent<Button>();
                 button.targetGraphic = plate;
-                button.onClick.AddListener(() => onClick());
+                button.onClick.AddListener(() => { if (!ExpeditionReplayViewer.OwnsEscape) onClick(); });
             }
 
             // Узкая строка (сбор отряда) — имя и одна строка под ним.
             if (height < 100f)
             {
-                Label(rt, title, 24, new Vector2(18f, -6f), 30f, bright);
-                Label(rt, second, 18, new Vector2(18f, -Mathf.Min(36f, height * 0.55f)), 24f, bright);
+                Label(rt, title, 24, new Vector2(18f, -6f), 30f, bright, fit: fitHead);
+                Label(rt, second, 18, new Vector2(18f, -Mathf.Min(36f, height * 0.55f)), 24f, bright, fit: fitHead);
                 return go;
             }
 
-            Label(rt, title, 28, new Vector2(18f, -10f), 36f, bright);
-            Label(rt, second, 20, new Vector2(18f, -46f), 28f, bright);
-            Label(rt, third, 20, new Vector2(18f, -76f), 58f, bright);
+            Label(rt, title, 28, new Vector2(18f, -10f), 36f, bright, fit: fitHead);
+            Label(rt, second, 20, new Vector2(18f, -46f), 28f, bright, fit: fitHead);
+            if (evidence == null)
+                Label(rt, third, 20, new Vector2(18f, -76f), 58f, bright);
+            else
+            {
+                Label(rt, evidence, 18, new Vector2(18f, -75f), 46f, bright, fit: true);
+                Label(rt, third, 19, new Vector2(18f, -122f), 45f, bright, fit: true);
+            }
 
             return go;
         }
@@ -907,7 +1072,7 @@ namespace Sinbinder.UI
             plate.color = new Color(0.14f, 0.12f, 0.10f, 0.95f);
             var button = go.AddComponent<Button>();
             button.targetGraphic = plate;
-            button.onClick.AddListener(() => onClick());
+            button.onClick.AddListener(() => { if (!ExpeditionReplayViewer.OwnsEscape) onClick(); });
             var label = Caption(rt, text, 26, -16f, true);
             label.alignment = TextAnchor.UpperCenter;
         }
@@ -942,7 +1107,7 @@ namespace Sinbinder.UI
             Label(rt, title, 26, new Vector2(18f, -10f), 34f, true);
 
             // Высота текста — по ширине плашки: строки переносятся, плашка растёт под них.
-            float width = Mathf.Max(200f, (_rows != null ? _rows.rect.width : 900f) - 36f);
+            float width = Mathf.Max(1f, (_rows != null ? _rows.rect.width : 900f) - 36f);
             var probe = new GameObject("Текст", typeof(RectTransform));
             probe.transform.SetParent(rt, false);
             var pt = (RectTransform)probe.transform;
@@ -996,7 +1161,7 @@ namespace Sinbinder.UI
                     var button = b.AddComponent<Button>();
                     button.targetGraphic = plate;
                     var act = onClick;
-                    button.onClick.AddListener(() => act());
+                    button.onClick.AddListener(() => { if (!ExpeditionReplayViewer.OwnsEscape) act(); });
                 }
                 var text = Caption(bt, label, 28, -20f, enabled);
                 text.alignment = TextAnchor.UpperCenter;
@@ -1013,7 +1178,7 @@ namespace Sinbinder.UI
         }
 
         private void Label(RectTransform parent, string text, int size,
-            Vector2 offset, float height, bool bright)
+            Vector2 offset, float height, bool bright, bool fit = false)
         {
             var go = new GameObject("Строка", typeof(RectTransform));
             go.transform.SetParent(parent, false);
@@ -1035,7 +1200,13 @@ namespace Sinbinder.UI
                 ? new Color(0.91f, 0.89f, 0.85f)
                 : new Color(0.55f, 0.52f, 0.48f);
             label.horizontalOverflow = HorizontalWrapMode.Wrap;
-            label.verticalOverflow = VerticalWrapMode.Overflow;
+            label.verticalOverflow = fit ? VerticalWrapMode.Truncate : VerticalWrapMode.Overflow;
+            if (fit)
+            {
+                label.resizeTextForBestFit = true;
+                label.resizeTextMinSize = 16;
+                label.resizeTextMaxSize = size;
+            }
             label.raycastTarget = false;
             label.text = text;
         }

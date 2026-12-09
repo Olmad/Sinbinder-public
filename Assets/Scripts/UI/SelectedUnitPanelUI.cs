@@ -32,7 +32,7 @@ namespace Sinbinder.UI
     /// <b>Чисел нет</b> (00-GDD.md §7, 42-INTERFACE §2): громкость — словом
     /// и размером строки, тело — словом.
     /// </summary>
-    public class SelectedUnitPanelUI : MonoBehaviour
+    public partial class SelectedUnitPanelUI : MonoBehaviour
     {
         [SerializeField] private GameObject _panel;
 
@@ -127,6 +127,9 @@ namespace Sinbinder.UI
 
             Dress();
             Fit();
+            BuildRelationships();
+            BuildKnownRoster();
+            BuildKnownHistory();
             Refresh();
         }
 
@@ -139,6 +142,7 @@ namespace Sinbinder.UI
         private void Fit()
         {
             Shrink(_voiceLine, 22);
+            Shrink(_voicesTitle, 19);
             foreach (var t in new[] { _reasonLine, _orderLine, _orderWhy }) Shrink(t, 18);
         }
 
@@ -197,6 +201,9 @@ namespace Sinbinder.UI
 
             if (who == null)
             {
+                RefreshRelationships(null);
+                RefreshKnownRoster(null);
+                RefreshKnownHistory(null);
                 _panel.SetActive(false);
                 return;
             }
@@ -210,6 +217,9 @@ namespace Sinbinder.UI
             else { ShowWarrior(who); Group(who); }
 
             Hands(who);
+            RefreshRelationships(who);
+            RefreshKnownRoster(who);
+            RefreshKnownHistory(who);
         }
 
         /// <summary>Голоса воина или сума Греховода — одно из двух на том же месте.</summary>
@@ -550,29 +560,307 @@ namespace Sinbinder.UI
                 Order(Loc.T("Решает самостоятельно"), why, true);
         }
 
-        private SoulData _kinOf;
-        private string _kinText;
-        private float _kinAt = -1f;
-
-        /// <summary>«брат — Ивар»: родная душа среди тех, кто в сцене (поднятые и лежащие). Раз в секунду.</summary>
-        private string KinLine(Warrior who)
+        private static string KinLine(Warrior who)
         {
-            var soul = who.Soul;
-            if (soul == null || soul.Kin.Length == 0) return null;
-            if (soul == _kinOf && Time.unscaledTime - _kinAt < 1f) return _kinText;
-            _kinOf = soul;
-            _kinAt = Time.unscaledTime;
-            _kinText = null;
-            Warrior best = null;
-            foreach (var w in FindObjectsByType<Warrior>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+            var facts = DreamTutorialDirector.KnownKinFor(who.Soul?.PersonId);
+            return facts.Count > 0 ? facts[0].Describe() : null;
+        }
+
+        // Второй режим той же карточки. Не открывает окно, не добавляет клавишу
+        // и не читает RelationshipSystem или родство существ из сцены.
+        private Button _relationsTab;
+        private Text _relationsTabLabel, _relationsBody;
+        private string _relationsPerson;
+        private bool _relationshipDiagram;
+        private int _relationIndex;
+        private Button _diagramToggle, _relationsPrev, _relationsNext;
+        private Text _diagramToggleLabel, _diagramSubject, _diagramSource, _relationCount;
+        private RectTransform _diagram;
+        private const int RelationListPageSize = 2;
+        private readonly Button[] _relationNodes = new Button[RelationListPageSize];
+        private readonly Text[] _relationNodeNames = new Text[RelationListPageSize];
+        private readonly Text[] _relationEdges = new Text[RelationListPageSize];
+
+        private readonly struct RelationReadout
+        {
+            internal readonly string Other, Label, Evidence, Arrow;
+            internal RelationReadout(string other, string label, string evidence, string arrow)
             {
-                // Тот же человек в другом теле (лежащее тело поднятого) — не брат себе.
-                if (w == who || !SoulData.Kindred(soul, w.Soul) || w.Soul.Name == soul.Name) continue;
-                if (best == null || (w.gameObject.activeInHierarchy && !best.gameObject.activeInHierarchy)) best = w;
+                Other = other;
+                Label = label;
+                Evidence = evidence;
+                Arrow = arrow;
             }
-            if (best != null)
-                _kinText = Grammar.Pick(best.Gender, Loc.F("брат — {0}", Loc.Name(best.DisplayName)), Loc.F("сестра — {0}", Loc.Name(best.DisplayName)));
-            return _kinText;
+        }
+
+        private void BuildRelationships()
+        {
+            if (_voicesTitle == null || !(_voicesTitle.transform.parent is RectTransform parent)) return;
+
+            var rt = RelationshipRect("Relations tab", parent, new Vector2(1f, 1f),
+                new Vector2(-179f, -209f), new Vector2(148f, 26f));
+            var bg = rt.gameObject.AddComponent<Image>();
+            bg.color = HandOn;
+            bg.sprite = UiStyle.Pill;
+            bg.type = Image.Type.Sliced;
+            _relationsTab = rt.gameObject.AddComponent<Button>();
+            _relationsTab.targetGraphic = bg;
+            // Tab/V принадлежат игровому вводу, здесь только кнопка на карточке.
+            _relationsTab.navigation = new Navigation { mode = Navigation.Mode.None };
+            _relationsTab.onClick.AddListener(ToggleRelationships);
+
+            var label = new GameObject("Label", typeof(RectTransform), typeof(Text));
+            var fill = (RectTransform)label.transform;
+            fill.SetParent(rt, false);
+            fill.anchorMin = Vector2.zero;
+            fill.anchorMax = Vector2.one;
+            fill.offsetMin = new Vector2(6f, 0f);
+            fill.offsetMax = new Vector2(-6f, 0f);
+            _relationsTabLabel = label.GetComponent<Text>();
+            _relationsTabLabel.font = UiStyle.BodyBold;
+            _relationsTabLabel.fontSize = 18;
+            _relationsTabLabel.alignment = TextAnchor.MiddleCenter;
+            _relationsTabLabel.raycastTarget = false;
+            _relationsTabLabel.color = Bone;
+
+            var body = RelationshipRect("Known relationships", parent, new Vector2(0f, 1f),
+                new Vector2(20f, -54f), new Vector2(560f, 147f));
+            _relationsBody = body.gameObject.AddComponent<Text>();
+            _relationsBody.font = UiStyle.Body;
+            _relationsBody.fontSize = 22;
+            _relationsBody.alignment = TextAnchor.UpperLeft;
+            _relationsBody.horizontalOverflow = HorizontalWrapMode.Wrap;
+            _relationsBody.verticalOverflow = VerticalWrapMode.Truncate;
+            _relationsBody.supportRichText = false;
+            _relationsBody.raycastTarget = false;
+            _relationsBody.color = Bone;
+            Shrink(_relationsBody, 17);
+            _relationsBody.gameObject.SetActive(false);
+            _relationsTab.gameObject.SetActive(false);
+            BuildRelationshipDiagram(parent);
+            _relationsPrev = RosterButton("Previous relationship", parent, new Vector2(0f, 1f),
+                new Vector2(134f, -209f), new Vector2(36f, 26f), () => StepRelationship(-1));
+            _relationsNext = RosterButton("Next relationship", parent, new Vector2(0f, 1f),
+                new Vector2(236f, -209f), new Vector2(36f, 26f), () => StepRelationship(1));
+            _relationsPrev.GetComponentInChildren<Text>().text = "‹";
+            _relationsNext.GetComponentInChildren<Text>().text = "›";
+            _relationCount = DiagramText("Relationship page", parent,
+                new Vector2(173f, -210f), new Vector2(60f, 25f), 16);
+            ShowRelationPaging(false);
+        }
+
+        private void BuildRelationshipDiagram(RectTransform parent)
+        {
+            var rt = RelationshipRect("Relationships view switch", parent, new Vector2(0f, 1f),
+                new Vector2(20f, -209f), new Vector2(108f, 26f));
+            var bg = rt.gameObject.AddComponent<Image>();
+            bg.color = HandOn;
+            bg.sprite = UiStyle.Pill;
+            bg.type = Image.Type.Sliced;
+            _diagramToggle = rt.gameObject.AddComponent<Button>();
+            _diagramToggle.targetGraphic = bg;
+            _diagramToggle.navigation = new Navigation { mode = Navigation.Mode.None };
+            _diagramToggleLabel = DiagramText("View", rt, Vector2.zero, new Vector2(108f, 26f), 17);
+            _diagramToggle.onClick.AddListener(() =>
+            {
+                if (_relationsPerson == null || !CanShowRelationships(Current())) return;
+                ClearButtonFocus(_diagramToggle);
+                _relationshipDiagram = !_relationshipDiagram;
+                Refresh();
+            });
+
+            _diagram = RelationshipRect("Relationship diagram", parent, new Vector2(0f, 1f),
+                new Vector2(20f, -55f), new Vector2(560f, 148f));
+            _diagramSubject = DiagramNode("Selected warrior", _diagram, new Vector2(0f, -20f));
+            for (int i = 0; i < RelationListPageSize; i++)
+            {
+                int cell = i;
+                float y = -i * 46f;
+                _relationNodes[i] = RosterButton("Known other " + i, _diagram, new Vector2(0f, 1f),
+                    new Vector2(356f, y), new Vector2(204f, 42f), () => SelectRelationshipNode(cell));
+                _relationNodeNames[i] = _relationNodes[i].GetComponentInChildren<Text>();
+                _relationEdges[i] = DiagramText("Kind of link " + i, _diagram,
+                    new Vector2(204f, y), new Vector2(152f, 42f), 19);
+            }
+            _diagramSource = DiagramText("Evidence", _diagram, new Vector2(0f, -95f), new Vector2(560f, 53f), 18);
+            _diagramSource.alignment = TextAnchor.UpperLeft;
+            _diagram.gameObject.SetActive(false);
+            _diagramToggle.gameObject.SetActive(false);
+        }
+
+        private static Text DiagramNode(string name, RectTransform parent, Vector2 at)
+        {
+            var rect = RelationshipRect(name, parent, new Vector2(0f, 1f), at, new Vector2(204f, 48f));
+            var tile = rect.gameObject.AddComponent<Image>();
+            tile.color = HandOn;
+            tile.raycastTarget = false;
+            return DiagramText("Name", rect, new Vector2(5f, -2f), new Vector2(194f, 44f), 20);
+        }
+
+        private static Text DiagramText(string name, RectTransform parent, Vector2 at, Vector2 size, int fontSize)
+        {
+            var rt = RelationshipRect(name, parent, new Vector2(0f, 1f), at, size);
+            var text = rt.gameObject.AddComponent<Text>();
+            text.font = UiStyle.Body;
+            text.fontSize = fontSize;
+            text.color = Bone;
+            text.alignment = TextAnchor.MiddleCenter;
+            text.verticalOverflow = VerticalWrapMode.Truncate;
+            text.supportRichText = false;
+            text.raycastTarget = false;
+            Shrink(text, 16);
+            return text;
+        }
+
+        private static RectTransform RelationshipRect(string name, RectTransform parent,
+            Vector2 anchor, Vector2 position, Vector2 size)
+        {
+            var rt = (RectTransform)new GameObject(name, typeof(RectTransform)).transform;
+            rt.SetParent(parent, false);
+            rt.anchorMin = rt.anchorMax = rt.pivot = anchor;
+            rt.anchoredPosition = position;
+            rt.sizeDelta = size;
+            return rt;
+        }
+
+        private bool CanShowRelationships(Warrior who)
+            => !_rosterOpen && _historyPerson == null && who != null && !(who is SinbinderPlayer) && who.Team == Team.Player && !who.IsDead &&
+               !Lords.Active && !string.IsNullOrEmpty(who.Soul?.PersonId) &&
+               Picked().Count == 1 && !Modal.Any && Cursor.lockState != CursorLockMode.Locked;
+
+        private void ToggleRelationships()
+        {
+            var who = Current();
+            if (!CanShowRelationships(who)) return;
+            ClearButtonFocus(_relationsTab);
+            string person = who.Soul.PersonId;
+            _relationsPerson = person == _relationsPerson ? null : person;
+            Refresh();
+        }
+
+        private static void ClearButtonFocus(Button button)
+        {
+            var events = UnityEngine.EventSystems.EventSystem.current;
+            if (events != null && events.currentSelectedGameObject == button.gameObject)
+                events.SetSelectedGameObject(null);
+        }
+
+        private void StepRelationship(int delta)
+        {
+            if (_relationsPerson == null || !CanShowRelationships(Current())) return;
+            ClearButtonFocus(delta < 0 ? _relationsPrev : _relationsNext);
+            _relationIndex = Mathf.Max(0, (_relationIndex / RelationListPageSize + delta) * RelationListPageSize);
+            Refresh();
+        }
+
+        private void SelectRelationshipNode(int cell)
+        {
+            if (_relationsPerson == null || !_relationshipDiagram || !CanShowRelationships(Current())) return;
+            ClearButtonFocus(_relationNodes[cell]);
+            _relationIndex = _relationIndex / RelationListPageSize * RelationListPageSize + cell;
+            Refresh();
+        }
+
+        private void ShowRelationPaging(bool shown)
+        {
+            _relationsPrev.gameObject.SetActive(shown);
+            _relationsNext.gameObject.SetActive(shown);
+            _relationCount.gameObject.SetActive(shown);
+        }
+
+        private static System.Collections.Generic.List<RelationReadout> KnownRelationships(string person)
+        {
+            var result = new System.Collections.Generic.List<RelationReadout>();
+            foreach (var fact in DreamTutorialDirector.KnownKinFor(person))
+                result.Add(new RelationReadout(Loc.Name(fact.Name), Loc.T("Родство"),
+                    fact.Describe() + "\n" + Loc.T("Источник: сообщение о поднятии стража у печатей."), "────"));
+            if (DreamTutorialDirector.Instance != null) return result;
+
+            foreach (var rescue in KnownRescueRelations.For(person))
+            {
+                bool outgoing = rescue.GuardId == person;
+                result.Add(new RelationReadout(Loc.Name(outgoing ? rescue.ProtectedName : rescue.GuardName),
+                    Loc.T("Защита"), KnownRescueRelations.PublishedLine(rescue.GuardName, rescue.ProtectedName)
+                    + "\n" + KnownRescueRelations.Source(rescue.Sortie, Sorties.Count),
+                    outgoing ? "→" : "←"));
+            }
+            return result;
+        }
+
+        private void RefreshRelationships(Warrior who)
+        {
+            if (_relationsTab == null) return;
+            bool available = CanShowRelationships(who);
+            if (!available || _relationsPerson != who.Soul.PersonId) _relationsPerson = null;
+            bool open = _relationsPerson != null;
+            _relationsTab.gameObject.SetActive(available);
+            _relationsBody.gameObject.SetActive(open);
+            if (!open)
+            {
+                _relationshipDiagram = false;
+                _relationIndex = 0;
+                _diagram.gameObject.SetActive(false);
+                _diagramToggle.gameObject.SetActive(false);
+                ShowRelationPaging(false);
+            }
+
+            if (available)
+                _relationsTabLabel.text = open ? Loc.T("Обзор") : Loc.T("Отношения");
+            if (!open) return;
+
+            foreach (var g in new Graphic[] { _voiceDot, _voiceLine, _reasonLine,
+                _orderPlate, _orderLine, _orderWhy, _groupLine })
+                if (g != null) g.gameObject.SetActive(false);
+            Set(_voicesTitle, Loc.T("Известные отношения"), Bone);
+            var facts = KnownRelationships(who.Soul.PersonId);
+            bool diagramAvailable = facts.Count > 0;
+            _diagramToggle.gameObject.SetActive(diagramAvailable);
+            _relationshipDiagram &= diagramAvailable;
+            _diagram.gameObject.SetActive(_relationshipDiagram);
+            if (diagramAvailable) _diagramToggleLabel.text = _relationshipDiagram
+                ? Loc.T("Список связей") : Loc.T("Схема связей");
+            int step = RelationListPageSize;
+            int pages = Mathf.Max(1, (facts.Count + step - 1) / step);
+            int page = Mathf.Clamp(_relationIndex / step, 0, pages - 1);
+            _relationIndex = Mathf.Clamp(_relationIndex, 0, Mathf.Max(0, facts.Count - 1));
+            ShowRelationPaging(pages > 1);
+            _relationsPrev.interactable = page > 0;
+            _relationsNext.interactable = page + 1 < pages;
+            _relationCount.text = $"{page + 1}/{pages}";
+
+            if (_relationshipDiagram)
+            {
+                var fact = facts[_relationIndex];
+                _diagramSubject.text = Loc.Name(who.ShownName);
+                for (int i = 0; i < RelationListPageSize; i++)
+                {
+                    int index = page * step + i;
+                    bool shown = index < facts.Count;
+                    _relationNodes[i].gameObject.SetActive(shown);
+                    _relationEdges[i].gameObject.SetActive(shown);
+                    if (!shown) continue;
+                    var edge = facts[index];
+                    _relationNodeNames[i].text = edge.Other;
+                    _relationNodeNames[i].color = index == _relationIndex ? Bone : Muted;
+                    _relationEdges[i].text = edge.Label + " " + edge.Arrow;
+                }
+                _diagramSource.text = fact.Evidence;
+                _relationsBody.gameObject.SetActive(false);
+                return;
+            }
+            if (facts.Count == 0)
+            {
+                _relationsBody.text = Loc.T("Подтверждённых сведений об отношениях пока нет.");
+                return;
+            }
+
+            var lines = new System.Text.StringBuilder();
+            for (int i = page * step; i < Mathf.Min((page + 1) * step, facts.Count); i++)
+            {
+                if (lines.Length != 0) lines.Append("\n\n");
+                lines.Append(facts[i].Evidence);
+            }
+            _relationsBody.text = lines.ToString();
         }
 
         /// <summary>Тело строчными: «зомби», «скелет».</summary>
@@ -683,10 +971,10 @@ namespace Sinbinder.UI
                 if (_flameInner != null) _flameInner.color = new Color(0.10f, 0.08f, 0.07f, 1f);
             }
 
-            // Голосов у него нет — есть вещи (42-INTERFACE §3, «Греховод»):
-            // сума по банкам словами и кошель числом (§2: числом — только то,
-            // чем Греховод владеет и что тратит).
-            Set(_voicesTitle, Loc.T("Сума и кошель"), Bone);
+            // The bag and the soul held in the player's hands are different
+            // containers. Show the held soul separately; never count it twice.
+            Set(_voicesTitle, Loc.F("Сума: {0} из {1} банок занято · кошель",
+                ArmyOverviewReadout.FilledJars(), Satchel.Jars), Bone);
 
             if (_satchelText != null)
             {
@@ -706,6 +994,8 @@ namespace Sinbinder.UI
                 _purseText.text = purse != null
                     ? Loc.F("Кошель: {0}\n\nR — в руку и обратно\nJ — следующая банка", purse.Gold)
                     : Loc.T("R — в руку и обратно\nJ — следующая банка");
+                if (Crypt.CryptHands.HasSoul)
+                    _purseText.text = Loc.T("Душа в руке") + "\n" + _purseText.text;
                 _purseText.color = Muted;
             }
         }

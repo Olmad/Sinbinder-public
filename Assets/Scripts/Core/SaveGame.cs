@@ -233,6 +233,8 @@ namespace Sinbinder.Core
         // Actual expedition experiences, keyed by persistent roster identity.
         public List<Sinbinder.Gameplay.ExpeditionMemoryEntry> ExpeditionMemories =
             new List<Sinbinder.Gameplay.ExpeditionMemoryEntry>();
+        // Publicly established relations only. A legacy save starts with no recorded rescue.
+        public List<SavedKnownRescue> KnownRescues;
         public List<Sinbinder.Gameplay.ExpeditionReplayData> ExpeditionReplays =
             new List<Sinbinder.Gameplay.ExpeditionReplayData>();
 
@@ -246,6 +248,7 @@ namespace Sinbinder.Core
 
         public bool[] Installed;
         public bool[] Brought;
+        public int[] UpgradeSockets;
 
         /// <summary>
         /// Какие уроки стоп-кадром уже были (docs/36-LESSONS.md): урок —

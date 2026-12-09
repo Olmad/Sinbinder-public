@@ -249,6 +249,7 @@ namespace Sinbinder.Gameplay
         public static bool AskPocket(Warrior w, PlayerInventory store, out string word)
         {
             word = "";
+            if (store == null || w == null || w.Soul == null || w.IsDead) return false;
             if (w.PocketGold <= 0) { word = Loc.T("карман пуст"); return false; }
 
             if (!WillGivePocket(w, out word)) return false;
@@ -292,10 +293,25 @@ namespace Sinbinder.Gameplay
         /// </summary>
         public static bool Hand(Warrior w, InventoryItem item, PlayerInventory store, out string word)
         {
+            word = "";
+            if (store == null || w == null || w.Soul == null || w.IsDead || item == null) return false;
             if (!WillTake(w, item, out word)) return false;
-            if (!store.RemoveItem(item.Id)) { word = Loc.T("этого в мешке уже нет"); return false; }
-
-            if (!Wear(w, item, store)) { store.AddItem(item); word = Loc.T("не взял"); return false; }
+            if (!store.GetAllItems().Contains(item)) { word = Loc.T("этого в мешке уже нет"); return false; }
+            if (!Place(w, item, out _, out var old) ||
+                !store.TradeTo(item, old, () =>
+                {
+                    var before = old == null ? null : w.CaptureEquipment();
+                    if (old != null && !w.Drop(old)) return false;
+                    // As with the pickup path, removing the main hand item may
+                    // move the offhand weapon; Give chooses the actual free slot.
+                    if (w.Give(item)) return true;
+                    if (before != null) w.RestoreEquipment(before);
+                    return false;
+                }))
+            {
+                word = Loc.T("не взял");
+                return false;
+            }
             SquadRoster.SyncEquipment(w);
             Remember(w, "SinbinderGaveMe");
             return true;
@@ -340,10 +356,17 @@ namespace Sinbinder.Gameplay
         /// </summary>
         public static bool Take(Warrior w, InventoryItem item, PlayerInventory store, out string word)
         {
+            word = "";
+            if (store == null || w == null || w.Soul == null || w.IsDead || item == null) return false;
             if (!WillGive(w, item, out word)) return false;
-            if (!store.AddItem(item)) { word = Loc.T("в мешке нет места"); return false; }
+            if (store.Count >= store.MaxSlots) { word = Loc.T("в мешке нет места"); return false; }
+            if (!store.ReceiveFrom(item, () => w.Drop(item)))
+            {
+                word = Loc.T("вещь больше нельзя забрать");
+                return false;
+            }
 
-            if (w.Drop(item)) SquadRoster.SyncEquipment(w);
+            SquadRoster.SyncEquipment(w);
             Remember(w, "SinbinderTookFromMe");
             return true;
         }

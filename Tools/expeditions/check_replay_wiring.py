@@ -136,3 +136,27 @@ assert "nextTrace.Append(ExpeditionReplayKind.CombatAction" in board
 assert "journey.EncounterTrace=nextTrace;" in board
 assert "CommitFight(journey,combat.Outcome(),chosen,true);" in board
 print("PASS: replay append-only real combat round boundary with no duplicated old events")
+
+# The viewer is modal even though it renders via IMGUI over the uGUI mission map.
+# Escape must be consumed by the viewer in either Update order; map callbacks must
+# not dispatch, spend, or advance a journey through the overlay or closing frame.
+pause_menu=(r/"Assets/Scripts/UI/PauseMenu.cs").read_text(encoding="utf-8")
+open_viewer=viewer.split("public static void Open(",1)[1].split("private ExpeditionReplayData",1)[0]
+close_viewer=viewer.split("private void Close()",1)[1].split("private void OnGUI()",1)[0]
+assert "if (OwnsEscape) return;" in open_viewer, "stacking replay viewers can release the new viewer's pause"
+assert "Destroy(_open.gameObject)" not in open_viewer
+assert "IsOpen || Time.frameCount == _closedFrame" in viewer
+assert close_viewer.index("_closedFrame = Time.frameCount;") < close_viewer.index("_open = null;")
+assert "ExpeditionReplayViewer.OwnsEscape) return;" in pause_menu
+assert ui.count("button.onClick.AddListener(") == ui.count(
+    "button.onClick.AddListener(() => { if (!ExpeditionReplayViewer.OwnsEscape)"), "all map controls must respect the replay"
+assert "pause.Stamp == _pauseStamp && !pause.Halted" in viewer
+print("PASS: replay owns its closing input without replacing or unpausing another modal")
+
+# Pointer-only players can reach a recorded ending. Long narration remains available
+# and scroll from a previous event cannot hide the start of the next event.
+assert '34f),">|"))' in viewer and 'Seek(_data.Frames.Count - 1);' in viewer
+assert "GUI.BeginScrollView(detailsRect, _detailsScroll" in viewer
+assert "frame.Description + ObservedEffect(frame)" in viewer
+assert viewer.count("_detailsScroll = Vector2.zero;") == 2
+print("PASS: replay exposes recorded outcomes and mouse navigation to the final event")

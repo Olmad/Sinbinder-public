@@ -93,4 +93,25 @@ assert "Gameplay.PersonalExpedition.RestoreProgress(save.PersonalExpeditions)" i
 assert "public List<Sinbinder.Gameplay.SavedPersonalExpedition> PersonalExpeditions" in s
 assert "public void RecordPersonal(Mission mission" in board
 assert 'GameObject.CreatePrimitive(type)' in m
+# Map copy and click routing must agree, even for an old phase-1 save
+# whose mission has no junction. A new chapel journey never enters phase 1.
+journey_rows = ui.split("foreach (var journey in MissionBoard.Journeys)", 1)[1].split("// Wounds", 1)[0]
+pick = ui.split("private void PickJourneyDecision", 1)[1].split("private void Send", 1)[0]
+assert "journey.Phase==1 && JourneyJunction(journey.MissionName)!=Junction.None" in journey_rows, "Advice copy must depend on a real junction"
+assert "var junction=JourneyJunction(pending.MissionName);" in pick
+assert "if(junction==Junction.None)" in pick
+assert "_board.OfferJourneyOrder(commanderId,null);" in pick
+assert "JunctionCatalog.Options(junction)" in pick
+assert "journey.CombatBlocked ? null" in journey_rows and "_board.RecallJourney(commanderId)" in journey_rows
+offer = board.split("public bool OfferJourneyOrder", 1)[1].split("journey.Phase=2;", 1)[0]
+assert "LastReport=offer.HasValue" in offer, "No advice must not be reported as given"
+locale=src("Assets/Resources/Lang/en.txt")
+for source, phrase, translation in (
+    (journey_rows, "Ожидает решения старшего", "Waiting for the leader's decision"),
+    (journey_rows, "Старший решит сам через {0} сек. Нажмите, чтобы не ждать.", "The leader will decide alone in {0} s. Click to skip the wait."),
+    (journey_rows, "Старший решит сам через {0} сек. Нажмите, чтобы дать совет.", "The leader will decide alone in {0} s. Click to give advice."),
+    (offer, "Отряд «{0}» начал AOS-столкновение. Старший решает сам, без совета.", "Squad “{0}” has started an AOS clash. The leader decides without advice."),
+):
+    assert phrase in source
+    assert f'msgid "{phrase}"\nmsgstr "{translation}"' in locale
 print("PASS: two real navigable personal maps, AOS enemies, virtual bag map, UI and saves wired")

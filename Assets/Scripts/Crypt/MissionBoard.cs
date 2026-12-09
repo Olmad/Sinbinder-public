@@ -30,6 +30,7 @@ namespace Sinbinder.Crypt
         public string Commander;
         public string JourneyId;
         public List<string> Party = new List<string>();
+        public List<RecordedExpeditionMember> DepartureCrew = new List<RecordedExpeditionMember>();
         public bool HasSuggestion;
         public int SuggestedAction;
         public bool Recalled;
@@ -119,6 +120,7 @@ namespace Sinbinder.Crypt
                 MissionName=item.MissionName, Commander=item.Commander,
                 JourneyId=item.JourneyId,
                 Party=item.Party != null ? new List<string>(item.Party) : new List<string>(),
+                DepartureCrew=RecordedExpeditionMember.Copy(item.DepartureCrew),
                 HasSuggestion=item.HasSuggestion, SuggestedAction=item.SuggestedAction,
                 Recalled=item.Recalled, ReturnBlocked=item.ReturnBlocked,
                 CombatBlocked=item.CombatBlocked,
@@ -399,8 +401,11 @@ namespace Sinbinder.Crypt
                 if (!ResolveEncounter(journey))
                 {
                     if(journey.Phase!=3 || journey.CombatBlocked) return false;
-                    LastReport=Loc.F("Отряд «{0}» начал AOS-столкновение. Совет учтён, но командир решает сам.",
-                        Loc.Name(commanderName));
+                    LastReport=offer.HasValue
+                        ? Loc.F("Отряд «{0}» начал AOS-столкновение. Совет учтён, но командир решает сам.",
+                            Loc.Name(commanderName))
+                        : Loc.F("Отряд «{0}» начал AOS-столкновение. Старший решает сам, без совета.",
+                            Loc.Name(commanderName));
                     Log(LastReport);
                     SaveExpeditionProgress();
                     return true;
@@ -693,6 +698,7 @@ namespace Sinbinder.Crypt
                 LastReport=Loc.T("Состав похода изменился. Автоматический расчёт отменён, награды не начислены.");
                 return;
             }
+            var crew = ReportCrew(journey, journey.Recalled ? journey.Party : journey.Survivors);
             if (journey.Recalled)
             {
                 SquadRoster.ComeBack(journey.Party,journey.Party);
@@ -700,7 +706,10 @@ namespace Sinbinder.Crypt
                 LastReport=Loc.F("Отряд «{0}» вернулся по вашему приказу. Боя и добычи не было.",
                     Loc.Name(journey.Commander));
                 LastReplay=new ExpeditionReplayData(Loc.Name(found.Name),
-                    Loc.Name(journey.Commander),journey.Party);
+                    Loc.Name(journey.Commander),journey.Party)
+                {
+                    MissionKey = found.Name, Crew = crew
+                };
                 LastReplay.Append(ExpeditionReplayKind.Departure,Loc.Name(journey.Commander),
                     Loc.T("Отряд вышел из склепа."));
                 LastReplay.Append(ExpeditionReplayKind.March,Loc.Name(journey.Commander),
@@ -714,10 +723,36 @@ namespace Sinbinder.Crypt
                 return;
             }
             ResolveReturned(found,journey.Commander,away,
-                new List<string>(journey.Party),journey,bodies,spawner);
+                new List<string>(journey.Party),journey,bodies,spawner,crew);
             // Отряд принёс весть о месте боя: кто убил нашего и жив — ищет Греховода сам (69 §7 п.2).
             var place=ExpeditionMapPlan.ForName(journey.MissionName);
             if(place!=null) foreach(var rumour in Gameplay.PersonalExpedition.SendHunters(place.Id)) Hear(rumour);
+        }
+
+        private static List<RecordedExpeditionMember> ReportCrew(SavedAutoExpedition journey,
+            List<string> survivors)
+        {
+            var crew = RecordedExpeditionMember.Copy(journey.DepartureCrew);
+            // The old simulation roster is keyed by name. Verify it still represents the
+            // same body-independent person before attributing its settled result.
+            var names = new HashSet<string>();
+            var ids = new HashSet<string>();
+            foreach (var entry in crew)
+            {
+                entry.Outcome = RecordedExpeditionReturn.Unknown;
+                if (!journey.Party.Contains(entry.RosterName) || !names.Add(entry.RosterName) ||
+                    (!string.IsNullOrWhiteSpace(entry.PersonId) && !ids.Add(entry.PersonId)))
+                    return new List<RecordedExpeditionMember>();
+                if (string.IsNullOrWhiteSpace(entry.PersonId) ||
+                    !SquadRoster.HasUniqueName(entry.RosterName) ||
+                    !SquadRoster.TryGet(entry.RosterName, out var held) ||
+                    !string.Equals(held.SoulPersonId, entry.PersonId, System.StringComparison.Ordinal))
+                    continue;
+                if (survivors != null)
+                    entry.Outcome = survivors.Contains(entry.RosterName)
+                        ? RecordedExpeditionReturn.Returned : RecordedExpeditionReturn.DidNotReturn;
+            }
+            return crew.Count == journey.Party.Count ? crew : new List<RecordedExpeditionMember>();
         }
 
         /// <summary>
@@ -903,6 +938,7 @@ namespace Sinbinder.Crypt
                 MissionName=mission.Name, Commander=commanderName,
                 JourneyId=System.Guid.NewGuid().ToString("N"),
                 Party=new List<string>(party), Phase=0,
+                DepartureCrew=CaptureDepartureCrew(away),
                 SecondsRemaining=OutboundSeconds,
                 HasSuggestion=suggestion.HasValue,
                 SuggestedAction=suggestion.HasValue ? (int)suggestion.Value : 0
@@ -913,10 +949,25 @@ namespace Sinbinder.Crypt
             return LastReport;
         }
 
+        private static List<RecordedExpeditionMember> CaptureDepartureCrew(List<SquadRoster.Member> away)
+        {
+            var result = new List<RecordedExpeditionMember>();
+            foreach (var member in away)
+                result.Add(new RecordedExpeditionMember
+                {
+                    RosterName = member.Name,
+                    DisplayName = member.ShownName,
+                    Title = member.Title,
+                    PersonId = member.SoulPersonId,
+                    IsLeader = member.IsCommander
+                });
+            return result;
+        }
+
         private void ResolveReturned(Mission mission, string commanderName,
             List<SquadRoster.Member> away, List<string> party,
             SavedAutoExpedition journey, Dictionary<string, Warrior> bodies,
-            PrologueCampSpawner spawner)
+            PrologueCampSpawner spawner, List<RecordedExpeditionMember> crew)
         {
             // Use the event already decided and simulated at the destination.
             // Re-running AOS here would change the past on every load.
@@ -1068,6 +1119,8 @@ namespace Sinbinder.Crypt
 
             LastReplay = BuildReplay(mission, commanderName, party, chosen,
                 journey, survivors, shares, coinsForLord, secured);
+            LastReplay.MissionKey = mission.Name;
+            LastReplay.Crew = crew;
             ExpeditionReplayArchive.Add(LastReplay);
 
             // Отряд вернулся — точка, к которой игрок захочет вернуться

@@ -69,6 +69,29 @@ static class Program
         callerOwned.Frames[0].Description="MUTATED";
         Test(ExpeditionReplayArchive.History.Last().Frames[0].Description=="Departure",
              "adding a replay must copy caller data");
+        Test(ExpeditionReplayArchive.ForPerson("Captain").Count==0,
+             "legacy names cannot prove personal identity in replay history");
+        var beforePersonalChecks = ExpeditionReplayArchive.Snapshot();
+        replay.MissionKey = "Соляной обоз";
+        replay.Crew.Add(new RecordedExpeditionMember { RosterName = "Марга", PersonId = "soul-1",
+            DisplayName = "Марга", Title = "Храбрая", IsLeader = true,
+            Outcome = RecordedExpeditionReturn.Returned });
+        replay.Crew.Add(new RecordedExpeditionMember { RosterName = "Вейн", PersonId = "soul-2",
+            DisplayName = "Вейн", Outcome = RecordedExpeditionReturn.DidNotReturn });
+        ExpeditionReplayArchive.Add(replay);
+        var personal = ExpeditionReplayArchive.ForPerson("soul-1").Single();
+        Test(personal.MissionKey == "Соляной обоз" && personal.CrewMember("soul-1").IsLeader &&
+             personal.CrewMember("soul-2").Outcome == RecordedExpeditionReturn.DidNotReturn,
+             "archive has source mission and per-person evidence without replaying combat");
+        personal.Crew[0].Title = "invalid edit";
+        Test(ExpeditionReplayArchive.ForPerson("soul-1").Single().CrewMember("soul-1").Title == "Храбрая",
+             "personal history copies each record and participant");
+        replay.Crew[1].PersonId = "soul-1";
+        Test(replay.CrewMember("soul-1") == null, "ambiguous personal identity is not trusted");
+        ExpeditionReplayArchive.Restore(ExpeditionReplayArchive.Snapshot());
+        Test(ExpeditionReplayArchive.ForPerson("soul-1").Single().CrewMember("soul-1").Title == "Храбрая",
+             "restoring an archive preserves the already confirmed identities and titles");
+        ExpeditionReplayArchive.Restore(beforePersonalChecks);
         // UI callers used to receive the actual mutable archive entries,
         // despite the IReadOnlyList interface. A viewer/edit could silently
         // rewrite recorded AOS outcomes and the NEXT save. History must be
@@ -200,6 +223,12 @@ static class Program
         var polygon=System.IO.File.ReadAllText("Assets/Scripts/Multiplayer/SinbinderLanBootstrap.cs");
         var buildScenes=System.IO.File.ReadAllText("ProjectSettings/EditorBuildSettings.asset").Replace("\r\n","\n");
         var missionUi=System.IO.File.ReadAllText("Assets/Scripts/UI/MissionMapUI.cs");
+        Test(missionUi.Contains("journey.Party, journey.DepartureCrew") &&
+             missionUi.Contains("replay.Squad,") && missionUi.Contains("replay.Crew, replay") &&
+             missionUi.Contains("ExpeditionReplayArchive.ForPerson(personId)") &&
+             missionUi.Contains("if (_reviewBack != null) { _reviewBack(); return; }"),
+             "map opens the actual active or archived crew and reads personal evidence by ID; Escape returns");
+
         var launcher=System.IO.File.ReadAllText("Test-Expeditions.cmd");
         Test(polygon.Contains("Проверка экспедиций (склеп)") &&
              polygon.Contains("SceneManager.LoadScene(\"Crypt_Test\")") &&
