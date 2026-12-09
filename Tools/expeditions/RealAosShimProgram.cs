@@ -56,6 +56,8 @@ namespace Sinbinder.Core
 {
     public enum SinType { Greed, Pride, Wrath, Envy, Lust, Gluttony, Sloth }
     public enum MoralType { Vicious, Neutral, Pious }
+    public enum Gender { Male, Female }
+    public enum ShellType { Skeleton }
     public sealed class NarrativePerk {}
     public sealed class SoulData
     {
@@ -87,6 +89,8 @@ namespace Sinbinder.Gameplay
     {
         public string DisplayName;
         public SoulData Soul;
+        public Gender Gender => Gender.Male;
+        public ShellType Shell => ShellType.Skeleton;
         public float Loyalty;
         public Team Team;
         public T[] GetComponents<T>() => Array.Empty<T>();

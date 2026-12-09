@@ -17736,3 +17736,60 @@ msgstr "Your staff is always in your hand. There is a practice dummy by the road
 #. нет в коде
 msgid "Впереди у дороги — чучело: подойдите к нему."
 msgstr "There is a practice dummy by the road ahead: approach it."
+
+msgid "другой вариант"
+msgstr "another option"
+
+msgid "поровну"
+msgstr "equal weight"
+
+msgid "Я дал обоим вариантам равный вес."
+msgstr "I gave both options equal weight."
+
+msgid "Мой голос касался другого варианта."
+msgstr "My voice weighed in on another option."
+
+msgid "Мой голос склоняет весы к «{0}»."
+msgstr "My voice tips the scales toward “{0}”."
+
+msgid "{0} — {1}    {2} — {3}    без перевеса — {4}"
+msgstr "{0} — {1}    {2} — {3}    no preference — {4}"
+
+msgid "Душа колебалась между «{0}» и «{1}» и не выбрала ни одного."
+msgstr "The soul wavered between “{0}” and “{1}” and chose neither."
+
+msgid "Весы: <color=#{0}>{1}</color> — {2} · <color=#{3}>{4}</color> — {5}"
+msgstr "Scales: <color=#{0}>{1}</color> — {2} · <color=#{3}>{4}</color> — {5}"
+
+msgid "Приказ отвергнут. Против — {0}. За — {1}."
+msgstr "The order was refused. Against — {0}. For — {1}."
+
+msgid "Душа решила послушаться. За — {0}. Против — {1}."
+msgstr "The soul chose to obey. For — {0}. Against — {1}."
+
+msgid "Поправка «{0}» сместила весы к варианту «{1}»."
+msgstr "The “{0}” adjustment tipped the scales toward “{1}”."
+
+msgid "снаряжение"
+msgstr "equipment"
+
+msgid "особенности души"
+msgstr "soul traits"
+
+msgid "установка отряда"
+msgstr "squad strategy"
+
+msgid "режим съёмки"
+msgstr "capture mode"
+
+msgid "колеблется"
+msgstr "hesitating"
+
+msgid "свой выбор совпадёт"
+msgstr "will make the same choice independently"
+
+msgid "откажется"
+msgstr "will refuse"
+
+msgid "замешкается"
+msgstr "will hesitate"

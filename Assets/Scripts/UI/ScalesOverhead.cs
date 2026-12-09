@@ -108,9 +108,10 @@ namespace Sinbinder.UI
             string stance = verdict == SoulCourtVerdictKind.IndependentMatch ? Loc.T("за свой выбор")
                 : verdict == SoulCourtVerdictKind.Refused ? Loc.T("против") : Loc.T("за приказ");
             string label = verdict == SoulCourtVerdictKind.Hesitated
-                ? Loc.T("вровень")
-                : Paint(side, stance + ":") + " " + Paint(colour, voice);
-            Get().Add(w, lean, label, compass: force);
+                ? Loc.T("колеблется")
+                : Stance(side, stance, colour, voice);
+            MoralType? moral = force ? d.Tally?.Profile.Moral ?? w.Soul?.Moral : null;
+            Get().Add(w, lean, label, moral: moral);
         }
 
         /// <summary>
@@ -147,10 +148,22 @@ namespace Sinbinder.UI
                 else
                 {
                     var ctx = CombatDecisionContext.Imagine(w, kind, muffle);
-                    if (!SoulCourt.Foresee(w, ctx, out bool obeys, out lean, out string voice, out Color colour)) continue;
-                    label = obeys ? Paint(SoulCourt.ForOrderTone, Loc.T("послушается"))
-                          : voice != null ? Paint(SoulCourt.AgainstTone, Loc.T("вряд ли") + ":") + " " + Paint(colour, voice)
-                          : Paint(SoulCourt.AgainstTone, Loc.T("вряд ли"));
+                    if (!SoulCourt.Foresee(w, ctx, out var verdict, out lean, out string voice, out Color colour)) continue;
+                    switch (verdict)
+                    {
+                        case SoulCourtVerdictKind.Obeyed:
+                            label = Paint(SoulCourt.ForOrderTone, Loc.T("послушается"));
+                            break;
+                        case SoulCourtVerdictKind.IndependentMatch:
+                            label = Stance(SoulCourt.AgainstTone, Loc.T("свой выбор совпадёт"), colour, voice);
+                            break;
+                        case SoulCourtVerdictKind.Refused:
+                            label = Stance(SoulCourt.AgainstTone, Loc.T("откажется"), colour, voice);
+                            break;
+                        default:
+                            label = Paint(Faint, Loc.T("замешкается"));
+                            break;
+                    }
                 }
 
                 if (m == null)
@@ -170,6 +183,9 @@ namespace Sinbinder.UI
 
         private static string Paint(Color c, string s) => $"<color=#{ColorUtility.ToHtmlStringRGB(c)}>{s}</color>";
 
+        private static string Stance(Color side, string label, Color colour, string voice)
+            => voice == null ? Paint(side, label) : Paint(side, label + ":") + " " + Paint(colour, voice);
+
         private static ScalesOverhead Get()
         {
             if (_instance != null) return _instance;
@@ -186,7 +202,7 @@ namespace Sinbinder.UI
             return _instance;
         }
 
-        private Mark Add(Warrior w, float lean, string label, bool preview = false, bool compass = false)
+        private Mark Add(Warrior w, float lean, string label, bool preview = false, MoralType? moral = null)
         {
             for (int i = _marks.Count - 1; i >= 0; i--)
                 if (_marks[i].Who == w) Drop(i);
@@ -232,7 +248,7 @@ namespace Sinbinder.UI
             // Компас натуры над весами (план 66 §4): один язык с судом — три тона по кругу,
             // стрелка-клинок на натуре души. Весы — решение, компас — кто решает.
             // Только перед судом во сне: при приказе он сбивал (автор, 16.11) — там одни весы.
-            if (compass && w.Soul != null)
+            if (moral.HasValue)
             {
                 // 0,8 весов, а не 0,56: на кадре 16.11 компас был с ноготь и не читался.
                 float dia = Size * 0.8f;
@@ -244,7 +260,7 @@ namespace Sinbinder.UI
                     var dir = new Vector2(Mathf.Sin(ang * Mathf.Deg2Rad), Mathf.Cos(ang * Mathf.Deg2Rad));
                     Img("Компас — тон", root, compassAt + dir * (dia * 0.36f), new Vector2(10f, 10f), tone, Disc());
                 }
-                float needle = w.Soul.Moral == Core.MoralType.Pious ? -60f : w.Soul.Moral == Core.MoralType.Vicious ? 60f : 0f;
+                float needle = moral == MoralType.Pious ? -60f : moral == MoralType.Vicious ? 60f : 0f;
                 var nd = new Vector2(Mathf.Sin(needle * Mathf.Deg2Rad), Mathf.Cos(needle * Mathf.Deg2Rad));
                 float len = dia * 0.40f;
                 var blade = Img("Компас — стрелка", root, compassAt + nd * (len * 0.5f), new Vector2(3.4f, len), new Color(0.92f, 0.93f, 0.97f), null);

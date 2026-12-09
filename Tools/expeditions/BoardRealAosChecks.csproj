@@ -33,6 +33,7 @@
     <Compile Include="../../Assets/Scripts/Gameplay/ExpeditionMemoryLedger.cs" />
     <Compile Include="../../Assets/Scripts/Core/LocationManager.cs" />
     <Compile Include="../../Assets/Scripts/AOS Engine/BehaviorResolver.cs" />
+    <Compile Include="../../Assets/Scripts/AOS Engine/TemptationResolver.cs" />
     <Compile Include="../../Assets/Scripts/AOS Engine/Soul.cs" />
     <Compile Include="../../Assets/Scripts/AOS Engine/IPersonalityModule.cs" />
     <Compile Include="../../Assets/Scripts/AOS Engine/IMissionModule.cs" />
@@ -42,6 +43,8 @@
     <Compile Include="../../Assets/Scripts/AOS Engine/StrategyModifier.cs" />
     <Compile Include="../../Assets/Scripts/AOS Engine/StrategyDatabase.cs" />
     <Compile Include="../../Assets/Scripts/Gameplay/SquadOrders.cs" />
+    <Compile Include="../../Assets/Scripts/Gameplay/SoulCourtBallot.cs" />
+    <Compile Include="../../Assets/Scripts/Gameplay/SoulCourtVerdict.cs" />
     <Compile Include="../../Assets/Scripts/AOS Engine/MissionAction.cs" />
     <Compile Include="../../Assets/Scripts/AOS Engine/Decision.cs" />
     <Compile Include="../../Assets/Scripts/AOS Engine/DecisionContext.cs" />
@@ -62,6 +65,7 @@
     <Compile Include="../../Assets/Scripts/AOS Engine/Modules/PatienceModule.cs" />
     <Compile Include="BoardRealAosExtras.cs" />
     <Compile Include="BoardRealShimTests.cs" />
+    <Compile Include="CourtBallotChecks.cs" />
     <Compile Include="../../Assets/Scripts/AOS Engine/OrderIntegrity.cs" Link="OrderIntegrity.cs" />
   </ItemGroup>
 </Project>

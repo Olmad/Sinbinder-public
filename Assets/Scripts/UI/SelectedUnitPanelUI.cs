@@ -858,9 +858,20 @@ namespace Sinbinder.UI
         public static string VoiceName(string module, SoulData soul)
         {
             var sin = SinOf(module);
+            return VoiceName(module, sin, sin.HasValue && soul != null && soul.Get(sin.Value) < 0f);
+        }
+
+        internal static string RecordedVoiceName(string module, DecisionProfile profile)
+        {
+            var sin = SinOf(module);
+            return VoiceName(module, sin, sin.HasValue && profile.Get(sin.Value) < 0f);
+        }
+
+        private static string VoiceName(string module, SinType? sin, bool virtue)
+        {
             if (sin.HasValue)
             {
-                bool virtue = module == "Patience" || (soul != null && soul.Get(sin.Value) < 0f);
+                virtue |= module == "Patience";
                 // Добрая сторона гнева — «Кротость», а не «Терпение»: Терпение — свой голос,
                 // и у доброй души за кафедрой сидели два «Терпения» (суд по делу, 06.11).
                 if (virtue && module == "Wrath") return Loc.T("Кротость");

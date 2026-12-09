@@ -151,6 +151,10 @@ namespace Sinbinder.Inventory
     {
         public string Name;
         public ItemType Type;
+#if REAL_AOS
+        public Core.SinType TemptationSin;
+        public float TemptationValue;
+#endif
         public InventoryItem(string name,string description,ItemType type)
         {Name=name;Type=type;}
     }

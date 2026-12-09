@@ -18,6 +18,7 @@ namespace Sinbinder.Gameplay
         // заставит стенд мерить не ту игру — в этот день такое уже
         // случалось дважды.
         public Core.Gender Gender => Soul != null ? Soul.Gender : Core.Gender.Male;
+        public ShellType Shell = ShellType.Skeleton;
         public float Loyalty = 50f;
         public int UnpaidMissions;
         public float HP = 30f, MaxHP = 30f;

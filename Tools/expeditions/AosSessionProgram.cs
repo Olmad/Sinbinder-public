@@ -11,6 +11,10 @@ namespace UnityEngine
 {
     public static partial class Mathf
     {
+#if REAL_AOS
+        public static bool Approximately(float a, float b)
+            => Math.Abs(b - a) < Math.Max(0.000001f * Math.Max(Math.Abs(a), Math.Abs(b)), float.Epsilon * 8f);
+#endif
         public static int Max(int a,int b) => Math.Max(a,b);
         public static float Max(float a,float b) => Math.Max(a,b);
         public static int RoundToInt(float v) => (int)MathF.Round(v);

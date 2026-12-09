@@ -21,8 +21,8 @@ namespace Sinbinder.Gameplay
     /// </summary>
     public static class SoulCourtReasons
     {
-        public static string Reason(string module, float obey, float rival, ActionType rivalAction,
-                                    DecisionContext c, Warrior w)
+        internal static string Reason(string module, float obey, float rival, ActionType rivalAction,
+                                    DecisionContext c, DecisionProfile w)
         {
             if (w == null || c == null) return null;
             bool aboutOrder = Mathf.Abs(obey) > Mathf.Abs(rival);
@@ -32,45 +32,27 @@ namespace Sinbinder.Gameplay
                                            : Grammar.For(w.Gender, s);
         }
 
-        /// <summary>
-        /// Почему судья воздерживается — одной строкой, по его сути (автор, 06.11: «в обучении
-        /// показать и представить недействующих судей»). Звучит в полном суде, во сне: потом
-        /// короткие суды метят воздержавшихся молча, и игрок уже знает, кто они и почему молчат.
-        /// </summary>
-        public static string Idle(string module, Warrior w)
+        internal static string Idle(string module, DecisionContext c, DecisionProfile profile)
         {
-            if (w == null) return Loc.T("Воздерживаюсь.");
             switch (module)
             {
-                case "Loyalty":  return P(w, Loc.T("Воздерживаюсь: владыке он ни предан, ни чужд."),
-                                             Loc.T("Воздерживаюсь: владыке она ни предана, ни чужда."));
-                case "Fear":     return Grammar.For(w.Gender, Loc.T("Воздерживаюсь: его жизни этот приказ не грозит."));
-                case "Memory":   return Loc.T("Воздерживаюсь: обид и долгов тут нет.");
-                case "Morality": return Loc.T("Воздерживаюсь: ни добра, ни зла тут нет.");
-                case "Virtue":   return Loc.T("Воздерживаюсь: добрые и грешные черты тут не спорят.");
-                case "Patience": return Loc.T("Воздерживаюсь: ждать тут нечего.");
-                case "Greed":    return Loc.T("Воздерживаюсь: делить тут нечего.");
-                case "Pride":    return Grammar.For(w.Gender, Loc.T("Воздерживаюсь: честь его тут не задета."));
-                case "Wrath":    return Sin(w, SinType.Wrath) < 0f ? Loc.T("Воздерживаюсь: гасить тут нечего.")
-                                                                   // Не «мстить некому»: во сне убийцы рядом, и месть — суть сцены
-                                                                   // (автор, 08.11). Месть за себя считает Память (MurderedMe); Гнев
-                                                                   // молчит, потому что гнева в душе нет, а не потому, что некому.
-                                                                   : P(w, Loc.T("Воздерживаюсь: гнева в нём нет."), Loc.T("Воздерживаюсь: гнева в ней нет."));
-                case "Envy":     return Loc.T("Воздерживаюсь: сравнивать тут не с кем.");
-                case "Lust":     return Loc.T("Воздерживаюсь: соблазна тут нет.");
-                case "Gluttony": return Loc.T("Воздерживаюсь: о брюхе тут речи нет.");
-                case "Sloth":    return Loc.T("Воздерживаюсь: труд тут невелик.");
-                default:         return Loc.T("Воздерживаюсь.");
+                case "Fear" when c.DangerLevel <= 0f && !c.IsEngaged && !c.CommandIntoFight
+                    && c.NearbyEnemies == 0 && c.EnemiesInSight == 0:
+                    return Grammar.For(profile.Gender, Loc.T("Воздерживаюсь: его жизни этот приказ не грозит."));
+                case "Memory" when c.RecentMemories != null && c.RecentMemories.Count == 0 && c.UnpaidMissions == 0:
+                    return Loc.T("Воздерживаюсь: обид и долгов тут нет.");
+                case "Wrath" when profile.Get(SinType.Wrath) == 0f:
+                    return P(profile, Loc.T("Воздерживаюсь: гнева в нём нет."), Loc.T("Воздерживаюсь: гнева в ней нет."));
+                default:
+                    return Loc.T("Воздерживаюсь.");
             }
         }
 
-        // ── что в душе ──
-        private static float Sin(Warrior w, SinType s) => w.Soul != null ? w.Soul.Get(s) : 0f;
-        private static bool Pious(Warrior w) => w.Soul != null && w.Soul.Moral == MoralType.Pious;
-        private static bool Vicious(Warrior w) => w.Soul != null && w.Soul.Moral == MoralType.Vicious;
+        private static bool Pious(DecisionProfile w) => w.Moral == MoralType.Pious;
+        private static bool Vicious(DecisionProfile w) => w.Moral == MoralType.Vicious;
         private static bool Hurt(DecisionContext c) => c.MaxHP > 0f && c.CurrentHP < c.MaxHP * 0.4f;
         // Пары — уже переведённые: литералы в Loc.T у места вызова, их собирает Tools/lang/catalog.py.
-        private static string P(Warrior w, string he, string she) => Grammar.Pick(w.Gender, he, she);
+        private static string P(DecisionProfile w, string he, string she) => Grammar.Pick(w.Gender, he, she);
 
         /// <summary>Соперник приказа — по смыслу: умения боя — та же драка.</summary>
         private static ActionType Kind(ActionType a)
@@ -90,7 +72,7 @@ namespace Sinbinder.Gameplay
         }
 
         /// <summary>Голос решил сам приказ: <paramref name="likes"/> — модуль дал ему плюс.</summary>
-        private static string Order(string module, bool likes, DecisionContext c, Warrior w)
+        private static string Order(string module, bool likes, DecisionContext c, DecisionProfile w)
         {
             switch (module)
             {
@@ -106,7 +88,7 @@ namespace Sinbinder.Gameplay
                     // Добродетель считает среднее по семи чертам, компас — натура души: они
                     // могут расходиться (прогон 06.11: «он благочестив» — и тут же «грешник»).
                     // Тогда реплика называет расхождение сама.
-                    bool pious = w.Soul != null && w.Soul.Moral == MoralType.Pious;
+                    bool pious = w.Moral == MoralType.Pious;
                     if (likes) return Vicious(w)
                         ? P(w, Loc.T("Он порочен, но добрых черт в нём больше, чем грешных. А добрый слушается."),
                                Loc.T("Она порочна, но добрых черт в ней больше, чем грешных. А добрая слушается."))
@@ -139,7 +121,7 @@ namespace Sinbinder.Gameplay
         }
 
         /// <summary>Голос решил соперник приказа: <paramref name="wants"/> — модуль тянет к нему.</summary>
-        private static string Pull(string module, ActionType rival, bool wants, DecisionContext c, Warrior w)
+        private static string Pull(string module, ActionType rival, bool wants, DecisionContext c, DecisionProfile w)
         {
             // Верность тянет прочь от любого своеволия — какое бы оно ни было.
             if (module == "Loyalty")
@@ -157,7 +139,7 @@ namespace Sinbinder.Gameplay
             return null;
         }
 
-        private static string Attack(string module, bool wants, DecisionContext c, Warrior w)
+        private static string Attack(string module, bool wants, DecisionContext c, DecisionProfile w)
         {
             switch (module)
             {
@@ -205,7 +187,7 @@ namespace Sinbinder.Gameplay
             return null;
         }
 
-        private static string Idle(string module, bool wants, DecisionContext c, Warrior w)
+        private static string Idle(string module, bool wants, DecisionContext c, DecisionProfile w)
         {
             switch (module)
             {
@@ -232,7 +214,7 @@ namespace Sinbinder.Gameplay
             return null;
         }
 
-        private static string Flee(string module, bool wants, DecisionContext c, Warrior w)
+        private static string Flee(string module, bool wants, DecisionContext c, DecisionProfile w)
         {
             switch (module)
             {
@@ -255,7 +237,7 @@ namespace Sinbinder.Gameplay
             return null;
         }
 
-        private static string Loot(string module, bool wants, DecisionContext c, Warrior w)
+        private static string Loot(string module, bool wants, DecisionContext c, DecisionProfile w)
         {
             switch (module)
             {
@@ -278,7 +260,7 @@ namespace Sinbinder.Gameplay
             return null;
         }
 
-        private static string Save(string module, bool wants, DecisionContext c, Warrior w)
+        private static string Save(string module, bool wants, DecisionContext c, DecisionProfile w)
         {
             switch (module)
             {
@@ -305,7 +287,7 @@ namespace Sinbinder.Gameplay
         }
 
         /// <summary>Своей строки нет — хотя бы куда тянет: лучше честное «мне по душе драка», чем «послушай владыку».</summary>
-        private static string Fallback(ActionType rival, bool against, Warrior w)
+        private static string Fallback(ActionType rival, bool against, DecisionProfile w)
         {
             string what;
             switch (rival)

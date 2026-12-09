@@ -416,26 +416,25 @@ internal static class Program
               courtSource.Contains("Outcome = verdict == SoulCourtVerdictKind.Hesitated") &&
               courtSource.Contains("Причина отказа не установлена.") &&
               !courtSource.Contains("Outcome = d.RefusedCommand ?") &&
-              courtSource.Contains("if (originalVotes == null && !d.Weighed &&"),
+              courtSource.Contains("if (d.Tally == null && originalVotes == null && !d.Weighed &&"),
             "real Soul Court classifies chosen action using original command and preserves historical votes");
         Check(courtSource.Contains("recordedRefusal != d.RefusedCommand)") &&
               courtSource.Contains("d.Weighed = false;") &&
               courtSource.Contains("The original vote and original cause are authoritative.") &&
               courtSource.Contains("return d.Weighed ? Loc.T("),
             "Court never attributes a stale counterfactual cause to a corrected action verdict");
-        Check(courtSource.Split(new[] { "var verdict = Verdict(d, c);" },
-              StringSplitOptions.None).Length == 3 &&
-              courtSource.Contains("\n            verdict = Verdict(d, c);") &&
-              courtSource.Contains("bool against = d.RefusedCommand || d.Hesitated || independent;") &&
-              courtSource.Contains("host._aim = Final(d, total, reach, independent);") &&
-              courtSource.Contains("lean = Final(d, total, reach, independent);") &&
-              courtSource.Contains("Loudest(judges, d.RefusedCommand || d.Hesitated || independent)"),
-            "court, overhead leading voice and scale direction share the same action-based verdict");
+        Check(courtSource.Contains("\n            verdict = Verdict(d, c);") &&
+              courtSource.Contains("var ballot = Compare(w, d, c, originalVotes);") &&
+              courtSource.Contains("d.Tally?.Votes ?? originalVotes ??") &&
+              courtSource.Contains("host._aim = Tilt(ballot.Margin, reach);") &&
+              courtSource.Contains("lean = Tilt(ballot.Margin, ballot.Reach);") &&
+              courtSource.Contains("d.Hesitated ? null : ballot.Loudest()"),
+            "court and overhead share the recorded comparison for tilt and leading voice");
 
         Check(!dreamTrace.Contains("DrawCourtChoice") &&
               !dreamTrace.Contains("_courtChoicePending") &&
               courtSource.Contains("The original vote and original cause are authoritative.") &&
-              courtSource.Contains("if (originalVotes == null && !d.Weighed &&"),
+              courtSource.Contains("if (d.Tally == null && originalVotes == null && !d.Weighed &&"),
             "no extra court prompt in the dream; recorded votes are never reweighed");
         // 26.11: settings go through Sinbinder.Core.Prefs (off the work PC, Core/DataFolder), not PlayerPrefs.
         Check(preferencesSource.Contains("CourtChoiceMade => Sinbinder.Core.Prefs.GetInt(CourtChoiceKey, 0) != 0") &&

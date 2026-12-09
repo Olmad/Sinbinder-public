@@ -8,21 +8,6 @@ using Sinbinder.Gameplay;
 
 namespace Sinbinder.AOS
 {
-    /// <summary>Один голос души за одно действие — строка раскладки (<see cref="BehaviourResolver.Ballot"/>).</summary>
-    public readonly struct Vote
-    {
-        public readonly string Module;
-        public readonly ActionType Action;
-        public readonly float Voice;
-
-        public Vote(string module, ActionType action, float voice)
-        {
-            Module = module;
-            Action = action;
-            Voice = voice;
-        }
-    }
-
     public class BehaviourResolver
     {
         /// <summary>
@@ -119,17 +104,62 @@ namespace Sinbinder.AOS
         public Decision DecideDetailed(Warrior warrior, DecisionContext context,
             List<Vote> decisionBallot)
         {
-            decisionBallot?.Clear();
             if (MemoryProcessor.Instance != null)
                 context.RecentMemories = MemoryProcessor.Instance.GetMemories(warrior);
 
+            var decision = Evaluate(warrior, context, decisionBallot, allowCaptureMode: true, out float topScore);
+
+            // Четвёртая ступень прозрачности: очки, разрыв, уверенность.
+            // Игроку это не показывается никогда — и не потому, что строку
+            // забыли выключить, а потому, что ступень для него заперта
+            // (00-GDD.md §7, Core/Transparency.cs). Здесь же единственное
+            // место в игре, где цифры вообще произносятся вслух.
+            if (Core.Transparency.Shows(Core.Clarity.Trace))
+            {
+                if (decision.Hesitated)
+                    Debug.Log($"[AOS] {warrior.DisplayName} колеблется "
+                        + $"(gap={decision.Gap:F1}, уверенность={decision.Confidence:F2})");
+                else
+                    // Без пометки о приказе строка лога не даёт отличить
+                    // послушание от его отсутствия: главное число игры
+                    // оставалось неизмеримым.
+                    Debug.Log($"[AOS] {warrior.DisplayName} выбрал {decision.TopContender} "
+                        + $"(очки: {topScore:F1}, gap: {decision.Gap:F1}, "
+                        + $"уверенность: {decision.Confidence:F2}, "
+                        + $"громче всех: {decision.TopModule}, "
+                        + $"приказ: {(context.HasCommand ? context.CommandType : "нет")})");
+            }
+
+            // Объяснение «от противного»: без какой причины приказ был бы
+            // исполнен (Counterfactual). Для отказов и для колебаний при
+            // приказе: замерший тоже приказа не исполнил, и стенд показал,
+            // что карман и усталость чаще доводят до колебания, чем до
+            // отказа, — без этого их причина осталась бы невидимой.
+            // Послушание в объяснении причины не нуждается.
+            bool balked = decision.RefusedCommand || (decision.Hesitated && context.HasCommand);
+            if (balked && Counterfactual.Enabled) Weigh(warrior, context, ref decision);
+
+            AOSStats.Record(decision, context);
+            return decision;
+        }
+
+        /// <summary>Runs the same vote as a real order without recording or executing a decision.</summary>
+        internal Decision PreviewDetailed(Warrior warrior, DecisionContext context, List<Vote> ballot)
+        {
+            var preview = context.Copy();
+            if (MemoryProcessor.Instance != null)
+                preview.RecentMemories = MemoryProcessor.Instance.GetMemories(warrior);
+            return Evaluate(warrior, preview, ballot, allowCaptureMode: false, out _);
+        }
+
+        private Decision Evaluate(Warrior warrior, DecisionContext context, List<Vote> ballot,
+            bool allowCaptureMode, out float topScore)
+        {
+            ballot?.Clear();
             var soul = Soul.FromWarrior(warrior);
-
-            // Кто именно поднял каждое действие сильнее всех — это и есть причина.
             var loudest = new Dictionary<ActionType, (string module, float value)>();
-
-            var scores = Tally(warrior, context, soul, loudest,
-                               null, decisionBallot);
+            var adjustments = ballot == null ? null : new List<ScoreAdjustment>();
+            var scores = Tally(warrior, context, soul, loudest, ledger: ballot, adjustments: adjustments);
 
             // Фоторежим: гарантированный отказ на один дубль
             // (<see cref="Dev.CaptureMode"/>). Решение **не подменяется** —
@@ -145,7 +175,7 @@ namespace Sinbinder.AOS
             //
             // Рычаг только разработчику и снимается сразу же: иначе
             // отказался бы весь отряд разом и кадр развалился бы.
-            if (Dev.CaptureMode.NextRefusal && context.HasCommand
+            if (allowCaptureMode && Dev.CaptureMode.NextRefusal && context.HasCommand
                 && scores.ContainsKey(ActionType.ObeyCommand))
             {
                 float rival = float.NegativeInfinity;
@@ -156,13 +186,26 @@ namespace Sinbinder.AOS
                 if (rival > float.NegativeInfinity
                     && scores[ActionType.ObeyCommand] >= rival)
                 {
+                    float previous = scores[ActionType.ObeyCommand];
                     scores[ActionType.ObeyCommand] = rival - 0.01f;
+                    adjustments?.Add(new ScoreAdjustment(ActionType.ObeyCommand, ScoreSource.CaptureMode,
+                        scores[ActionType.ObeyCommand] - previous));
                     Dev.CaptureMode.RefusalTaken();
                 }
             }
 
+            var decision = Pick(scores, context, loudest, out topScore);
+            if (ballot != null)
+                decision.Tally = new DecisionTally(scores, ballot, adjustments, new DecisionProfile(warrior, soul));
+            return decision;
+        }
+
+        private static Decision Pick(Dictionary<ActionType, float> scores, DecisionContext context,
+            Dictionary<ActionType, (string module, float value)> loudest, out float topScore)
+        {
             var sorted = scores.OrderByDescending(kv => kv.Value).ToList();
             var best = sorted[0];
+            topScore = best.Value;
 
             // Бюллетень теперь бывает и коротким: в пустом лагере без приказа
             // выбирать не из чего. Спорить не с кем — значит, сомнений нет.
@@ -188,7 +231,7 @@ namespace Sinbinder.AOS
                 RunnerUp = alone ? best.Key : sorted[1].Key,
                 Gap = gap,
                 Confidence = confidence,
-                TopModule = loudest.TryGetValue(best.Key, out var top) ? top.module : "",
+                TopModule = loudest != null && loudest.TryGetValue(best.Key, out var top) ? top.module : "",
                 Hesitated = confidence < HesitationShare
             };
 
@@ -196,27 +239,6 @@ namespace Sinbinder.AOS
             {
                 decision.Action = ActionType.Idle;
                 decision.TopModule = "";
-            }
-
-            // Четвёртая ступень прозрачности: очки, разрыв, уверенность.
-            // Игроку это не показывается никогда — и не потому, что строку
-            // забыли выключить, а потому, что ступень для него заперта
-            // (00-GDD.md §7, Core/Transparency.cs). Здесь же единственное
-            // место в игре, где цифры вообще произносятся вслух.
-            if (Core.Transparency.Shows(Core.Clarity.Trace))
-            {
-                if (decision.Hesitated)
-                    Debug.Log($"[AOS] {warrior.DisplayName} колеблется "
-                        + $"(gap={gap:F1}, уверенность={confidence:F2})");
-                else
-                    // Без пометки о приказе строка лога не даёт отличить
-                    // послушание от его отсутствия: главное число игры
-                    // оставалось неизмеримым.
-                    Debug.Log($"[AOS] {warrior.DisplayName} выбрал {best.Key} "
-                        + $"(очки: {best.Value:F1}, gap: {gap:F1}, "
-                        + $"уверенность: {confidence:F2}, "
-                        + $"громче всех: {decision.TopModule}, "
-                        + $"приказ: {(context.HasCommand ? context.CommandType : "нет")})");
             }
 
             // Приказ отойти исполняется и бегством. Воин, побежавший от
@@ -239,16 +261,6 @@ namespace Sinbinder.AOS
             // всё видит: журнал пишет «не сдвинулся с места — не смог выбрать».
             decision.RefusedCommand = context.HasCommand && !obeyed && !decision.Hesitated;
 
-            // Объяснение «от противного»: без какой причины приказ был бы
-            // исполнен (Counterfactual). Для отказов и для колебаний при
-            // приказе: замерший тоже приказа не исполнил, и стенд показал,
-            // что карман и усталость чаще доводят до колебания, чем до
-            // отказа, — без этого их причина осталась бы невидимой.
-            // Послушание в объяснении причины не нуждается.
-            bool balked = decision.RefusedCommand || (decision.Hesitated && context.HasCommand);
-            if (balked && Counterfactual.Enabled) Weigh(warrior, context, ref decision);
-
-            AOSStats.Record(decision, context);
             return decision;
         }
 
@@ -289,15 +301,8 @@ namespace Sinbinder.AOS
 
             var scores = Tally(warrior, context, Soul.FromWarrior(warrior), null, silenced);
 
-            var sorted = scores.OrderByDescending(kv => kv.Value).ToList();
-            var best = sorted[0];
-            bool alone = sorted.Count < 2;
-            float gap = alone ? 0f : best.Value - sorted[1].Value;
-            float loudness = Mathf.Max(
-                Mathf.Max(Mathf.Abs(best.Value), alone ? 0f : Mathf.Abs(sorted[1].Value)), 1f);
-            float confidence = alone ? 1f : gap / loudness;
-
-            return confidence >= HesitationShare && context.SatisfiedBy(best.Key);
+            var decision = Pick(scores, context, null, out _);
+            return !decision.Hesitated && context.SatisfiedBy(decision.Action);
         }
 
         /// <summary>
@@ -362,7 +367,7 @@ namespace Sinbinder.AOS
         /// </summary>
         private Dictionary<ActionType, float> Tally(Warrior warrior, DecisionContext context, Soul soul,
             Dictionary<ActionType, (string module, float value)> loudest, string silenced = null,
-            List<Vote> ledger = null)
+            List<Vote> ledger = null, List<ScoreAdjustment> adjustments = null)
         {
             var scores = BuildCandidates(warrior, context);
             float maxVoice = AOSConfig.Load().MaxVoice;
@@ -404,12 +409,27 @@ namespace Sinbinder.AOS
                 }
             }
 
+            // Keep the external adjustments separate from the thirteen voices.
+            var previous = adjustments == null ? null : new Dictionary<ActionType, float>(scores);
+            void Record(ScoreSource source)
+            {
+                if (previous == null) return;
+                foreach (var action in actions)
+                {
+                    float amount = scores[action] - previous[action];
+                    if (amount != 0f) adjustments.Add(new ScoreAdjustment(action, source, amount));
+                    previous[action] = scores[action];
+                }
+            }
+
             // Снаряжение: восьмой рычаг игрока. Считается один раз, после характера.
             TemptationResolver.Apply(scores, context, AOSConfig.Load().TemptationScale);
+            Record(ScoreSource.Equipment);
 
             // Сюжетные перки: врождённая история воина правит очки.
             // silenced — голос души или особенность: их имена не совпадают («Greed» и «Свободный»).
             PerkResolver.ApplyPerks(scores, warrior, context, Perks, silenced);
+            Record(ScoreSource.Perk);
 
             // Установка отряда: седьмой рычаг игрока. Меняет склонность
             // всех сразу, но не отменяет характер — поправка складывается
@@ -425,6 +445,7 @@ namespace Sinbinder.AOS
                 }
             }
 
+            Record(ScoreSource.Strategy);
             return scores;
         }
 

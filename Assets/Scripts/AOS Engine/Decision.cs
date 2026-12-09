@@ -1,7 +1,87 @@
 // Assets/Scripts/AOS Engine/Decision.cs
 // Перевод: текст через Loc
+using System;
+using System.Collections.Generic;
+using Sinbinder.Core;
+using Sinbinder.Gameplay;
+
 namespace Sinbinder.AOS
 {
+    /// <summary>Один голос души за одно действие — строка раскладки (<see cref="BehaviourResolver.Ballot"/>).</summary>
+    public readonly struct Vote
+    {
+        public readonly string Module;
+        public readonly ActionType Action;
+        public readonly float Voice;
+
+        public Vote(string module, ActionType action, float voice)
+        {
+            Module = module;
+            Action = action;
+            Voice = voice;
+        }
+    }
+
+    internal enum ScoreSource { Equipment, Perk, Strategy, CaptureMode }
+
+    internal readonly struct ScoreAdjustment
+    {
+        public readonly ActionType Action;
+        public readonly ScoreSource Source;
+        public readonly float Amount;
+
+        public ScoreAdjustment(ActionType action, ScoreSource source, float amount)
+        {
+            Action = action;
+            Source = source;
+            Amount = amount;
+        }
+    }
+
+    /// <summary>The adjudicated scores and their evidence from a single evaluation.</summary>
+    internal sealed class DecisionTally
+    {
+        private readonly Dictionary<ActionType, float> _scores;
+        public IReadOnlyList<Vote> Votes { get; }
+        public IReadOnlyList<ScoreAdjustment> Adjustments { get; }
+        public DecisionProfile Profile { get; }
+
+        internal DecisionTally(Dictionary<ActionType, float> scores, List<Vote> votes,
+            List<ScoreAdjustment> adjustments, DecisionProfile profile)
+        {
+            _scores = scores;
+            Votes = Array.AsReadOnly(votes.ToArray());
+            Adjustments = adjustments.AsReadOnly();
+            Profile = profile;
+        }
+
+        public bool TryGetScore(ActionType action, out float score) => _scores.TryGetValue(action, out score);
+    }
+
+    /// <summary>The parts of the warrior's state that the Court narrates.</summary>
+    internal sealed class DecisionProfile
+    {
+        private readonly float[] _spectra;
+        public string Name { get; }
+        public Gender Gender { get; }
+        public ShellType Shell { get; }
+        public MoralType Moral { get; }
+        public SinType? Sin { get; }
+
+        internal DecisionProfile(Warrior warrior, Soul soul = null)
+        {
+            var data = warrior.Soul;
+            _spectra = soul?.Spectra ?? data?.CopySpectra();
+            Name = warrior.DisplayName;
+            Gender = warrior.Gender;
+            Shell = warrior.Shell;
+            Moral = data?.Moral ?? MoralType.Neutral;
+            Sin = data?.Sin;
+        }
+
+        public float Get(SinType sin) => _spectra != null ? _spectra[(int)sin] : 0f;
+    }
+
     /// <summary>
     /// Итог голосования вместе с причиной.
     ///
@@ -13,6 +93,8 @@ namespace Sinbinder.AOS
     /// </summary>
     public struct Decision
     {
+        internal DecisionTally Tally { get; set; }
+
         /// <summary>Что воин будет делать.</summary>
         public ActionType Action;
 

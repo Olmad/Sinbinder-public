@@ -56,16 +56,16 @@ class DreamCourtBallotReplayTests(unittest.TestCase):
 
         self.assertRegex(dream,
             r"ScalesOverhead\.Show\(_zombie, d, c, force: true,\s*originalVotes: originalVotes\)")
-        self.assertIn("LastDecisionBallot = ballot;", wrapper)
+        self.assertIn("LastDecisionBallot = decision.Tally?.Votes;", wrapper)
         self.assertIn("object.ReferenceEquals(mind.LastContext, c)", scales)
         self.assertIn("mind.LastDecisionDetail.Equals(d)", scales)
         self.assertIn("originalVotes = mind.LastDecisionBallot;", scales)
         self.assertIn("SoulCourt.Lean(w, d, c, out float lean, out string voice, out Color colour,",
                       scales)
         self.assertIn("originalVotes)) return;", scales)
-        self.assertIn("Sums(w, d, c, originalVotes)", court)
-        self.assertIn("originalVotes ?? (IReadOnlyList<Vote>)new BehaviourResolver().Ballot(w, c)",
-                      court)
+        self.assertIn("d.Tally?.Profile.Moral ?? w.Soul?.Moral", scales)
+        self.assertIn("Compare(w, d, c, originalVotes)", court)
+        self.assertIn("d.Tally?.Votes ?? originalVotes ??", court)
 
     def test_missing_overhead_snapshot_is_detected(self):
         source = SOURCE.read_text(encoding="utf-8")
@@ -84,7 +84,7 @@ class DreamCourtBallotReplayTests(unittest.TestCase):
         tooltip = (ROOT / "Assets/Scripts/UI/WarriorTooltipUI.cs").read_text(encoding="utf-8")
         court = (ROOT / "Assets/Scripts/Gameplay/SoulCourt.cs").read_text(encoding="utf-8")
         self.assertIn("originalVotes: wrapper.LastDecisionBallot", tooltip)
-        self.assertIn("Sums(w, d, c, originalVotes)", court)
+        self.assertIn("Compare(w, d, c, originalVotes)", court)
         self.assertRegex(court,
             r"ScalesLine\(Warrior w, Decision d, DecisionContext c, int most = 3,\s*IReadOnlyList<Vote> originalVotes = null\)")
 
@@ -95,7 +95,7 @@ class DreamCourtBallotReplayTests(unittest.TestCase):
         wrapper = (ROOT / "Assets/Scripts/AOS Engine/AOSWarriorWrapper.cs").read_text(encoding="utf-8")
 
         # The original vote is recorded before a refusal's anger/memory events.
-        self.assertLess(wrapper.index("LastDecisionBallot = ballot;"),
+        self.assertLess(wrapper.index("LastDecisionBallot = decision.Tally?.Votes;"),
                         wrapper.index("AOSEventHub.Instance?.OnCommandRefused"))
         event = hub.split("public void OnCommandRefused(", 1)[1].split(
             "public const float RefusalCooldown", 1)[0]
@@ -119,10 +119,9 @@ class DreamCourtBallotReplayTests(unittest.TestCase):
         self.assertIn("CommandKind orderKind = given ?? (System.Enum.TryParse(c.CommandType, out CommandKind recorded)", court)
         self.assertIn("OrderWords(orderKind)", court)
         importance = court.split("public static float Importance(", 1)[1].split(
-            "private static ActionType Rival(", 1)[0]
+            "private static List<Judge> Seat(", 1)[0]
         self.assertIn("IReadOnlyList<Vote> originalVotes = null", importance)
-        self.assertIn("originalVotes ?? (IReadOnlyList<Vote>)new BehaviourResolver().Ballot(w, c)",
-                      importance)
+        self.assertIn("Compare(w, d, c, originalVotes)", importance)
 
     def test_automatic_court_keeps_original_order_during_camera_wait(self):
         caller = (ROOT / "Assets/Scripts/Gameplay/CourtCaller.cs").read_text(encoding="utf-8")
@@ -134,7 +133,7 @@ class DreamCourtBallotReplayTests(unittest.TestCase):
         # Game branch: the order is fixed once (given, else the recorded decision's command),
         # never re-read from the live w.Command after the camera wait.
         self.assertIn("CommandKind orderKind = given ?? (System.Enum.TryParse(c.CommandType, out CommandKind recorded)", court)
-        self.assertIn("Summon(w, verdict, orderKind)", court)
+        self.assertIn("Summon(profile, verdict, orderKind)", court)
         self.assertIn("OrderWords(orderKind)", court)
         self.assertNotIn("w.Command.Kind)", court.split("public static IEnumerator Convene(", 1)[1].split(
             "private static string Summon(", 1)[0])

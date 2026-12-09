@@ -96,9 +96,7 @@ namespace Sinbinder.Gameplay
         private static readonly Vector3 Hall = new Vector3(0f, -400f, 0f);
 
         /// <summary>
-        /// Судьи — все голоса души, тринадцать (автор, 05.11: «голосов очень
-        /// мало», «суд выглядит как сбор секты»). Кого вопрос не задел — тот
-        /// воздерживается, но за кафедрой сидит и слово говорит.
+        /// За кафедрой сидят все тринадцать голосов души.
         /// </summary>
         private static readonly string[] Voices =
         {
@@ -106,7 +104,7 @@ namespace Sinbinder.Gameplay
             "Greed", "Pride", "Wrath", "Envy", "Lust", "Gluttony", "Sloth",
         };
 
-        /// <summary>Тише этого голос в суде — воздержался.</summary>
+        /// <summary>Минимальный вклад для повода созвать автоматический Суд.</summary>
         private const float Audible = 2f;
 
         /// <summary>
@@ -316,11 +314,10 @@ namespace Sinbinder.Gameplay
         private sealed class Judge
         {
             public string Module;
-            public float Obey;
-            public float Rival;
-            public float Net => Rival - Obey;
-            public bool ForOrder => Net < 0f;
-            public bool Abstains => Mathf.Abs(Net) < Audible;
+            public CourtVote Vote;
+            public float Net => Vote.Net;
+            public bool ForLeft => Net < 0f;
+            public bool Neutral => !Vote.HasPreference;
             public string Title;
             public Vector3 Seat;
             public Light Fire;
@@ -442,9 +439,9 @@ namespace Sinbinder.Gameplay
         /// Кто он такой — одной строкой. Имя — то, что видно на панели воина
         /// (у щедрого голосует щедрость, а не жадность), роль — по стороне шкалы.
         /// </summary>
-        private static string Introduce(Judge j, Warrior w)
+        private static string Introduce(Judge j, DecisionProfile w)
         {
-            bool virtue = w.Soul != null && IsVirtue(j.Module, w.Soul);
+            bool virtue = IsVirtue(j.Module, w);
             switch (j.Module)
             {
                 case "Loyalty":  return Loc.F("Я — {0}. Я слышу владыку.", j.Title);
@@ -537,7 +534,7 @@ namespace Sinbinder.Gameplay
             var me = new GameObject("Вы").transform;
             me.SetParent(hall, false);
             me.SetPositionAndRotation(start, Quaternion.LookRotation(heading));
-            var body = SinbinderPlayer.Judge(me, Glow(loyal.Module) * (loyal.Abstains ? 0.55f : 1f));
+            var body = SinbinderPlayer.Judge(me, Glow(loyal.Module) * (loyal.Neutral ? 0.55f : 1f));
             var anims = body != null ? body.GetComponentsInChildren<Animator>() : new Animator[0];
             foreach (var an in anims) an.updateMode = AnimatorUpdateMode.UnscaledTime;
             string pose = "";
@@ -714,7 +711,7 @@ namespace Sinbinder.Gameplay
             // When reviewing an earlier decision, counterfactual causes
             // must not be reweighed against current morale/equipment.
             // The original vote and original cause are authoritative.
-            if (originalVotes == null && !d.Weighed &&
+            if (d.Tally == null && originalVotes == null && !d.Weighed &&
                 (d.RefusedCommand || (d.Hesitated && c.HasCommand)))
                 new BehaviourResolver().Weigh(w, c, ref d);
 
@@ -739,23 +736,27 @@ namespace Sinbinder.Gameplay
             bool independent = verdict == SoulCourtVerdictKind.IndependentMatch;
             CommandKind orderKind = given ?? (System.Enum.TryParse(c.CommandType, out CommandKind recorded)
                 ? recorded : CommandKind.None);
-            var rival = Rival(d);
-            var judges = Seat(w, c, rival, out float total, originalVotes);
+            var profile = d.Tally?.Profile ?? new DecisionProfile(w);
+            var ballot = Compare(w, d, c, originalVotes);
+            var judges = Seat(ballot, profile);
+            var voting = judges.FindAll(j => !j.Neutral);
+            string left = d.Hesitated ? PhraseGenerator.Doing(ballot.Left) : Loc.T("за приказ");
+            string right = d.Hesitated ? PhraseGenerator.Doing(ballot.Right)
+                : independent ? Loc.T("за свой выбор") : Loc.T("против");
             Seated = judges.Count;
-            var voting = judges.FindAll(j => !j.Abstains);
-            var decisive = Loudest(judges, d.RefusedCommand || d.Hesitated || independent);
+            var decisive = d.Hesitated ? null : ballot.Loudest();
             if (decisive != null) Decided.Add(decisive);
-            Bench = string.Join(", ", voting.ConvertAll(j => $"{j.Module} {(j.ForOrder ? "+" : "-")} {Mathf.Abs(j.Net):F0}"));
-            Debug.Log($"[СУД] {w.DisplayName}: {Outcome}; против приказа — {rival}; голосуют: {Bench}; "
-                    + $"воздержались: {string.Join(", ", judges.FindAll(j => j.Abstains).ConvertAll(j => j.Module))}");
+            Bench = string.Join(", ", voting.ConvertAll(j => $"{j.Module} {(j.ForLeft ? "+" : "-")} {Mathf.Abs(j.Net):F0}"));
+            Debug.Log($"[СУД] {profile.Name}: {Outcome}; {ballot.Left} / {ballot.Right}; "
+                + $"перевес {ballot.Margin:F2}; голоса: {Bench}");
 
-            var moral = w.Soul != null ? w.Soul.Moral : MoralType.Neutral;
-            var hall = Build(judges, w.Shell, out var host, out var orderFire, out var orderFlame);
+            var moral = profile.Moral;
+            var hall = Build(judges, profile.Shell, out var host, out var orderFire, out var orderFlame);
 
             // 1. Отказ — на поле, лицом к воину.
             camera.SaveCameraPosition();
             yield return camera.FocusOn(w.transform);
-            box.Say(null, Headline(w, verdict));
+            box.Say(null, Headline(profile, verdict));
             Spoken++;
             yield return UI.Letterbox.Hold(2.8f);
 
@@ -771,11 +772,11 @@ namespace Sinbinder.Gameplay
                 j.Tag = host.AddTag(j.Seat + Vector3.up * (Dais + 1.98f + (i % 2) * 0.26f), j.Title, Bright(Glow(j.Module)), 0.021f);
             }
             var accusedTag = host.AddTag(Hall + Vector3.up * 2.0f,
-                Loc.Name(w.DisplayName) + "\n<color=#B8B0A0>" + Loc.T("подсудимый") + "</color>", new Color(1f, 0.95f, 0.85f), 0.022f, true);
+                Loc.Name(profile.Name) + "\n<color=#B8B0A0>" + Loc.T("подсудимый") + "</color>", new Color(1f, 0.95f, 0.85f), 0.022f, true);
             // Подписи — у чаш, а не у середины: «за приказ» у левой, «против» у правой.
-            var forTag = host.AddTag(Hall + ScalesAt + new Vector3(-1.2f, BeamRise - PanDrop + 0.02f, -0.15f), Loc.T("ЗА ПРИКАЗ"), ForOrderTone, 0.026f, true);
+            var forTag = host.AddTag(Hall + ScalesAt + new Vector3(-1.2f, BeamRise - PanDrop + 0.02f, -0.15f), d.Hesitated ? left : Loc.T("ЗА ПРИКАЗ"), ForOrderTone, 0.026f, true);
             var againstTag = host.AddTag(Hall + ScalesAt + new Vector3(1.2f, BeamRise - PanDrop + 0.02f, -0.15f),
-                independent ? Loc.T("СВОЙ ВЫБОР") : Loc.T("ПРОТИВ"), AgainstTone, 0.026f, true);
+                d.Hesitated ? right : independent ? Loc.T("СВОЙ ВЫБОР") : Loc.T("ПРОТИВ"), AgainstTone, 0.026f, true);
             // Счёт — внизу кадра, над подсудимым: у весов ему тесно между головами судей и компасом.
             var tally = host.AddTag(Vector3.zero, "", new Color(0.95f, 0.93f, 0.88f), 0.024f, true);
             if (tally != null) tally.Fixed = new Vector2(0.5f, 0.21f);
@@ -828,14 +829,14 @@ namespace Sinbinder.Gameplay
                 foreach (var j in judges) Show(j.Tag as Tag);
                 host._cSwing = 180f;
                 host._cAim = MoralAngle(moral);
-                yield return Line(box, host, court, Summon(w, verdict, orderKind));
+                yield return Line(box, host, court, Summon(profile, verdict, orderKind));
                 goto Stances;
             }
 
             // Первый суд объясняет себя сам: кто судьи, кто перед ними, что значат
             // компас, весы и огонь.
             Show(accusedTag);
-            yield return Line(box, host, court, Opening(w, verdict));
+            yield return Line(box, host, court, Opening(profile, verdict));
 
             // Компас — кто он по натуре: крутится и встаёт на своё.
             Step = "compass";
@@ -843,7 +844,7 @@ namespace Sinbinder.Gameplay
             host._cSwing = 540f;
             host._cAim = MoralAngle(moral);
             host.StartCoroutine(camera.FocusOnPoint(Hall + CompassAt, Hall + CompassFrom, null, push: 12f));
-            yield return Line(box, host, court, CompassWords(w, moral));
+            yield return Line(box, host, court, CompassWords(profile, moral));
 
             // Весы — как он поступит сейчас.
             Step = "scales";
@@ -864,7 +865,7 @@ namespace Sinbinder.Gameplay
             foreach (var j in judges)
             {
                 Step = "judge";
-                string greeting = Introduce(j, w);
+                string greeting = Introduce(j, profile);
                 float hold = GreetingSeconds(box, greeting);
                 Vector3 dir = Flat(j.Seat - Hall);
                 host.StartCoroutine(camera.FocusOnPoint(j.Seat + Vector3.up * (Dais + 1.35f),
@@ -886,7 +887,7 @@ namespace Sinbinder.Gameplay
 
             var order = new List<Judge>(judges);
             order.Sort((a, b) => Mathf.Abs(a.Net).CompareTo(Mathf.Abs(b.Net)));
-            float loudest = 1f, running = 0f, reach = Mathf.Abs(total);
+            float loudest = 1f, running = 0f, reach = ballot.Reach;
             foreach (var j in order)
             {
                 loudest = Mathf.Max(loudest, Mathf.Abs(j.Net));
@@ -900,74 +901,61 @@ namespace Sinbinder.Gameplay
             void Count()
             {
                 if (tally == null) return;
-                tally.Text.text = independent
-                    ? Loc.F("за приказ — {0}    за свой выбор — {1}    воздержались — {2}", ayes, nays, quiet)
-                    : Loc.F("за — {0}    против — {1}    воздержались — {2}", ayes, nays, quiet);
+                tally.Text.text = Loc.F("{0} — {1}    {2} — {3}    без перевеса — {4}",
+                    left, ayes, right, nays, quiet);
             }
             Count();
             Show(tally);
 
-            // Воздержавшиеся — быстрым кругом (прогон 06.11: одиннадцать «мне нечего
-            // сказать» подряд — две минуты скуки). Каждый встаёт в свет, кивает
-            // и одной строкой говорит, почему молчит; его подпись становится «воздерж.».
-            // В коротком суде — разом, молча: подписи «воздерж.» и кивок.
-            if (shortly)
-                foreach (var j in order.FindAll(x => x.Abstains))
-                {
-                    host.StartCoroutine(Nod(j));
-                    quiet++;
-                    if (j.Tag is Tag quietTag)
-                        quietTag.Text.text = j.Title + "\n" + $"<color=#{Hex(NeutralTone)}>{Loc.T("воздерж.")}</color>";
-                }
-            Count();
-
-            // Полный суд (обучение) представляет и молчащих: что значит «воздержался» —
-            // и почему каждый из них молчит (автор, 06.11).
-            if (!shortly && order.Exists(x => x.Abstains))
-                yield return Line(box, host, court, Loc.T("Кого вопрос не задел, тот воздерживается: весы он не качает."));
-
-            foreach (var j in order.FindAll(x => x.Abstains && !shortly))
+            foreach (var j in order.FindAll(x => x.Neutral))
             {
-                host.StartCoroutine(SpotOn(spot, j));
                 host.StartCoroutine(Nod(j));
                 quiet++;
-                Count();
                 if (j.Tag is Tag quietTag)
-                    quietTag.Text.text = j.Title + "\n" + $"<color=#{Hex(NeutralTone)}>{Loc.T("воздерж.")}</color>";
-                string idle = SoulCourtReasons.Idle(j.Module, w);
-                box.Say(j.Title, idle);
-                Spoken++;
-                Debug.Log($"[СУД] {j.Title}: воздерживается — {idle}");
-                if (j.Voice != null && j.Voice.TryGetComponent<Audio.VoiceGenerator>(out var murmur))
-                    murmur.Babble(idle, 1.2f);
-                yield return UI.Letterbox.Hold(Mathf.Max(2f, box.TypeSeconds(idle) + 0.6f));
+                {
+                    string mark = j.Vote.HasWeight ? Loc.T("поровну")
+                        : j.Vote.HasOtherWeight ? Loc.T("другой вариант") : Loc.T("воздерж.");
+                    quietTag.Text.text = j.Title + "\n" + $"<color=#{Hex(NeutralTone)}>{mark}</color>";
+                }
+                if (shortly) continue;
+                Count();
+                host.StartCoroutine(SpotOn(spot, j));
+                string idle = j.Vote.HasWeight ? Loc.T("Я дал обоим вариантам равный вес.")
+                    : j.Vote.HasOtherWeight ? Loc.T("Мой голос касался другого варианта.")
+                    : SoulCourtReasons.Idle(j.Module, c, profile);
+                yield return Line(box, j.Voice, j.Title, idle);
             }
+            Count();
 
-            foreach (var j in order.FindAll(x => !x.Abstains))
+            foreach (var j in order.FindAll(x => !x.Neutral))
             {
                 // Камера с общего плана чуть поворачивает к говорящему: весы — в кадре.
                 host.StartCoroutine(camera.FocusOnPoint(Vector3.Lerp(look, j.Seat + Vector3.up * 1.6f, 0.3f),
                                                         overview, null, push: 14f, fov: WideFov, reach: OverviewPush));
                 host.StartCoroutine(SpotOn(spot, j));
                 host.StartCoroutine(Flare(j, Mathf.Abs(j.Net) / loudest));
-                Play(j, j.Abstains ? "Idle" : "Talk");
+                Play(j, "Talk");
                 running += j.Net;
                 host._aim = Tilt(running, reach);
-                // «Поэтому» — связь причины с голосом (автор 06.11: «при чём тут тот или иной судья»).
-                string stance = j.Abstains ? Loc.T("Воздерживаюсь.")
-                              : j.ForOrder ? Loc.T("Поэтому я — за приказ.")
-                              : independent ? Loc.T("Поэтому я — за свой выбор.") : Loc.T("Поэтому я — против.");
-                if (j.ForOrder) ayes++; else nays++;
+                string option = j.ForLeft ? left : right;
+                if (j.ForLeft) ayes++; else nays++;
                 Count();
                 if (j.Tag is Tag tag)
                 {
-                    string alternative = independent ? Loc.T("за свой выбор") : Loc.T("против");
-                    string mark = j.Abstains ? $"<color=#{Hex(NeutralTone)}>{Loc.T("воздерж.")}</color>"
-                                : j.ForOrder ? $"<color=#{Hex(ForOrderTone)}>{Loc.T("за")}</color>"
-                                             : $"<color=#{Hex(AgainstTone)}>{alternative}</color>";
-                    tag.Text.text = j.Title + "\n" + mark;
+                    string mark = d.Hesitated ? option : j.ForLeft ? Loc.T("за") : right;
+                    tag.Text.text = j.Title + "\n" + $"<color=#{Hex(j.ForLeft ? ForOrderTone : AgainstTone)}>{mark}</color>";
                 }
-                yield return Line(box, j.Voice, j.Title, Words(j, rival, c, w) + " " + stance);
+
+                string words;
+                if (d.Hesitated)
+                    words = Loc.F("Мой голос склоняет весы к «{0}».", option);
+                else
+                {
+                    string stance = j.ForLeft ? Loc.T("Поэтому я — за приказ.")
+                        : independent ? Loc.T("Поэтому я — за свой выбор.") : Loc.T("Поэтому я — против.");
+                    words = Words(j, ballot.Right, c, profile) + " " + stance;
+                }
+                yield return Line(box, j.Voice, j.Title, words);
                 Play(j, "Idle");
             }
 
@@ -978,9 +966,9 @@ namespace Sinbinder.Gameplay
             host.StartCoroutine(SpotOff(spot));
             host.StartCoroutine(camera.FocusOnPoint(look, overview, null, push: 20f, fov: WideFov, reach: OverviewPush));
             bool orderLost = d.RefusedCommand || d.Hesitated || independent;
-            host._aim = Final(d, total, reach, independent);
+            host._aim = Tilt(ballot.Margin, reach);
             if (!d.Hesitated)
-                foreach (var j in voting) host.StartCoroutine(Settle(j, orderLost ? !j.ForOrder : j.ForOrder));
+                foreach (var j in voting) host.StartCoroutine(Settle(j, orderLost ? !j.ForLeft : j.ForLeft));
             if (orderFire != null)
                 host.StartCoroutine(orderLost ? Die(orderFire, orderFlame) : Blaze(orderFire));
             // Ваше место гаснет вместе со свечой приказа, когда этот голос не победил.
@@ -996,7 +984,7 @@ namespace Sinbinder.Gameplay
             // Так же Смерть не многословна»). Колокол отзвучал — Смерть называет решение;
             // кто за, кто против и почему — голос суда. Ничьей Смерть не судит: решения нет.
             string verdictTitle = Loc.T("Вердикт");
-            string sentence = Sentence(verdict, voting);
+            string sentence = Sentence(verdict, voting, ballot);
             // Death reacts to disobedience, never celebrates independent
             // will. The Court itself states the full factual verdict.
             string deathWord = SoulCourtVerdict.DeathReaction(verdict, c != null && c.HasCommand);
@@ -1007,19 +995,16 @@ namespace Sinbinder.Gameplay
             }
             yield return Line(box, host, verdictTitle, sentence);
             // Голосов «за» больше, а приказ отвергнут — новичок решит, что суд считает неправильно.
-            string weight = independent ? null : Weight(d, voting);
+            string weight = Adjustments(d.Tally, ballot, left, right);
+            if (weight == null && !independent) weight = Weight(d, voting, ballot.Margin);
             if (weight != null) yield return Line(box, host, verdictTitle, weight);
 
-            string why = Why(w, d, c);
+            string why = Why(profile, d, c);
             if (!string.IsNullOrEmpty(why))
                 yield return Line(box, host, verdictTitle, why);
             if (compelledByWhisper)
                 yield return Line(box, host, verdictTitle,
                     Loc.T("Так решила душа без Шёпота. Уговор изменил выбор воина: тот согласился следовать приказу."));
-
-            if (originalVotes != null)
-                yield return Line(box, host, court,
-                    Loc.T("Это голоса, записанные при решении. Помимо них, на итог могли повлиять вещи, перки и установка отряда."));
 
             // Что это значит для игры — одной строкой, напоследок. Короткий суд её не повторяет.
             if (!shortly)
@@ -1093,7 +1078,7 @@ namespace Sinbinder.Gameplay
             foreach (var m in Voices)
             {
                 votes.TryGetValue(m, out var v);
-                all.Add(new Judge { Module = m, Obey = v.obey, Rival = v.rival });
+                all.Add(new Judge { Module = m, Vote = new CourtVote(v.obey, v.rival) });
             }
             var judges = Arrange(all);
             var hall = Build(judges, ShellType.Zombie, out var host, out var orderFire, out var orderFlame);
@@ -1106,8 +1091,8 @@ namespace Sinbinder.Gameplay
             Judge decider = null;
             foreach (var j in judges)
             {
-                if (j.Abstains) continue;
-                bool won = refused ? !j.ForOrder : j.ForOrder;
+                if (j.Neutral) continue;
+                bool won = refused ? !j.ForLeft : j.ForLeft;
                 float share = Mathf.Abs(j.Net) / loudest;
                 if (j.Fire != null) j.Fire.intensity = Mathf.Lerp(0.6f, 2.6f, share) * (won ? 1.25f : 0.2f);
                 if (j.Flame != null) j.Flame.localScale *= (1f + share * 0.9f) * (won ? 1.15f : 0.45f);
@@ -1121,7 +1106,7 @@ namespace Sinbinder.Gameplay
             }
 
             float tilt = Tilt(against, Mathf.Abs(against) * 1.6f);
-            host._angle = host._aim = refused ? Mathf.Min(tilt, -MinLean) : Mathf.Max(tilt, MinLean);
+            host._angle = host._aim = tilt;
             if (host._needle != null) { host._needle.localRotation = Quaternion.AngleAxis(host._angle * BeamGain, Vector3.forward); host.Hang(); }
 
             var spot = Spotlight(hall.transform);
@@ -1142,73 +1127,40 @@ namespace Sinbinder.Gameplay
             IReadOnlyList<Vote> originalVotes = null)
         {
             if (w == null || c == null || !c.HasCommand) return null;
-            // Historical UI must show the captured vote, not a second
-            // tally after an AOS refusal changed memories and emotions.
-            var sum = Sums(w, d, c, originalVotes);
-            var pro = new List<KeyValuePair<string, float>>();
-            var con = new List<KeyValuePair<string, float>>();
-            foreach (var kv in sum)
-                if (Mathf.Abs(kv.Value) >= Audible) (kv.Value < 0f ? pro : con).Add(kv);
-            if (pro.Count == 0 && con.Count == 0) return null;
-            pro.Sort((a, b) => Mathf.Abs(b.Value).CompareTo(Mathf.Abs(a.Value)));
-            con.Sort((a, b) => Mathf.Abs(b.Value).CompareTo(Mathf.Abs(a.Value)));
+            var ballot = Compare(w, d, c, originalVotes);
+            var profile = d.Tally?.Profile ?? new DecisionProfile(w);
+            var pro = new List<KeyValuePair<string, CourtVote>>();
+            var con = new List<KeyValuePair<string, CourtVote>>();
+            foreach (var vote in ballot.Votes)
+                if (vote.Value.HasPreference) (vote.Value.Net < 0f ? pro : con).Add(vote);
 
-            string Names(List<KeyValuePair<string, float>> side)
+            string Names(List<KeyValuePair<string, CourtVote>> side)
             {
                 if (side.Count == 0) return Loc.T("никто");
-                var names = side.GetRange(0, Mathf.Min(most, side.Count))
-                    .ConvertAll(kv => $"<color=#{Hex(Glow(kv.Key))}>{UI.SelectedUnitPanelUI.VoiceName(kv.Key, w.Soul)}</color>");
-                return string.Join(", ", names);
+                side.Sort((a, b) => Mathf.Abs(b.Value.Net).CompareTo(Mathf.Abs(a.Value.Net)));
+                if (side.Count > most) side.RemoveRange(most, side.Count - most);
+                return string.Join(", ", side.ConvertAll(vote =>
+                    $"<color=#{Hex(Glow(vote.Key))}>{UI.SelectedUnitPanelUI.RecordedVoiceName(vote.Key, profile)}</color>"));
             }
-            string forVoices = Names(pro), againstVoices = Names(con);
-            return Verdict(d, c) == SoulCourtVerdictKind.IndependentMatch
-                ? Loc.F("Весы: <color=#{0}>за приказ</color> — {1} · <color=#{2}>за свой выбор</color> — {3}",
-                        Hex(ForOrderTone), forVoices, Hex(AgainstTone), againstVoices)
-                : Loc.F("Весы: <color=#{0}>за приказ</color> — {1} · <color=#{2}>против</color> — {3}",
-                        Hex(ForOrderTone), forVoices, Hex(AgainstTone), againstVoices);
+
+            string left = d.Hesitated ? PhraseGenerator.Doing(ballot.Left) : Loc.T("за приказ");
+            string right = d.Hesitated ? PhraseGenerator.Doing(ballot.Right)
+                : Verdict(d, c) == SoulCourtVerdictKind.IndependentMatch ? Loc.T("за свой выбор") : Loc.T("против");
+            string adjustments = Adjustments(d.Tally, ballot, left, right);
+            if (pro.Count == 0 && con.Count == 0 && adjustments == null && !d.Hesitated) return null;
+            string line = Loc.F("Весы: <color=#{0}>{1}</color> — {2} · <color=#{3}>{4}</color> — {5}",
+                Hex(ForOrderTone), left, Names(pro), Hex(AgainstTone), right, Names(con));
+            return adjustments == null ? line : line + "\n" + adjustments;
         }
 
-        /// <summary>Голос каждого модуля: минус — за приказ, плюс — против (как Net судьи).</summary>
-        private static Dictionary<string, float> Sums(Warrior w, Decision d, DecisionContext c,
-            IReadOnlyList<Vote> originalVotes = null)
-        {
-            var rival = Rival(d);
-            var sum = new Dictionary<string, float>();
-            foreach (var v in originalVotes ?? (IReadOnlyList<Vote>)new BehaviourResolver().Ballot(w, c))
-            {
-                if (v.Action != ActionType.ObeyCommand && v.Action != rival) continue;
-                sum.TryGetValue(v.Module, out float net);
-                sum[v.Module] = net + (v.Action == ActionType.ObeyCommand ? -v.Voice : v.Voice);
-            }
-            return sum;
-        }
+        private static SoulCourtBallot Compare(Warrior w, Decision d, DecisionContext c, IReadOnlyList<Vote> originalVotes)
+            => new SoulCourtBallot(d,
+                d.Tally?.Votes ?? originalVotes ?? (IReadOnlyList<Vote>)new BehaviourResolver().Ballot(w, c));
 
-        /// <summary>
-        /// Малые весы над головой (<see cref="UI.ScalesOverhead"/>): куда встанет стрелка —
-        /// тем же счётом, что в зале, — и кто громче всех на стороне решения.
-        /// </summary>
-        /// <summary>
-        /// Чей голос малые весы назовут над головой (<see cref="Lean"/>) — ключ модуля. Сон называет
-        /// его же: весы писали «против: Похоть», а строка — «теперь решает Жадность» (кадры 17.11).
-        /// </summary>
+        /// <summary>Чей голос назовут малые весы над головой.</summary>
         public static string Loudest(Warrior w, Decision d, DecisionContext c, IReadOnlyList<Vote> originalVotes = null)
-        {
-            if (w == null || c == null || !c.HasCommand) return null;
-            var verdict = Verdict(d, c);
-            // The same local-copy rule as in Convene: do not modify recorded votes.
-            if (c.HasCommand && !d.Hesitated)
-                d.RefusedCommand = verdict == SoulCourtVerdictKind.Refused;
-            bool independent = verdict == SoulCourtVerdictKind.IndependentMatch;
-            bool against = d.RefusedCommand || d.Hesitated || independent;
-            float loud = 0f;
-            string top = null;
-            foreach (var kv in Sums(w, d, c, originalVotes))
-            {
-                bool winning = against ? kv.Value > 0f : kv.Value < 0f;
-                if (winning && Mathf.Abs(kv.Value) > loud) { loud = Mathf.Abs(kv.Value); top = kv.Key; }
-            }
-            return top;
-        }
+            => w == null || c == null || !c.HasCommand || d.Hesitated
+                ? null : Compare(w, d, c, originalVotes).Loudest();
 
         public static bool Lean(Warrior w, Decision d, DecisionContext c, out float lean, out string voice, out Color colour,
             IReadOnlyList<Vote> originalVotes = null)
@@ -1222,75 +1174,24 @@ namespace Sinbinder.Gameplay
             verdict = default;
             if (w == null || c == null || !c.HasCommand) return false;
             verdict = Verdict(d, c);
-            // The same local-copy rule as in Convene: do not modify recorded votes.
-            if (c.HasCommand && !d.Hesitated)
-                d.RefusedCommand = verdict == SoulCourtVerdictKind.Refused;
-            bool independent = verdict == SoulCourtVerdictKind.IndependentMatch;
-            bool against = d.RefusedCommand || d.Hesitated || independent;
-            float total = 0f, reach = 1f, loud = 0f;
-            string top = null;
-            // A historical decision must use its captured ballot, never a
-            // resimulation of changed emotions, HP, gear or squad strategy.
-            foreach (var kv in Sums(w, d, c, originalVotes))
-            {
-                total += kv.Value;
-                reach += Mathf.Abs(kv.Value);
-                bool winning = against ? kv.Value > 0f : kv.Value < 0f;
-                if (winning && Mathf.Abs(kv.Value) > loud) { loud = Mathf.Abs(kv.Value); top = kv.Key; }
-            }
-            if (top == null) return false;
-            lean = Final(d, total, reach, independent);
-            voice = UI.SelectedUnitPanelUI.VoiceName(top, w.Soul);
-            colour = Glow(top);
-            return true;
-        }
-
-        /// <summary>
-        /// Весы до приказа (63-TEACHING, п. 7; как Into the Breach — намерение видно до хода):
-        /// куда склонится душа, если отдать этот приказ сейчас. Без последствий для души —
-        /// WouldObey и Ballot, а не решение: ни памяти, ни статистики, ни съёмочного отказа.
-        /// Сторону решает WouldObey (в нём и вещи, и установка отряда), угол — голоса, как в зале.
-        /// </summary>
-        public static bool Foresee(Warrior w, DecisionContext c, out bool obeys, out float lean, out string voice, out Color colour)
-        {
-            obeys = false; lean = 0f; voice = null; colour = Color.white;
-            if (w == null || c == null || !c.HasCommand) return false;
-            var resolver = new BehaviourResolver();
-            obeys = resolver.WouldObey(w, c);
-            var votes = resolver.Ballot(w, c);
-
-            // Соперник приказа — то, что громче всего тянет прочь.
-            var pull = new Dictionary<ActionType, float>();
-            foreach (var v in votes)
-                if (v.Action != ActionType.ObeyCommand) { pull.TryGetValue(v.Action, out float s); pull[v.Action] = s + v.Voice; }
-            var rival = ActionType.ObeyCommand;
-            float strongest = float.NegativeInfinity;
-            foreach (var kv in pull) if (kv.Value > strongest) { strongest = kv.Value; rival = kv.Key; }
-
-            var sum = new Dictionary<string, float>();
-            foreach (var v in votes)
-            {
-                if (v.Action != ActionType.ObeyCommand && v.Action != rival) continue;
-                sum.TryGetValue(v.Module, out float net);
-                sum[v.Module] = net + (v.Action == ActionType.ObeyCommand ? -v.Voice : v.Voice);
-            }
-            float total = 0f, reach = 1f, loud = 0f;
-            string top = null;
-            foreach (var kv in sum)
-            {
-                total += kv.Value;
-                reach += Mathf.Abs(kv.Value);
-                bool winning = obeys ? kv.Value < 0f : kv.Value > 0f;
-                if (winning && Mathf.Abs(kv.Value) > loud) { loud = Mathf.Abs(kv.Value); top = kv.Key; }
-            }
-            float a = Tilt(total, reach);
-            lean = obeys ? Mathf.Max(a, MinLean) : Mathf.Min(a, -MinLean);
+            var ballot = Compare(w, d, c, originalVotes);
+            lean = Tilt(ballot.Margin, ballot.Reach);
+            string top = d.Hesitated ? null : ballot.Loudest();
             if (top != null)
             {
-                voice = UI.SelectedUnitPanelUI.VoiceName(top, w.Soul);
+                voice = UI.SelectedUnitPanelUI.RecordedVoiceName(top, d.Tally?.Profile ?? new DecisionProfile(w));
                 colour = Glow(top);
             }
             return true;
+        }
+
+        internal static bool Foresee(Warrior w, DecisionContext c, out SoulCourtVerdictKind verdict,
+            out float lean, out string voice, out Color colour)
+        {
+            verdict = default; lean = 0f; voice = null; colour = Color.white;
+            if (w == null || c == null || !c.HasCommand) return false;
+            var vote = new BehaviourResolver().PreviewDetailed(w, c, new List<Vote>(96));
+            return Lean(w, vote, c, out lean, out voice, out colour, out verdict);
         }
 
         /// <summary>
@@ -1307,9 +1208,9 @@ namespace Sinbinder.Gameplay
         /// <summary>
         /// Слово Смерти в коротком суде: приказ и что сделал воин — и слово судьям.
         /// </summary>
-        private static string Summon(Warrior w, SoulCourtVerdictKind verdict, CommandKind given)
+        private static string Summon(DecisionProfile w, SoulCourtVerdictKind verdict, CommandKind given)
         {
-            string order = OrderWords(given), name = Loc.Name(w.DisplayName);
+            string order = OrderWords(given), name = Loc.Name(w.Name);
             if (verdict == SoulCourtVerdictKind.Refused)
                 return Grammar.Pick(w.Gender,
                     Loc.F("Приказ владыки — «{0}». {1} отказал. Судьи, ваше слово.", order, name),
@@ -1319,18 +1220,6 @@ namespace Sinbinder.Gameplay
                     Loc.F("Приказ владыки — «{0}». {1} замешкался. Судьи, ваше слово.", order, name),
                     Loc.F("Приказ владыки — «{0}». {1} замешкалась. Судьи, ваше слово.", order, name));
             return Loc.F("Приказ владыки — «{0}». {1} Судьи, ваше слово.", order, Headline(w, verdict));
-        }
-
-        /// <summary>Самый громкий голос стороны, что победила: он и решил.</summary>
-        private static string Loudest(List<Judge> judges, bool refused)
-        {
-            Judge top = null;
-            foreach (var j in judges)
-            {
-                if (j.Abstains || j.ForOrder == refused) continue;
-                if (top == null || Mathf.Abs(j.Net) > Mathf.Abs(top.Net)) top = j;
-            }
-            return top?.Module;
         }
 
         /// <summary>
@@ -1361,78 +1250,39 @@ namespace Sinbinder.Gameplay
             if (!string.IsNullOrEmpty(SquadRoster.CommanderName) && w.DisplayName == SquadRoster.CommanderName)
             { score += 0.15f; parts.Add("старший"); }
 
-            // IMPORTANT: AOSEventHub records refusal memories and changes
-            // emotions BEFORE notifying CourtCaller. Re-balloting here can
-            // attribute the changed soul to its earlier decision.
-            // Prefer the same immutable snapshot that the court will show.
-            var rival = Rival(d);
-            var net = new Dictionary<string, float>();
-            foreach (var v in originalVotes ?? (IReadOnlyList<Vote>)new BehaviourResolver().Ballot(w, c))
-            {
-                if (v.Action != ActionType.ObeyCommand && v.Action != rival) continue;
-                net.TryGetValue(v.Module, out float was);
-                net[v.Module] = was + (v.Action == ActionType.ObeyCommand ? -v.Voice : v.Voice);
-            }
+            var ballot = Compare(w, d, c, originalVotes);
             int pro = 0, con = 0;
-            float sum = 0f, total = 0f, loud = 0f;
-            string top = null;
-            foreach (var kv in net)
+            float sum = 0f;
+            foreach (var vote in ballot.Votes.Values)
             {
-                if (Mathf.Abs(kv.Value) < Audible) continue;
-                sum += Mathf.Abs(kv.Value);
-                total += kv.Value;
-                if (kv.Value < 0f) pro++;
-                else { con++; if (kv.Value > loud) { loud = kv.Value; top = kv.Key; } }
+                if (Mathf.Abs(vote.Net) < Audible) continue;
+                sum += Mathf.Abs(vote.Net);
+                if (vote.Net < 0f) pro++;
+                else con++;
             }
             if (con == 1 && pro >= 2) { score += 0.2f; parts.Add("один голос против многих"); }
-            else if (sum > 0f && Mathf.Abs(total) < sum * 0.15f) { score += 0.15f; parts.Add("на волоске"); }
+            else if (sum > 0f && Mathf.Abs(ballot.Margin) < sum * 0.15f) { score += 0.15f; parts.Add("на волоске"); }
+            string top = ballot.Loudest();
             if (top != null && !Decided.Contains(top)) { score += 0.3f; parts.Add("новый голос — " + top); }
 
             why = parts.Count > 0 ? string.Join(", ", parts) : "поводов нет";
             return Mathf.Clamp01(score);
         }
 
-        /// <summary>Что душа выбрала вместо приказа — или что тянуло её прочь.</summary>
-        private static ActionType Rival(Decision d)
+        private static List<Judge> Seat(SoulCourtBallot ballot, DecisionProfile profile)
         {
-            if (!d.Hesitated && d.Action != ActionType.ObeyCommand) return d.Action;
-            if (d.TopContender != ActionType.ObeyCommand) return d.TopContender;
-            return d.RunnerUp;
-        }
-
-        /// <summary>
-        /// Судьи — все голоса души. Голос «за» и голос «против» — по разнице того,
-        /// что он дал сопернику и что приказу; тише <see cref="Audible"/> — воздержался.
-        /// </summary>
-        private static List<Judge> Seat(Warrior w, DecisionContext c,
-            ActionType rival, out float total, IReadOnlyList<Vote> originalVotes = null)
-        {
-            total = 0f;
-            var byModule = new Dictionary<string, Judge>();
-            foreach (var m in Voices) byModule[m] = new Judge { Module = m };
-            // Replay uses the original decision's actual votes. A new
-            // Ballot(w,c) would reflect changed HP, emotions and perks,
-            // silently rewriting history in front of the player.
-            var votes = originalVotes ?? (IReadOnlyList<Vote>)new BehaviourResolver().Ballot(w, c);
-            foreach (var v in votes)
+            var judges = new List<Judge>(Voices.Length);
+            foreach (var module in Voices)
             {
-                if (v.Action != ActionType.ObeyCommand && v.Action != rival) continue;
-                if (!byModule.TryGetValue(v.Module, out var j))
-                    byModule[v.Module] = j = new Judge { Module = v.Module };
-                if (v.Action == ActionType.ObeyCommand) j.Obey += v.Voice;
-                else j.Rival += v.Voice;
+                ballot.Votes.TryGetValue(module, out var vote);
+                judges.Add(new Judge
+                {
+                    Module = module,
+                    Vote = vote,
+                    Title = UI.SelectedUnitPanelUI.RecordedVoiceName(module, profile)
+                });
             }
-
-            var all = new List<Judge>(byModule.Values);
-            var ledger = new System.Text.StringBuilder();
-            foreach (var j in all)
-            {
-                total += j.Net;
-                j.Title = UI.SelectedUnitPanelUI.VoiceName(j.Module, w.Soul);
-                ledger.Append($" {j.Module} {j.Obey:F1}/{j.Rival:F1}");
-            }
-            Debug.Log($"[СУД] Голоса, приказ/соперник:{ledger}");
-            return Arrange(all);
+            return Arrange(judges);
         }
 
         /// <summary>
@@ -1442,9 +1292,9 @@ namespace Sinbinder.Gameplay
         /// </summary>
         private static List<Judge> Arrange(List<Judge> all)
         {
-            var pro = all.FindAll(j => !j.Abstains && j.ForOrder);
-            var mid = all.FindAll(j => j.Abstains);
-            var con = all.FindAll(j => !j.Abstains && !j.ForOrder);
+            var pro = all.FindAll(j => !j.Neutral && j.ForLeft);
+            var mid = all.FindAll(j => j.Neutral);
+            var con = all.FindAll(j => !j.Neutral && !j.ForLeft);
             pro.Sort((a, b) => Mathf.Abs(a.Net).CompareTo(Mathf.Abs(b.Net)));
             con.Sort((a, b) => Mathf.Abs(b.Net).CompareTo(Mathf.Abs(a.Net)));
             mid.Sort((a, b) => System.Array.IndexOf(Voices, a.Module).CompareTo(System.Array.IndexOf(Voices, b.Module)));
@@ -1466,9 +1316,9 @@ namespace Sinbinder.Gameplay
         // Слова
         // ──────────────────────────────────
 
-        private static string Headline(Warrior w, SoulCourtVerdictKind verdict)
+        private static string Headline(DecisionProfile w, SoulCourtVerdictKind verdict)
         {
-            string name = Loc.Name(w.DisplayName);
+            string name = Loc.Name(w.Name);
             if (verdict == SoulCourtVerdictKind.Refused)
                 return Grammar.Pick(w.Gender, Loc.F("Отказ. {0} не исполнил приказ.", name),
                                               Loc.F("Отказ. {0} не исполнила приказ.", name));
@@ -1487,7 +1337,7 @@ namespace Sinbinder.Gameplay
         /// Первая строка в зале — вопрос, на который суд ответит: игрок только
         /// что видел поступок и не знает почему. Суд — ответ.
         /// </summary>
-        private static string Opening(Warrior w, SoulCourtVerdictKind verdict)
+        private static string Opening(DecisionProfile w, SoulCourtVerdictKind verdict)
         {
             if (verdict == SoulCourtVerdictKind.Refused)
                 return Grammar.Pick(w.Gender,
@@ -1521,25 +1371,14 @@ namespace Sinbinder.Gameplay
         /// Слово судьи — по его голосу и по стороне. Числа нет: сила голоса
         /// видна огнём, а не цифрой (00-GDD §7: четвёртая ступень заперта).
         /// </summary>
-        private static string Words(Judge j, ActionType rival, DecisionContext c, Warrior w)
+        private static string Words(Judge j, ActionType rival, DecisionContext c, DecisionProfile w)
         {
-            if (j.Abstains)
-            {
-                switch (System.Array.IndexOf(Voices, j.Module) % 4)
-                {
-                    case 0:  return Loc.T("Меня это не касается.");
-                    case 1:  return Loc.T("Мне нечего сказать.");
-                    case 2:  return Loc.T("Пусть решают другие.");
-                    default: return Loc.T("Это не мой вопрос.");
-                }
-            }
-
             // Причина — из кода его модуля: что в душе и как это тянет сейчас (SoulCourtReasons).
-            string why = SoulCourtReasons.Reason(j.Module, j.Obey, j.Rival, rival, c, w);
+            string why = SoulCourtReasons.Reason(j.Module, j.Vote.Left, j.Vote.Right, rival, c, w);
             if (!string.IsNullOrEmpty(why)) return why;
 
-            bool virtue = w.Soul != null && IsVirtue(j.Module, w.Soul);
-            if (j.ForOrder)
+            bool virtue = IsVirtue(j.Module, w);
+            if (j.ForLeft)
             {
                 switch (j.Module)
                 {
@@ -1583,7 +1422,7 @@ namespace Sinbinder.Gameplay
             }
         }
 
-        private static bool IsVirtue(string module, SoulData soul)
+        private static bool IsVirtue(string module, DecisionProfile soul)
         {
             switch (module)
             {
@@ -1603,24 +1442,19 @@ namespace Sinbinder.Gameplay
         /// До 05.11 здесь стояло «гордыня громче, чем верность» — а верность
         /// была громче (40 против 36), проиграла она сумме против.
         /// </summary>
-        private static string Sentence(SoulCourtVerdictKind verdict, List<Judge> judges)
+        private static string Sentence(SoulCourtVerdictKind verdict, List<Judge> judges, SoulCourtBallot ballot)
         {
             if (verdict == SoulCourtVerdictKind.Hesitated)
-                return Loc.T("Голоса вровень — душа не выбрала ничего.");
-
-            float proSum = 0f, conSum = 0f;
-            // Only seated voting voices can appear in the final verdict.
-            // A net below Audible is an abstention, not a vote for either side.
-            foreach (var j in judges)
             {
-                if (j.Abstains) continue;
-                if (j.ForOrder) proSum += Mathf.Abs(j.Net);
-                else conSum += Mathf.Abs(j.Net);
+                if (ballot.Margin == 0f && ballot.VoiceMargin == 0f)
+                    return Loc.T("Голоса вровень — душа не выбрала ничего.");
+                return Loc.F("Душа колебалась между «{0}» и «{1}» и не выбрала ни одного.",
+                    PhraseGenerator.Doing(ballot.Left), PhraseGenerator.Doing(ballot.Right));
             }
-            // Перевес меньше пятой части — сказать: иначе почти ровная стрелка спорит со словом «склонились».
-            bool hair = proSum > 0f && conSum > 0f && Mathf.Abs(proSum - conSum) < 0.2f * Mathf.Max(proSum, conSum);
-            string against = Roll(judges.FindAll(j => !j.Abstains && !j.ForOrder));
-            string pro = Roll(judges.FindAll(j => !j.Abstains && j.ForOrder));
+
+            bool hair = Mathf.Abs(ballot.Margin) < 0.2f * ballot.Reach;
+            string against = Roll(judges.FindAll(j => !j.Neutral && !j.ForLeft));
+            string pro = Roll(judges.FindAll(j => !j.Neutral && j.ForLeft));
 
             if (verdict == SoulCourtVerdictKind.IndependentMatch)
                 return Loc.F("Решение совпало с приказом по собственной воле. За приказ — {0}. За свой выбор — {1}.",
@@ -1631,6 +1465,7 @@ namespace Sinbinder.Gameplay
             {
                 if (string.IsNullOrEmpty(against)) return Loc.T("Приказ отвергнут.");
                 if (string.IsNullOrEmpty(pro)) return Loc.F("Приказ отвергнут. Против — {0}. За приказ — никто.", against);
+                if (ballot.Margin <= 0f) return Loc.F("Приказ отвергнут. Против — {0}. За — {1}.", against, pro);
                 return hair
                     ? Loc.F("Приказ отвергнут. Против — {0}. За — {1}. Весы склонились к «против» — на волосок.", against, pro)
                     : Loc.F("Приказ отвергнут. Против — {0}. За — {1}. Весы склонились к «против».", against, pro);
@@ -1638,9 +1473,29 @@ namespace Sinbinder.Gameplay
 
             if (string.IsNullOrEmpty(pro)) return Loc.T("Душа решила послушаться.");
             if (string.IsNullOrEmpty(against)) return Loc.F("Душа решила послушаться. За — {0}. Против — никто.", pro);
+            if (ballot.Margin >= 0f) return Loc.F("Душа решила послушаться. За — {0}. Против — {1}.", pro, against);
             return hair
                 ? Loc.F("Душа решила послушаться. За — {0}. Против — {1}. Весы склонились к «за» — на волосок.", pro, against)
                 : Loc.F("Душа решила послушаться. За — {0}. Против — {1}. Весы склонились к «за».", pro, against);
+        }
+
+        private static string Adjustments(DecisionTally tally, SoulCourtBallot ballot, string left, string right)
+        {
+            if (tally == null || tally.Adjustments.Count == 0) return null;
+            var lines = new List<string>();
+
+            void Name(ScoreSource source, string label)
+            {
+                float margin = ballot.Adjustment(tally, source);
+                if (margin != 0f)
+                    lines.Add(Loc.F("Поправка «{0}» сместила весы к варианту «{1}».", label, margin < 0f ? left : right));
+            }
+
+            Name(ScoreSource.Equipment, Loc.T("снаряжение"));
+            Name(ScoreSource.Perk, Loc.T("особенности души"));
+            Name(ScoreSource.Strategy, Loc.T("установка отряда"));
+            Name(ScoreSource.CaptureMode, Loc.T("режим съёмки"));
+            return lines.Count == 0 ? null : string.Join(" ", lines);
         }
 
         /// <summary>
@@ -1648,22 +1503,23 @@ namespace Sinbinder.Gameplay
         /// (прогон 06.11: память −80 против 48 у трёх). Без этой строки счёт внизу
         /// кадра спорит с вердиктом.
         /// </summary>
-        private static string Weight(Decision d, List<Judge> voting)
+        private static string Weight(Decision d, List<Judge> voting, float margin)
         {
-            if (d.Hesitated) return null;
             bool refused = d.RefusedCommand;
-            var winners = voting.FindAll(j => refused ? !j.ForOrder : j.ForOrder);
-            var losers = voting.FindAll(j => refused ? j.ForOrder : !j.ForOrder);
+            if (d.Hesitated || (refused ? margin <= 0f : margin >= 0f)) return null;
+            var winners = voting.FindAll(j => refused ? !j.ForLeft : j.ForLeft);
+            var losers = voting.FindAll(j => refused ? j.ForLeft : !j.ForLeft);
             if (winners.Count == 0 || losers.Count <= winners.Count) return null;
             var loud = winners[0];
             foreach (var j in winners) if (Mathf.Abs(j.Net) > Mathf.Abs(loud.Net)) loud = j;
+            if (losers.Exists(j => Mathf.Abs(j.Net) >= Mathf.Abs(loud.Net))) return null;
             return refused
                 ? Loc.F("Голосов за приказ больше, но {0} — громче всех: весы решает сила голоса, а не число.", Lower(loud.Title))
                 : Loc.F("Голосов против больше, но {0} — громче всех: весы решает сила голоса, а не число.", Lower(loud.Title));
         }
 
         /// <summary>Что показал компас — натура души, а не это решение.</summary>
-        private static string CompassWords(Warrior w, MoralType m)
+        private static string CompassWords(DecisionProfile w, MoralType m)
         {
             switch (m)
             {
@@ -1693,25 +1549,10 @@ namespace Sinbinder.Gameplay
         }
 
         /// <summary>
-        /// Меньше — и «весы склонились» на экране не видно: при 93 против 83 стрелка
-        /// стояла на 8°, почти на полудне (прогон 06.11).
-        /// </summary>
-        private const float MinLean = 14f;
-
-        /// <summary>Где встанет стрелка: по сумме всех голосов, но не против самого решения.</summary>
-        private static float Final(Decision d, float total, float reach, bool independent = false)
-        {
-            float a = Tilt(total, reach);
-            if (d.Hesitated) return Mathf.Clamp(a, -4f, 4f);
-            if (d.RefusedCommand || independent) return Mathf.Min(a, -MinLean);
-            return Mathf.Max(a, MinLean);
-        }
-
-        /// <summary>
         /// Почему — «от противного»: без чего он поступил бы иначе. Это и есть
         /// довод, что решение — его, а не сцены: убери причину — и приговор другой.
         /// </summary>
-        private static string Why(Warrior w, Decision d, DecisionContext c)
+        private static string Why(DecisionProfile w, Decision d, DecisionContext c)
         {
             string obeyed = Grammar.Pick(w.Gender, Loc.T("он бы послушался"), Loc.T("она бы послушалась"));
 
@@ -1720,10 +1561,10 @@ namespace Sinbinder.Gameplay
 
             if (d.Weighed && d.Decisive != Counterfactual.Factor.None)
             {
-                string because = Counterfactual.Phrase(d.Decisive, c, w.Soul != null ? w.Soul.Sin : (SinType?)null, w.Gender);
+                string because = Counterfactual.Phrase(d.Decisive, c, w.Sin, w.Gender);
                 if (d.DecisiveAlso != Counterfactual.Factor.None)
                     because = Loc.F("{0}, и {1}", because,
-                        Counterfactual.Phrase(d.DecisiveAlso, c, w.Soul != null ? w.Soul.Sin : (SinType?)null, w.Gender));
+                        Counterfactual.Phrase(d.DecisiveAlso, c, w.Sin, w.Gender));
                 return Loc.F("Решило одно: {0}. Не будь этого — {1}.", because, obeyed);
             }
 
@@ -1735,7 +1576,7 @@ namespace Sinbinder.Gameplay
 
             if (d.Weighed && !string.IsNullOrEmpty(d.DecisiveVoice))
                 return Loc.F("Решил один голос — {0}. Без него {1}.",
-                    Lower(UI.SelectedUnitPanelUI.VoiceName(d.DecisiveVoice, w.Soul)), obeyed);
+                    Lower(UI.SelectedUnitPanelUI.RecordedVoiceName(d.DecisiveVoice, w)), obeyed);
 
             // Absence of a stored counterfactual is NOT evidence of a
             // collective motive. A fresh analysis would rewrite history.
@@ -1848,7 +1689,7 @@ namespace Sinbinder.Gameplay
                 var holder = new GameObject("Тело судьи").transform;
                 holder.SetParent(j.Waist, false);
                 holder.localPosition = Vector3.down * 0.95f;
-                var body = SinbinderPlayer.Judge(holder, Glow(j.Module) * (j.Abstains ? 0.55f : 1f));
+                var body = SinbinderPlayer.Judge(holder, Glow(j.Module) * (j.Neutral ? 0.55f : 1f));
                 if (body != null)
                 {
                     j.Anims = body.GetComponentsInChildren<Animator>();

@@ -118,7 +118,7 @@ namespace Sinbinder.AOS
             LastContext = context.Copy();
             if (context.RecentMemories != null)
                 LastContext.RecentMemories = new List<MemoryRecord>(context.RecentMemories);
-            LastDecisionBallot = ballot;
+            LastDecisionBallot = decision.Tally?.Votes;
             LastDecisionOrderKind = cmd.Kind;
             LastDecisionCommandRevision = _warrior.CommandRevision;
             LastDecisionDetail = decision;

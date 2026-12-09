@@ -90,8 +90,8 @@ namespace Sinbinder.Dev
 {
     public static class CaptureMode
     {
-        public static bool NextRefusal=>false;
-        public static void RefusalTaken() {}
+        public static bool NextRefusal { get; set; }
+        public static void RefusalTaken() => NextRefusal = false;
     }
 }
 namespace Sinbinder.AOS
@@ -117,14 +117,10 @@ namespace Sinbinder.AOS
         }
         public static string DecisiveTrait(Warrior warrior,Func<string,bool> obeysWithout)=>null;
     }
-    public static class TemptationResolver
-    {
-        public static void Apply(Dictionary<ActionType,float> scores,
-            DecisionContext context,float scale) {}
-    }
     public static class AOSStats
     {
-        public static void Record(Decision result,DecisionContext context) {}
+        public static int Recorded { get; private set; }
+        public static void Record(Decision result,DecisionContext context) => Recorded++;
     }
     public static class Counterfactual
     {
