@@ -335,7 +335,9 @@ namespace Sinbinder.Gameplay
             {
                 case Stage.Rebind:
                     shown = Lesson.Guide(_woundedAt,
-                        () => ("R", Loc.T("Подойдите к телу и нажмите R — душа вернётся в оболочку.")
+                        () => FindJar() >= 0 && HeldJar() < 0
+                            ? ("J", Loc.T("Выберите банку с нужной душой в суме."))
+                            : ("R", Loc.T("Верните душу в тело.")
                                   + "\n" + Loc.T("Поднятый встанет вашим воином.")),
                         () => _stage != Stage.Rebind);
                     break;
@@ -366,9 +368,7 @@ namespace Sinbinder.Gameplay
                 case Stage.Fallen:
                     if (_lateBody == null) return;
                     shown = Lesson.Guide(_lateAt,
-                        () => FindJar() < 0
-                            ? ("E", Loc.T("Душа угасает у тела. Подойдите и нажмите E — заберите её в банку."))
-                            : ("R", Loc.T("Теперь R у тела — душа вернётся в оболочку.")),
+                        () => { var prompt = FallenPrompt(); return (prompt.key, prompt.words); },
                         () => _stage != Stage.Fallen);
                     break;
                 default:
@@ -1125,7 +1125,7 @@ namespace Sinbinder.Gameplay
         private void TryRebind()
         {
             int jar = HeldJar();
-            if (jar < 0 && FindJar() >= 0) { Log(Loc.N("Возьмите банку с душой в руку (J)")); return; }
+            if (jar < 0 && FindJar() >= 0) { Log(Loc.N("Выберите банку с нужной душой (J).")); return; }
             var soul = jar >= 0 ? Satchel.At(jar).Soul : _fallbackSoul;
             if (soul == null) { Log(Loc.N("Сначала забери душу в банку.")); return; }
             // A tutorial reanimation is a local, explicit shortcut to Raising.Rise,
@@ -1556,7 +1556,7 @@ namespace Sinbinder.Gameplay
         private void Reraise()
         {
             int jar = HeldJar();
-            if (jar < 0 && FindJar() >= 0) { Log(Loc.N("Возьмите банку с душой в руку (J)")); return; }
+            if (jar < 0 && FindJar() >= 0) { Log(Loc.N("Выберите банку с нужной душой (J).")); return; }
             if (jar < 0) { Log(Loc.N("Сначала заберите душу в банку — E у тела.")); return; }
             var face = Flat(_hero.transform.position - _lateAt);
             if (face.sqrMagnitude < 0.01f) face = Vector3.forward;
@@ -1785,6 +1785,14 @@ namespace Sinbinder.Gameplay
                 else Lesson.Unhint(this);
                 return;
             }
+            if (!quiet && (_stage == Stage.Fallen || _stage == Stage.Jars))
+            {
+                var prompt = _stage == Stage.Fallen ? FallenPrompt() : JarsPrompt();
+                UI.TaskList.Step(prompt.task);
+                if (prompt.key != null) Lesson.Hint(this, prompt.key, prompt.words);
+                else Lesson.Unhint(this);
+                return;
+            }
             if (!quiet && RoleRecoveryHint() is { } recovery)
             {
                 UI.TaskList.Step(recovery.words);
@@ -1887,10 +1895,8 @@ namespace Sinbinder.Gameplay
                 case Stage.Bridge: case Stage.Deciding:
                     return _chaseCourt ? Loc.T("Прикажите догнать убийц (ПКМ по убийце)") : Loc.T("Прикажите опустить мост (ПКМ по рычагу)");
                 case Stage.Battle: return DreamRoad.BridgeRaised ? Loc.T("Обойдите реку лесом — к засаде") : Loc.T("Отбейтесь от убийц");
-                case Stage.Fallen: return FindJar() < 0 ? Loc.T("Заберите душу павшего (E)") : HeldJar() < 0 ? Loc.T("Возьмите банку с душой в руку (J)") : Loc.T("Верните душу в тело (R)");
                 case Stage.Retest: return Loc.T("Тот же приказ — без убийц (ПКМ по рычагу)");
                 case Stage.Whisper: return Loc.T("Шепните греху поднятого (Z)");
-                case Stage.Jars: return Loc.T("Возьмите банку с камня у колонн (E, J, R)");
                 default: return null;
             }
         }
@@ -1903,18 +1909,34 @@ namespace Sinbinder.Gameplay
                 case Stage.Approach: return Loc.T("ПКМ");
                 case Stage.Harvest: return "E";
                 case Stage.Rebind: return "R";
-                case Stage.Fallen: return FindJar() < 0 ? "E" : HeldJar() < 0 ? "J" : "R";
                 case Stage.FirstPerson: return "Tab";
                 case Stage.WarriorMode: return "V";
                 case Stage.DrawWeapon: return "B";
                 case Stage.Practice: return Loc.T("ЛКМ");
                 case Stage.Bridge: return Loc.T("ПКМ");
                 case Stage.Whisper: return "Z";
-                case Stage.Jars:
-                    if (_jarIndex < 0) return _atShrine ? "E" : null;
-                    return Satchel.Selected != _jarIndex ? "J" : "R";
                 default: return null;
             }
+        }
+
+        private (string task, string key, string words) FallenPrompt()
+        {
+            if (FindJar() < 0)
+                return (Loc.T("Заберите душу павшего (E)"), "E", Loc.T("Душа угасает. Заберите её в банку."));
+            if (HeldJar() < 0)
+                return (Loc.T("Выберите банку с нужной душой (J)."), "J", Loc.T("Выберите банку с нужной душой в суме."));
+            return (Loc.T("Верните душу в тело (R)"), "R", Loc.T("Верните душу в тело."));
+        }
+
+        private (string task, string key, string words) JarsPrompt()
+        {
+            if (_jarIndex < 0)
+                return _hero != null && DreamRoad.NearShrine(_hero.transform.position)
+                    ? (Loc.T("Заберите банку с камня (E)"), "E", Loc.T("На камне стоит банка с душой. Заберите её в суму."))
+                    : (Loc.T("Подойдите к камню с банками"), null, null);
+            if (Satchel.Selected != _jarIndex)
+                return (Loc.T("Выберите найденную банку (J)"), "J", Loc.T("Банка в суме. Выберите её."));
+            return (Loc.T("Возьмите банку в руку (R)"), "R", Loc.T("Возьмите банку в руку, чтобы отнести душу в склеп."));
         }
 
         private (string task, string key, string words) SealPrompt()

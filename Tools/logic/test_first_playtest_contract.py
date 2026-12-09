@@ -64,6 +64,29 @@ class FirstPlaytestContract(unittest.TestCase):
         self.assertEqual(source.count('TraceFirstFive("court_order_detected route='), 2)
         self.assertIn('TraceFirstFive("first_verdict action="', source)
 
+    def test_fallen_ring_and_task_agree_on_collect_select_and_raise(self):
+        source = read("Assets/Scripts/Gameplay/DreamTutorialDirector.cs")
+        self.assertIn("words) FallenPrompt()", source)
+        prompt = source.split("words) FallenPrompt()", 1)[1].split("words) JarsPrompt()", 1)[0]
+        self.assertRegex(prompt, r'if \(FindJar\(\) < 0\)\s+return \(Loc.T\("[^"]+"\), "E",')
+        self.assertRegex(prompt, r'if \(HeldJar\(\) < 0\)\s+return \(Loc.T\("[^"]+"\), "J",')
+        self.assertRegex(prompt, r'return \(Loc.T\("Верните душу в тело \(R\)"\), "R",')
+        self.assertIn("var prompt = FallenPrompt(); return (prompt.key, prompt.words);", source)
+        self.assertIn("_stage == Stage.Fallen ? FallenPrompt() : JarsPrompt()", source)
+
+    def test_shrine_prompt_tracks_current_jar_selection_not_a_previous_step(self):
+        source = read("Assets/Scripts/Gameplay/DreamTutorialDirector.cs")
+        self.assertIn("words) JarsPrompt()", source)
+        prompt = source.split("words) JarsPrompt()", 1)[1].split("words) SealPrompt()", 1)[0]
+        self.assertIn('Loc.T("Подойдите к камню с банками"), null, null', prompt)
+        self.assertRegex(prompt, r'if \(Satchel.Selected != _jarIndex\)\s+return \(Loc.T\("[^"]+"\), "J",')
+        self.assertRegex(prompt, r'return \(Loc.T\("Возьмите банку в руку \(R\)"\), "R",')
+        self.assertNotIn("(E, J, R)", source)
+        en = read("Assets/Resources/Lang/en.txt")
+        for line in ("Подойдите к камню с банками", "Выберите найденную банку (J)",
+                     "Возьмите банку в руку (R)", "Выберите банку с нужной душой в суме."):
+            self.assertEqual(1, en.count('msgid "' + line + '"'))
+
 
 if __name__ == "__main__":
     unittest.main()

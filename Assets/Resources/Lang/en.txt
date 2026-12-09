@@ -17914,3 +17914,36 @@ msgstr "Confirmed history"
 
 msgid "Источник: архив походов."
 msgstr "Source: expedition archive."
+
+msgid "Выберите банку с нужной душой (J)."
+msgstr "Select the jar that holds the right soul (J)."
+
+msgid "Выберите банку с нужной душой в суме."
+msgstr "Select the jar that holds the right soul in your satchel."
+
+msgid "Верните душу в тело."
+msgstr "Return the soul to its body."
+
+msgid "Душа угасает. Заберите её в банку."
+msgstr "The soul is fading. Take it into a jar."
+
+msgid "Заберите банку с камня (E)"
+msgstr "Take the jar from the stone (E)"
+
+msgid "На камне стоит банка с душой. Заберите её в суму."
+msgstr "There is a jar with a soul on the stone. Take it into your satchel."
+
+msgid "Подойдите к камню с банками"
+msgstr "Approach the stone with the jars"
+
+msgid "Выберите найденную банку (J)"
+msgstr "Select the jar you found (J)"
+
+msgid "Банка в суме. Выберите её."
+msgstr "The jar is in your satchel. Select it."
+
+msgid "Возьмите банку в руку (R)"
+msgstr "Take the jar in hand (R)"
+
+msgid "Возьмите банку в руку, чтобы отнести душу в склеп."
+msgstr "Take the jar in hand to carry the soul to the crypt."
