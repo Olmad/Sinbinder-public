@@ -195,9 +195,7 @@ namespace Sinbinder.UI
             _card = false;
 
             if (_title != null)
-                _title.text = string.IsNullOrEmpty(_board.LastReport)
-                    ? Loc.T("Куда послать отряд?")
-                    : _board.LastReport;
+                _title.text = Loc.T("Куда послать отряд?");
 
             Rows(out float y);
 
@@ -211,12 +209,15 @@ namespace Sinbinder.UI
             foreach (var journey in MissionBoard.Journeys)
             {
                 string commanderId=journey.Commander;
+                bool canAdvise=journey.Phase==1 && JourneyJunction(journey.MissionName)!=Junction.None;
                 var phase=journey.CombatBlocked
                     ? Loc.T("AOS-бой остановлен: снимок требует проверки")
                     : journey.ReturnBlocked
                     ? Loc.T("Возврат заблокирован: необходимо восстановить состав")
                     : journey.Phase==0 ? Loc.T("В пути к цели")
-                    : journey.Phase==1 ? Loc.T("Ожидает совета (решит сам, если совета нет)")
+                    : journey.Phase==1
+                    ? (canAdvise ? Loc.T("Ожидает совета (решит сам, если совета нет)")
+                        : Loc.T("Ожидает решения старшего"))
                     : journey.Phase==3 ? Loc.T("Идёт реальный AOS-бой")
                     : Loc.T("Возвращается в склеп");
                 int completed=journey.BattleCheckpoint!=null
@@ -229,8 +230,11 @@ namespace Sinbinder.UI
                     ? Loc.F("Завершено ходов AOS: {0}. До следующего хода около {1} сек.",
                         completed,Mathf.CeilToInt(journey.SecondsRemaining))
                     : journey.Phase==1
-                    ? Loc.F("Старший решит сам через {0} сек. Нажмите, чтобы дать совет.",
-                        Mathf.CeilToInt(journey.SecondsRemaining))
+                    ? (canAdvise
+                        ? Loc.F("Старший решит сам через {0} сек. Нажмите, чтобы дать совет.",
+                            Mathf.CeilToInt(journey.SecondsRemaining))
+                        : Loc.F("Старший решит сам через {0} сек. Нажмите, чтобы не ждать.",
+                            Mathf.CeilToInt(journey.SecondsRemaining)))
                     : journey.Phase==0 ? Loc.F("До прибытия около {0} сек. Нажмите, чтобы отозвать.",
                         Mathf.CeilToInt(journey.SecondsRemaining))
                     : Loc.F("До возвращения около {0} сек.",Mathf.CeilToInt(journey.SecondsRemaining));
@@ -277,7 +281,11 @@ namespace Sinbinder.UI
                 y-=126f;
             }
 
-            // The old summary still fits the title, but the complete
+            // Current decisions and treatment must remain above an arbitrarily long past report.
+            if (!string.IsNullOrEmpty(_board.LastReport))
+                y -= TextBlock(y, Loc.T("Последний отчёт"), _board.LastReport) + 8f;
+
+            // The summary is in the scroll content; the complete
             // auto-battle log is now a separate user-controlled viewer.
             // A new mission does not erase old complete battle records.
             // These are actual events from the resolver, not invented shots.
@@ -774,6 +782,13 @@ namespace Sinbinder.UI
                 () => Send(commanderName, null)));
         }
 
+        private Junction JourneyJunction(string missionName)
+        {
+            foreach(var mission in _board.Missions)
+                if(mission.Name==missionName) return mission.Junction;
+            return Junction.None;
+        }
+
         private void PickJourneyDecision(string commanderId)
         {
             SavedAutoExpedition pending=null;
@@ -781,10 +796,8 @@ namespace Sinbinder.UI
                 if(journey.Commander==commanderId && journey.Phase==1)
                 { pending=journey; break; }
             if(pending==null) { ShowMissions(); return; }
-            Mission mission=default;
-            foreach(var item in _board.Missions)
-                if(item.Name==pending.MissionName) { mission=item; break; }
-            if(mission.Junction==Junction.None)
+            var junction=JourneyJunction(pending.MissionName);
+            if(junction==Junction.None)
             {
                 _board.OfferJourneyOrder(commanderId,null);
                 ShowMissions();
@@ -792,10 +805,10 @@ namespace Sinbinder.UI
             }
             _pickingCommander=true;
             if(_title!=null)
-                _title.text=JunctionCatalog.Situation(mission.Junction)+
+                _title.text=JunctionCatalog.Situation(junction)+
                     Loc.T(" Ваш совет будет передан старшему; окончательное решение за ним.");
             Rows(out float y);
-            foreach(var option in JunctionCatalog.Options(mission.Junction))
+            foreach(var option in JunctionCatalog.Options(junction))
             {
                 var value=option;
                 _spawned.Add(Row(y,true,JunctionCatalog.Offer(value),
@@ -922,7 +935,7 @@ namespace Sinbinder.UI
             {
                 var button = go.AddComponent<Button>();
                 button.targetGraphic = plate;
-                button.onClick.AddListener(() => onClick());
+                button.onClick.AddListener(() => { if (!ExpeditionReplayViewer.OwnsEscape) onClick(); });
             }
 
             // Узкая строка (сбор отряда) — имя и одна строка под ним.
@@ -1059,7 +1072,7 @@ namespace Sinbinder.UI
             plate.color = new Color(0.14f, 0.12f, 0.10f, 0.95f);
             var button = go.AddComponent<Button>();
             button.targetGraphic = plate;
-            button.onClick.AddListener(() => onClick());
+            button.onClick.AddListener(() => { if (!ExpeditionReplayViewer.OwnsEscape) onClick(); });
             var label = Caption(rt, text, 26, -16f, true);
             label.alignment = TextAnchor.UpperCenter;
         }
@@ -1094,7 +1107,7 @@ namespace Sinbinder.UI
             Label(rt, title, 26, new Vector2(18f, -10f), 34f, true);
 
             // Высота текста — по ширине плашки: строки переносятся, плашка растёт под них.
-            float width = Mathf.Max(200f, (_rows != null ? _rows.rect.width : 900f) - 36f);
+            float width = Mathf.Max(1f, (_rows != null ? _rows.rect.width : 900f) - 36f);
             var probe = new GameObject("Текст", typeof(RectTransform));
             probe.transform.SetParent(rt, false);
             var pt = (RectTransform)probe.transform;
@@ -1148,7 +1161,7 @@ namespace Sinbinder.UI
                     var button = b.AddComponent<Button>();
                     button.targetGraphic = plate;
                     var act = onClick;
-                    button.onClick.AddListener(() => act());
+                    button.onClick.AddListener(() => { if (!ExpeditionReplayViewer.OwnsEscape) act(); });
                 }
                 var text = Caption(bt, label, 28, -20f, enabled);
                 text.alignment = TextAnchor.UpperCenter;

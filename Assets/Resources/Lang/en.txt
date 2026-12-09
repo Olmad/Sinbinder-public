@@ -3680,6 +3680,10 @@ msgid "Отряд «{0}» начал AOS-столкновение. Совет у
 msgstr "Squad “{0}” has started an AOS clash. Your advice was heard, but the commander decides."
 
 #: Crypt/MissionBoard.cs
+msgid "Отряд «{0}» начал AOS-столкновение. Старший решает сам, без совета."
+msgstr "Squad “{0}” has started an AOS clash. The leader decides without advice."
+
+#: Crypt/MissionBoard.cs
 msgid "Неизвестный воин"
 msgstr "Unknown warrior"
 
@@ -14504,6 +14508,14 @@ msgid "Старший решит сам через {0} сек. Нажмите, �
 msgstr "The leader will decide alone in {0} s. Click to give advice."
 
 #: UI/MissionMapUI.cs
+msgid "Ожидает решения старшего"
+msgstr "Waiting for the leader's decision"
+
+#: UI/MissionMapUI.cs
+msgid "Старший решит сам через {0} сек. Нажмите, чтобы не ждать."
+msgstr "The leader will decide alone in {0} s. Click to skip the wait."
+
+#: UI/MissionMapUI.cs
 msgid "До прибытия около {0} сек. Нажмите, чтобы отозвать."
 msgstr "About {0} s to arrival. Click to recall."
 
@@ -17914,3 +17926,6 @@ msgstr "Confirmed history"
 
 msgid "Источник: архив походов."
 msgstr "Source: expedition archive."
+
+msgid "Последний отчёт"
+msgstr "Latest report"

@@ -401,8 +401,11 @@ namespace Sinbinder.Crypt
                 if (!ResolveEncounter(journey))
                 {
                     if(journey.Phase!=3 || journey.CombatBlocked) return false;
-                    LastReport=Loc.F("Отряд «{0}» начал AOS-столкновение. Совет учтён, но командир решает сам.",
-                        Loc.Name(commanderName));
+                    LastReport=offer.HasValue
+                        ? Loc.F("Отряд «{0}» начал AOS-столкновение. Совет учтён, но командир решает сам.",
+                            Loc.Name(commanderName))
+                        : Loc.F("Отряд «{0}» начал AOS-столкновение. Старший решает сам, без совета.",
+                            Loc.Name(commanderName));
                     Log(LastReport);
                     SaveExpeditionProgress();
                     return true;

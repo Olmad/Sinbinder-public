@@ -19,7 +19,9 @@ namespace Sinbinder.UI
         public static void Open(ExpeditionReplayData data)
         {
             if (data?.Frames == null || data.Frames.Count == 0) return;
-            if (_open != null) Destroy(_open.gameObject);
+            // This is a modal, not a second playback session. A second click
+            // must never replace the viewer or transfer its pause.
+            if (OwnsEscape) return;
             var go = new GameObject("Просмотр полной записи экспедиции");
             _open = go.AddComponent<ExpeditionReplayViewer>();
             _open._data = data;
@@ -61,7 +63,7 @@ namespace Sinbinder.UI
         private bool _ownsPause;
         private int _pauseStamp;
         private float _clock, _speed = 1f;
-        private Vector2 _scroll;
+        private Vector2 _scroll, _detailsScroll;
         private GUIStyle _caption, _item;
 
         private void Update()
@@ -75,6 +77,7 @@ namespace Sinbinder.UI
                 {
                     _clock -= FrameSeconds;
                     _index++;
+                    _detailsScroll = Vector2.zero;
                     if (_index == _data.Frames.Count - 1)
                     {
                         _running = false;
@@ -101,6 +104,7 @@ namespace Sinbinder.UI
         private void Seek(int index)
         {
             _index = Mathf.Clamp(index, 0, _data.Frames.Count - 1);
+            _detailsScroll = Vector2.zero;
             _running = false;
             _clock = 0f;
             _scroll.y = Mathf.Max(0f, (_index - 2) * TimelineRowHeight);
@@ -152,7 +156,7 @@ namespace Sinbinder.UI
 
         private void OnGUI()
         {
-            if (_data == null || _data.Frames.Count == 0) return;
+            if (_open != this || _data == null || _data.Frames.Count == 0) return;
             float w = Mathf.Clamp(Screen.width - 40f, 430f, 1180f);
             float h = Mathf.Clamp(Screen.height - 40f, 355f, 760f);
             float left = (Screen.width - w) * 0.5f, top = (Screen.height - h) * 0.5f;
@@ -166,8 +170,11 @@ namespace Sinbinder.UI
             }
             GUI.Label(new Rect(left+15f, top+9f,w-170f,34f),
                 Loc.T("ПОЛНЫЙ ПРОТОКОЛ")+" · "+_data.MissionName,_caption);
-            if(GUI.Button(new Rect(left+w-142f,top+8f,130f,32f),Loc.T("Закрыть (Esc)")))Close();
-            if (_data == null) return;
+            if (GUI.Button(new Rect(left+w-142f,top+8f,130f,32f),Loc.T("Закрыть (Esc)")))
+            {
+                Close();
+                return;
+            }
 
             var frame = _data.Frames[_index];
             float mapWidth = Mathf.Min(w*0.58f,w-205f);
@@ -184,10 +191,17 @@ namespace Sinbinder.UI
                 Loc.F("Событие {0} из {1}",_index+1,_data.Frames.Count)+"\n"+
                 StageName(frame.Kind) +
                 (frame.Round>0 ? "\n"+Loc.F("Ход AOS: {0}",frame.Round) : ""),_caption);
-            GUI.Label(new Rect(sideX+9f,top+155f,sideW-18f,mapHeight-115f),
-                (string.IsNullOrEmpty(frame.Actor)?"":frame.Actor+": ") +
-                frame.Description + ObservedEffect(frame),
-                _item);
+            // Recorded commentary can be long (especially in translations).
+            // Keep it readable without truncating the actual outcome.
+            var detailsRect = new Rect(sideX+9f, top+155f, sideW-18f, mapHeight-115f);
+            var details = new GUIContent((string.IsNullOrEmpty(frame.Actor)?"":frame.Actor+": ") +
+                frame.Description + ObservedEffect(frame));
+            float detailsWidth = Mathf.Max(1f, detailsRect.width - 18f);
+            float detailsHeight = _item.CalcHeight(details, detailsWidth);
+            _detailsScroll = GUI.BeginScrollView(detailsRect, _detailsScroll,
+                new Rect(0f, 0f, detailsWidth, detailsHeight));
+            GUI.Label(new Rect(0f, 0f, detailsWidth, detailsHeight), details, _item);
+            GUI.EndScrollView();
 
             string stageNote = _stage != null
                 ? Loc.T("3D-показ всех записанных AOS-событий. Расстановка условная: автобой не хранит координаты.")
@@ -199,7 +213,7 @@ namespace Sinbinder.UI
             GUI.Label(new Rect(mapRect.x, notesY, w - 30f, notesHeight), playbackNotes, _item);
 
             float y = notesY + notesHeight + 8f;
-            float buttonW=Mathf.Min(150f,(w-40f)/5f);
+            float buttonW = Mathf.Min(150f, (w - 45f) / 6f);
             if(GUI.Button(new Rect(left+15f,y,buttonW,34f),"|<")) Seek(0);
             if(GUI.Button(new Rect(left+18f+buttonW,y,buttonW,34f),"< "+Loc.T("Назад")))
                 Seek(_index - 1);
@@ -207,7 +221,9 @@ namespace Sinbinder.UI
                 TogglePlayback();
             if(GUI.Button(new Rect(left+24f+3*buttonW,y,buttonW,34f),Loc.T("Вперёд")+ " >"))
                 Seek(_index + 1);
-            if(GUI.Button(new Rect(left+27f+4*buttonW,y,buttonW,34f),"x"+_speed.ToString("0")))
+            if (GUI.Button(new Rect(left+27f+4*buttonW,y,buttonW,34f),">|"))
+                Seek(_data.Frames.Count - 1);
+            if (GUI.Button(new Rect(left+30f+5*buttonW,y,buttonW,34f),"x"+_speed.ToString("0")))
                 _speed=_speed>=4f?1f:_speed*2f;
 
             float logY=y+43f, logH=Mathf.Max(80f,top+h-logY-17f);
