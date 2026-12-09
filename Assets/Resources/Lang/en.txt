@@ -17947,3 +17947,12 @@ msgstr "Take the jar in hand (R)"
 
 msgid "Возьмите банку в руку, чтобы отнести душу в склеп."
 msgstr "Take the jar in hand to carry the soul to the crypt."
+
+msgid "Подойдите к воротам склепа"
+msgstr "Approach the crypt gate"
+
+msgid "Подойдите к павшему стражу"
+msgstr "Approach a fallen guard"
+
+msgid "Рядом павший страж. Поднимите его."
+msgstr "A fallen guard is nearby. Raise them."

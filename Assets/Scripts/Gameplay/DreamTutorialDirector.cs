@@ -1040,7 +1040,7 @@ namespace Sinbinder.Gameplay
                 case Stage.Return:
                     Seals();
                     if (!_sealsOpen) break;
-                    if (!DreamRoad.NearGate(_hero.transform.position) && !OnSeal(_hero.transform.position, DreamRoad.LordSealAt)) break;
+                    if (!InGateReach(_hero.transform.position)) break;
                     if (Pressed(Sinbinder.Core.Controls.Key(Sinbinder.Core.Act.Interact))) StartCoroutine(Crypt());
                     break;
             }
@@ -1859,8 +1859,12 @@ namespace Sinbinder.Gameplay
                     break;
                 case Stage.Jars: Place(Loc.T("Камень с банками"), DreamRoad.ShrineAt, 1.5f, 2.5f); break;
                 case Stage.Return:
-                    if (_hero != null && DreamRoad.OnSquare(_hero.transform.position)) UI.TaskList.Place(null, null);
-                    else Place(Loc.T("Ворота склепа"), new Vector3(0f, 0f, DreamRoad.GateZ), 3.5f, 6f);
+                    if (_hero != null && (_sealsOpen
+                        ? InGateReach(_hero.transform.position)
+                        : DreamRoad.OnSquare(_hero.transform.position)))
+                        UI.TaskList.Place(null, null);
+                    else
+                        Place(Loc.T("Ворота склепа"), new Vector3(0f, 0f, DreamRoad.GateZ), 3.5f, _sealsOpen ? 0f : 6f);
                     break;
                 default: UI.TaskList.Place(null, null); break;
             }
@@ -1939,9 +1943,16 @@ namespace Sinbinder.Gameplay
             return (Loc.T("Возьмите банку в руку (R)"), "R", Loc.T("Возьмите банку в руку, чтобы отнести душу в склеп."));
         }
 
+        // The prompt and interaction must agree on both valid gate positions.
+        private static bool InGateReach(Vector3 at)
+            => DreamRoad.NearGate(at) || OnSeal(at, DreamRoad.LordSealAt);
+
         private (string task, string key, string words) SealPrompt()
         {
-            if (_sealsOpen) return (Loc.T("Откройте ворота склепа (F)"), "F", Loc.T(_line));
+            if (_sealsOpen)
+                return _hero != null && InGateReach(_hero.transform.position)
+                    ? (Loc.T("Откройте ворота склепа (F)"), "F", Loc.T(_line))
+                    : (Loc.T("Подойдите к воротам склепа"), null, null);
             if (!_sealsAsked || _hero == null || !DreamRoad.OnSquare(_hero.transform.position))
             {
                 string approach = Loc.T("Идите к воротам склепа");
@@ -1954,10 +1965,13 @@ namespace Sinbinder.Gameplay
                 ? Loc.T("Зажгите пять печатей: венец — ваша, четыре — для воинов")
                 : Loc.F("Горят печати: {0} из 5", lit);
 
+            bool nearGuard = NearFallen(_hero.transform.position) != null;
             if (_raiseOffered && !AnyRaisedAlive() && _fallen.Count > 0)
-                return (Loc.T("Поднимите павшего стража (E)"), "E", Loc.T(_line));
-            if (NearFallen(_hero.transform.position) != null)
-                return (task, "E", Loc.T("Рядом павший страж. Нажмите E, чтобы поднять его."));
+                return nearGuard
+                    ? (Loc.T("Поднимите павшего стража (E)"), "E", Loc.T("Рядом павший страж. Поднимите его."))
+                    : (Loc.T("Подойдите к павшему стражу"), null, null);
+            if (nearGuard)
+                return (task, "E", Loc.T("Рядом павший страж. Поднимите его."));
 
             // У тёмной печати — кого она ждёт (§5: «при подходе можно узнать требуемый тип, но не
             // правильного воина»). Имён здесь нет нарочно: кто гневный и кто чей брат — узнаёт игрок.

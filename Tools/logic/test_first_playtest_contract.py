@@ -87,6 +87,29 @@ class FirstPlaytestContract(unittest.TestCase):
                      "Возьмите банку в руку (R)", "Выберите банку с нужной душой в суме."):
             self.assertEqual(1, en.count('msgid "' + line + '"'))
 
+    def test_gate_key_and_marker_follow_the_same_reach_as_the_action(self):
+        source = read("Assets/Scripts/Gameplay/DreamTutorialDirector.cs")
+        self.assertIn("private static bool InGateReach(Vector3 at)", source)
+        self.assertIn("DreamRoad.NearGate(at) || OnSeal(at, DreamRoad.LordSealAt)", source)
+        self.assertIn("if (!InGateReach(_hero.transform.position)) break;", source)
+        prompt = source.split("words) SealPrompt()", 1)[1].split("string SealNeedLine(", 1)[0]
+        self.assertRegex(prompt, r'(?s)if \(_sealsOpen\).*?InGateReach\(_hero.transform.position\).*?'
+                                  r'"F".*?Loc.T\("Подойдите к воротам склепа"\), null, null')
+        marker = source.split("private void PlaceNow()", 1)[1].split("private void Place(", 1)[0]
+        self.assertRegex(marker, r'(?s)case Stage.Return:.*?_sealsOpen\s*\? InGateReach\(')
+        self.assertIn("_sealsOpen ? 0f : 6f", marker)
+
+    def test_fallen_guard_fallback_does_not_show_an_out_of_range_key(self):
+        source = read("Assets/Scripts/Gameplay/DreamTutorialDirector.cs")
+        prompt = source.split("words) SealPrompt()", 1)[1].split("string SealNeedLine(", 1)[0]
+        self.assertIn("bool nearGuard = NearFallen(_hero.transform.position) != null;", prompt)
+        self.assertRegex(prompt, r'(?s)if \(_raiseOffered && !AnyRaisedAlive\(\).*?return nearGuard'
+                                  r'.*?"E".*?Loc.T\("Подойдите к павшему стражу"\), null, null')
+        self.assertIn("var near = NearFallen(me);", source)
+        en = read("Assets/Resources/Lang/en.txt")
+        self.assertIn('msgstr "Approach the crypt gate"', en)
+        self.assertIn('msgstr "Approach a fallen guard"', en)
+
 
 if __name__ == "__main__":
     unittest.main()
