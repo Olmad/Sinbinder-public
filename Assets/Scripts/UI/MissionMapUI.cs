@@ -208,12 +208,15 @@ namespace Sinbinder.UI
             foreach (var journey in MissionBoard.Journeys)
             {
                 string commanderId=journey.Commander;
+                bool canAdvise=journey.Phase==1 && JourneyJunction(journey.MissionName)!=Junction.None;
                 var phase=journey.CombatBlocked
                     ? Loc.T("AOS-бой остановлен: снимок требует проверки")
                     : journey.ReturnBlocked
                     ? Loc.T("Возврат заблокирован: необходимо восстановить состав")
                     : journey.Phase==0 ? Loc.T("В пути к цели")
-                    : journey.Phase==1 ? Loc.T("Ожидает совета (решит сам, если совета нет)")
+                    : journey.Phase==1
+                    ? (canAdvise ? Loc.T("Ожидает совета (решит сам, если совета нет)")
+                        : Loc.T("Ожидает решения старшего"))
                     : journey.Phase==3 ? Loc.T("Идёт реальный AOS-бой")
                     : Loc.T("Возвращается в склеп");
                 int completed=journey.BattleCheckpoint!=null
@@ -226,8 +229,11 @@ namespace Sinbinder.UI
                     ? Loc.F("Завершено ходов AOS: {0}. До следующего хода около {1} сек.",
                         completed,Mathf.CeilToInt(journey.SecondsRemaining))
                     : journey.Phase==1
-                    ? Loc.F("Старший решит сам через {0} сек. Нажмите, чтобы дать совет.",
-                        Mathf.CeilToInt(journey.SecondsRemaining))
+                    ? (canAdvise
+                        ? Loc.F("Старший решит сам через {0} сек. Нажмите, чтобы дать совет.",
+                            Mathf.CeilToInt(journey.SecondsRemaining))
+                        : Loc.F("Старший решит сам через {0} сек. Нажмите, чтобы не ждать.",
+                            Mathf.CeilToInt(journey.SecondsRemaining)))
                     : journey.Phase==0 ? Loc.F("До прибытия около {0} сек. Нажмите, чтобы отозвать.",
                         Mathf.CeilToInt(journey.SecondsRemaining))
                     : Loc.F("До возвращения около {0} сек.",Mathf.CeilToInt(journey.SecondsRemaining));
@@ -628,6 +634,13 @@ namespace Sinbinder.UI
                 () => Send(commanderName, null)));
         }
 
+        private Junction JourneyJunction(string missionName)
+        {
+            foreach(var mission in _board.Missions)
+                if(mission.Name==missionName) return mission.Junction;
+            return Junction.None;
+        }
+
         private void PickJourneyDecision(string commanderId)
         {
             SavedAutoExpedition pending=null;
@@ -635,10 +648,8 @@ namespace Sinbinder.UI
                 if(journey.Commander==commanderId && journey.Phase==1)
                 { pending=journey; break; }
             if(pending==null) { ShowMissions(); return; }
-            Mission mission=default;
-            foreach(var item in _board.Missions)
-                if(item.Name==pending.MissionName) { mission=item; break; }
-            if(mission.Junction==Junction.None)
+            var junction=JourneyJunction(pending.MissionName);
+            if(junction==Junction.None)
             {
                 _board.OfferJourneyOrder(commanderId,null);
                 ShowMissions();
@@ -646,10 +657,10 @@ namespace Sinbinder.UI
             }
             _pickingCommander=true;
             if(_title!=null)
-                _title.text=JunctionCatalog.Situation(mission.Junction)+
+                _title.text=JunctionCatalog.Situation(junction)+
                     Loc.T(" Ваш совет будет передан старшему; окончательное решение за ним.");
             Rows(out float y);
-            foreach(var option in JunctionCatalog.Options(mission.Junction))
+            foreach(var option in JunctionCatalog.Options(junction))
             {
                 var value=option;
                 _spawned.Add(Row(y,true,JunctionCatalog.Offer(value),
