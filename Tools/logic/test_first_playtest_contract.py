@@ -23,6 +23,23 @@ class FirstPlaytestContract(unittest.TestCase):
         self.assertIn("Gameplay.DreamTutorialDirector.Instance == null", source)
         self.assertIn("if (Ordered) { Hide(); return; }", source)
 
+    def test_camp_command_hint_remembers_movement_after_switching_to_tactical_view(self):
+        command = read("Assets/Scripts/UI/CommandHintUI.cs")
+        movement = read("Assets/Scripts/UI/MovementHintUI.cs")
+        update = command.split("void Update()", 1)[1].split("private static bool FirstPerson()", 1)[0]
+        gate = "if (!MovementHintUI.Shown && !MovementHintUI.HasMoved) return;"
+        self.assertIn(gate, update)
+        self.assertLess(update.index("if (!fit) return;"), update.index(gate))
+        self.assertLess(update.index(gate), update.index("_waited += Time.deltaTime;"))
+        self.assertNotIn("walk.Walking", command)
+        moved = movement.split("if (went >= _moved)", 1)[1].split("// Пошёл", 1)[0]
+        for condition in ("_eye == player.transform", "!Gameplay.OpeningReveal.Busy",
+                          "Gameplay.DreamTutorialDirector.Instance == null", "Letterbox.Instance.Covering"):
+            self.assertIn(condition, moved)
+        self.assertIn("HasMoved = true;", moved)
+        reset = movement.split("public static void Forget()", 1)[1].split("private Transform", 1)[0]
+        self.assertIn("HasMoved = false;", reset)
+
     def test_fallback_is_recorded_before_issuing_not_after_a_possible_callback(self):
         source = read("Assets/Scripts/Gameplay/DreamTutorialDirector.cs")
         warrior = read("Assets/Scripts/Gameplay/Warrior.cs")

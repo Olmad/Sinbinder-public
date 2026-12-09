@@ -53,8 +53,15 @@ namespace Sinbinder.UI
         /// </summary>
         public static bool Shown { get; private set; }
 
+        // Actual player movement remains known after stopping or switching the camera.
+        public static bool HasMoved { get; private set; }
+
         /// <summary>Забыть подсказку. Начало пролога.</summary>
-        public static void Forget() => Shown = false;
+        public static void Forget()
+        {
+            Shown = false;
+            HasMoved = false;
+        }
 
         private Transform _eye;
         private Vector3 _wasAt;
@@ -110,6 +117,15 @@ namespace Sinbinder.UI
             {
                 _wasAt = _eye.position;
                 _still = 0f;
+                var player = Gameplay.SinbinderPlayer.Instance;
+                // A fallback camera, a reveal or a dream transition is not a player step.
+                if (player != null && _eye == player.transform
+                    && !Gameplay.OpeningReveal.Busy
+                    && Gameplay.DreamTutorialDirector.Instance == null
+                    && !(Letterbox.Instance != null && Letterbox.Instance.Covering)
+                    && !(Core.GamePauseController.Instance != null
+                         && Core.GamePauseController.Instance.IsPaused))
+                    HasMoved = true;
 
                 // Пошёл — значит понял. Больше не напоминаем.
                 if (_showing) { Hide(); Shown = true; enabled = false; }
