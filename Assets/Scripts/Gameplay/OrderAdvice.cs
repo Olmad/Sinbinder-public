@@ -45,8 +45,8 @@ namespace Sinbinder.Gameplay
             return "Измените условия или воина";
         }
 
-        public const string PairShort = "Учитывайте обе причины отказа";
-        public const string PairFormat = "Две причины — попробуйте изменить обе: {0}; {1}.";
+        public const string PairShort = "Попробуйте изменить оба условия";
+        public const string PairFormat = "Попробуйте два изменения. {0}. {1}.";
 
         // Translate the full format and each existing action separately.
         // Neither the pair nor an intervention promises future obedience.
@@ -60,7 +60,7 @@ namespace Sinbinder.Gameplay
                 case "Distance": return "Подойдите ближе и повторите приказ.";
                 case "Debt": return "Поговорите с воином и выплатите долг.";
                 case "Pocket": return "Проверьте его добычу и договоритесь о доле.";
-                case "Temptation": return "Проверьте предмет-искуситель и попробуйте другое снаряжение.";
+                case "Temptation": return "Проверьте влияние снаряжения и попробуйте другой комплект.";
                 case "Loot": return "Измените маршрут, чтобы увести его от добычи.";
                 case "Patrol": return "Попробуйте более короткий приказ или другого воина.";
                 case "AllyInDanger": return "Сначала обезопасьте раненого товарища.";

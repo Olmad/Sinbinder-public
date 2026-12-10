@@ -271,18 +271,11 @@ namespace Sinbinder.AOS
         /// </summary>
         public void Weigh(Warrior warrior, DecisionContext context, ref Decision decision)
         {
-            decision.Weighed = true;
-            decision.Decisive = Counterfactual.Decisive(context, c => WouldObey(warrior, c));
-            if (decision.Decisive == Counterfactual.Factor.None
-                && Counterfactual.DecisivePair(context, c => WouldObey(warrior, c), out var first, out var second))
-            {
-                decision.Decisive = first;
-                decision.DecisiveAlso = second;
-            }
+            if (!Counterfactual.WeighFactors(context, c => WouldObey(warrior, c), ref decision)) return;
             // Третий круг — особенность (Traits, 26.11): она отличает этого человека от другого
             // с тем же грехом, и если отказ держится на ней, назвать грех было бы неправдой.
             if (decision.Decisive == Counterfactual.Factor.None)
-                decision.DecisiveTrait = PerkResolver.DecisiveTrait(warrior, name => WouldObey(warrior, context, name));
+                decision.DecisiveTrait = PerkResolver.DecisiveTrait(warrior, name => WouldObey(warrior, context, mutedTrait: name));
             if (decision.Decisive == Counterfactual.Factor.None && decision.DecisiveTrait == null)
                 decision.DecisiveVoice = Counterfactual.DecisiveVoice(
                     Counterfactual.Voices(warrior != null && warrior.Soul != null ? warrior.Soul.Sin : (SinType?)null),
@@ -295,11 +288,11 @@ namespace Sinbinder.AOS
         /// статистики, ни съёмочного отказа, ни трассировки. Колебание —
         /// не исполнение: замерший приказа не выполнил.
         /// </summary>
-        public bool WouldObey(Warrior warrior, DecisionContext context, string silenced = null)
+        public bool WouldObey(Warrior warrior, DecisionContext context, string silenced = null, string mutedTrait = null)
         {
             if (context == null || !context.HasCommand) return false;
 
-            var scores = Tally(warrior, context, Soul.FromWarrior(warrior), null, silenced);
+            var scores = Tally(warrior, context, Soul.FromWarrior(warrior), null, silenced, mutedTrait: mutedTrait);
 
             var decision = Pick(scores, context, null, out _);
             return !decision.Hesitated && context.SatisfiedBy(decision.Action);
@@ -367,7 +360,7 @@ namespace Sinbinder.AOS
         /// </summary>
         private Dictionary<ActionType, float> Tally(Warrior warrior, DecisionContext context, Soul soul,
             Dictionary<ActionType, (string module, float value)> loudest, string silenced = null,
-            List<Vote> ledger = null, List<ScoreAdjustment> adjustments = null)
+            List<Vote> ledger = null, List<ScoreAdjustment> adjustments = null, string mutedTrait = null)
         {
             var scores = BuildCandidates(warrior, context);
             float maxVoice = AOSConfig.Load().MaxVoice;
@@ -387,7 +380,10 @@ namespace Sinbinder.AOS
 
                 foreach (var action in actions)
                 {
-                    float voice = module.Evaluate(soul, context, action) * weight;
+                    var evidence = VoteEvidence.None;
+                    float voice = (ledger != null && module is IRecordedVote recorded
+                        ? recorded.Evaluate(soul, context, action, out evidence)
+                        : module.Evaluate(soul, context, action)) * weight;
 
                     // Потолок вклада. Без него Страх выдавал до пятисот очков
                     // там, где остальные голоса дают по сорок: его тройной
@@ -401,7 +397,7 @@ namespace Sinbinder.AOS
                     if (maxVoice > 0f) voice = Mathf.Clamp(voice, -maxVoice, maxVoice);
 
                     scores[action] += voice;
-                    ledger?.Add(new Vote(module.ModuleID, action, voice));
+                    ledger?.Add(new Vote(module.ModuleID, action, voice, evidence));
 
                     if (loudest != null
                         && (!loudest.TryGetValue(action, out var current) || voice > current.value))
@@ -427,8 +423,7 @@ namespace Sinbinder.AOS
             Record(ScoreSource.Equipment);
 
             // Сюжетные перки: врождённая история воина правит очки.
-            // silenced — голос души или особенность: их имена не совпадают («Greed» и «Свободный»).
-            PerkResolver.ApplyPerks(scores, warrior, context, Perks, silenced);
+            PerkResolver.ApplyPerks(scores, warrior, context, Perks, mutedTrait);
             Record(ScoreSource.Perk);
 
             // Установка отряда: седьмой рычаг игрока. Меняет склонность

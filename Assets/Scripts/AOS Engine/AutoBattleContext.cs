@@ -45,6 +45,7 @@ namespace Sinbinder.AOS
             }
 
             float hpRatio = warrior.MaxHP > 0f ? warrior.HP / warrior.MaxHP : 1f;
+            float enemyDanger = Mathf.Clamp01(liveEnemies / 4f) * 0.5f;
 
             var context = new DecisionContext
             {
@@ -56,7 +57,8 @@ namespace Sinbinder.AOS
                 TargetWarrior = wounded,
                 RescueTargetId = wounded != null ? wounded.Id : null,
                 UnpaidMissions = warrior.UnpaidMissions,
-                DangerLevel = Mathf.Clamp01((1f - hpRatio) * 0.5f + Mathf.Clamp01(liveEnemies / 4f) * 0.5f),
+                DangerLevel = Mathf.Clamp01((1f - hpRatio) * 0.5f + enemyDanger),
+                DangerAtFullHealth = enemyDanger,
                 RecentMemories = MemoryProcessor.Instance != null
                     ? MemoryProcessor.Instance.GetMemories(warrior)
                     : new List<MemoryRecord>(),

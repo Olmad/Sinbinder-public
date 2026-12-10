@@ -65,19 +65,15 @@ class CorrectedTextRegressions(unittest.TestCase):
             self.assertIn('msgid "' + text + '"', self.locale)
         self.assertNotIn("Кошель уже пуст.", self.whisper)
 
-    def test_court_gendered_virtue_explanations_are_explicit_pairs(self):
-        for phrase in ("Добрых черт в ней больше, чем грешных. А добрая слушается.",
-                       "Грешных черт в ней больше, чем добрых. А грешница слушаться не привыкла."):
-            self.assertIn("Loc.T(" + '"' + phrase + '"' + ")", self.court)
-            self.assertIn('msgid "' + phrase + '"', self.locale)
-        # Grammar.For changes pronouns but not 'добрый' or 'грешник'.
-        self.assertRegex(self.court, r': P\(w, Loc\.T\("Добрых черт в нём')
-        self.assertRegex(self.court, r': P\(w, Loc\.T\("Грешных черт в нём')
+    def test_court_uses_recorded_evidence_and_not_a_gendered_guess_about_virtue(self):
+        self.assertIn("var evidence = useLeft ? vote.LeftEvidence : vote.RightEvidence;", self.court)
+        self.assertIn("PhraseGenerator.Doing(action)", self.court)
+        self.assertNotIn("Добрых черт в ней больше, чем грешных.", self.court)
 
-    def test_court_does_not_call_one_coin_a_full_purse(self):
+    def test_court_mentions_pocket_only_with_a_recorded_gold_term(self):
         self.assertNotIn("У него полный кошель.", self.court)
-        self.assertIn('if (c.PocketGold > 0) return Loc.T("В кошеле есть золото.', self.court)
-        self.assertIn('return wants ? (c.PocketGold > 0', self.court)
+        self.assertIn("when !supports && (evidence & VoteEvidence.PocketGold) != 0:", self.court)
+        self.assertIn("when supports && (evidence & VoteEvidence.PocketGold) != 0:", self.court)
 
     def test_court_memory_no_longer_invents_a_specific_personal_event(self):
         for phrase in ("Его однажды спасли.", "Его однажды предали."):
@@ -98,10 +94,10 @@ class CorrectedTextRegressions(unittest.TestCase):
         self.assertIn("Алхимик. От твоих зелий хоть сытым станешь?", self.encounter)
 
     def test_court_attack_reasons_do_not_invent_unobserved_events(self):
-        # Wrath/Patience choose explanations from the judge's preference,
-        # not from a checked enemy range or the first actual attack tick.
-        attack = self.court.split("private static string Attack(", 1)[1].split(
-            "private static string Idle(", 1)[0]
+        attack = self.court.split("case ActionType.Attack when supports:", 1)[1].split(
+            "case ActionType.Attack when !supports", 1)[0]
+        self.assertIn("VoteEvidence.WrathForAttack", attack)
+        self.assertIn("VoteEvidence.ImpatienceForAttack", attack)
         for old in ("В нём гнев. Гнев хочет крови, а враг рядом.",
                     "Терпения в нём нет. Ждать он не умеет — бьёт первым."):
             self.assertNotIn(old, attack)

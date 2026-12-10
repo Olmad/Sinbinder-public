@@ -521,9 +521,13 @@ namespace Sinbinder.UI
                 Voice(null, Loc.F("Особенность: {0}", AOS.Traits.Title(decision.DecisiveTrait, who.Gender)),
                       PhraseGenerator.Reason(who, context, decision),
                       Bone, decision.Hesitated ? 30 : 34);
+            else if (decision.Weighed && string.IsNullOrEmpty(decision.DecisiveVoice))
+                Voice(null, decision.Decisive == Counterfactual.Factor.None
+                      ? Loc.T("Причина выбора осталась неясной.") : Loc.T("Что изменило бы выбор"),
+                      PhraseGenerator.Reason(who, context, decision), Bone, 27);
             else
             {
-                string module = Speaker(decision);
+                string module = decision.Weighed ? decision.DecisiveVoice : decision.TopModule;
                 var sin = SinOf(module);
 
                 Voice(sin.HasValue ? SinPalette.Of(sin.Value) : (Color?)null,
@@ -784,7 +788,7 @@ namespace Sinbinder.UI
                 case Counterfactual.Factor.Distance:     return Loc.T("вы далеко: подойдите ближе");
                 case Counterfactual.Factor.Debt:         return Loc.T("не верит вам: отдайте долг");
                 case Counterfactual.Factor.Pocket:       return Loc.T("ему есть что терять");
-                case Counterfactual.Factor.Temptation:   return Loc.T("вещь в руках тянет его в другую сторону");
+                case Counterfactual.Factor.Temptation:   return Loc.T("снаряжение влияет на выбор");
                 case Counterfactual.Factor.Loot:         return Loc.T("добыча лежит слишком близко");
                 case Counterfactual.Factor.Patrol:       return Loc.T("приказ ему скучен");
                 case Counterfactual.Factor.AllyInDanger: return Loc.T("свой в беде");
@@ -799,42 +803,6 @@ namespace Sinbinder.UI
             }
         }
 
-        /// <summary>
-        /// Чей голос назвать — тот, чьи слова стоят строкой ниже
-        /// (<see cref="PhraseGenerator.Reason"/>): одно решение — одни слова.
-        ///
-        /// Громче всех за поступок голосует <see cref="Decision.TopModule"/> —
-        /// за «остаться на месте» это обычно уныние. Но приказ проиграл не ему,
-        /// а причине «от противного» (<see cref="Counterfactual"/>), и строка
-        /// ниже — её. В кадре прогона 2 октября так и вышло: «Уныние говорит
-        /// громко — ему не платили третью вылазку подряд». Поэтому: решил голос
-        /// души — он; решила причина — голос, которому она принадлежит
-        /// (долг, карман, добыча, вещь — жадность; усталость, скучный обход —
-        /// уныние; раны, обступили — страх; свой в беде — совесть); даль —
-        /// тот, кто её слышит, то есть громкий.
-        /// </summary>
-        private static string Speaker(Decision d)
-        {
-            if (!d.Weighed) return d.TopModule;
-            if (!string.IsNullOrEmpty(d.DecisiveVoice)) return d.DecisiveVoice;
-
-            switch (d.Decisive)
-            {
-                case Counterfactual.Factor.Debt:
-                case Counterfactual.Factor.Pocket:
-                case Counterfactual.Factor.Loot:
-                case Counterfactual.Factor.Temptation:   return "Greed";
-                case Counterfactual.Factor.Fatigue:
-                case Counterfactual.Factor.Patrol:       return "Sloth";
-                case Counterfactual.Factor.Wounds:
-                case Counterfactual.Factor.Surrounded:   return "Fear";
-                case Counterfactual.Factor.AllyInDanger: return "Morality";
-                case Counterfactual.Factor.Murderer:     return "Memory";
-                default:                                 return d.TopModule;
-            }
-        }
-
-        /// <summary>Шкала, которой голосует модуль греха. Не грех — пусто.</summary>
         private static SinType? SinOf(string module)
         {
             switch (module)

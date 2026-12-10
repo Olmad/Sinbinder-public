@@ -66,7 +66,8 @@ namespace Sinbinder.AOS
                 NearbyAllies = allies.Count,
                 AllyInDanger = rescueTarget != null,
                 NearbyLoot = loot.Count,
-                DangerLevel = CalculateDanger(warrior, enemies),
+                DangerLevel = CalculateDanger(enemies.Count, warrior.MaxHP > 0f ? warrior.HP / warrior.MaxHP : 1f),
+                DangerAtFullHealth = CalculateDanger(enemies.Count, 1f),
                 HasCommand = !string.IsNullOrEmpty(commandType),
                 CommandType = commandType,
                 UnpaidMissions = warrior.UnpaidMissions,
@@ -244,12 +245,11 @@ namespace Sinbinder.AOS
             return result;
         }
 
-        private static float CalculateDanger(Warrior self, List<Warrior> enemies)
+        private static float CalculateDanger(int nearbyEnemies, float healthFraction)
         {
-            if (enemies.Count == 0) return 0f;
-            float hpRatio = 1f - (self.HP / self.MaxHP);
-            float enemyRatio = Mathf.Clamp01(enemies.Count / 3f);
-            return Mathf.Clamp01((hpRatio + enemyRatio) / 2f);
+            if (nearbyEnemies == 0) return 0f;
+            float enemyRatio = Mathf.Clamp01(nearbyEnemies / 3f);
+            return Mathf.Clamp01((1f - healthFraction + enemyRatio) / 2f);
         }
 
         private static Warrior GetCommander(Warrior warrior)

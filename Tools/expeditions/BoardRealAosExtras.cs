@@ -9,6 +9,11 @@ using Sinbinder.Core;
 
 namespace UnityEngine
 {
+    public enum RuntimeInitializeLoadType { SubsystemRegistration }
+    public sealed class RuntimeInitializeOnLoadMethodAttribute : Attribute
+    {
+        public RuntimeInitializeOnLoadMethodAttribute(RuntimeInitializeLoadType when) {}
+    }
     public sealed class SerializeField : Attribute {}
     public sealed class CreateAssetMenuAttribute : Attribute
     {
@@ -122,18 +127,9 @@ namespace Sinbinder.AOS
         public static int Recorded { get; private set; }
         public static void Record(Decision result,DecisionContext context) => Recorded++;
     }
-    public static class Counterfactual
+    // Trait prose is outside this harness's score and Court evidence checks.
+    public static class Traits
     {
-        public enum Factor { None }
-        public static bool Enabled=>false;
-        public static Factor Decisive(DecisionContext context,
-            Func<DecisionContext,bool> predicate)=>Factor.None;
-        public static bool DecisivePair(DecisionContext context,
-            Func<DecisionContext,bool> predicate,out Factor first,out Factor second)
-        { first=Factor.None;second=Factor.None;return false; }
-        public static IEnumerable<string> Voices(SinType? sin)
-            => Array.Empty<string>();
-        public static string DecisiveVoice(IEnumerable<string> voices,
-            Func<string,bool> predicate)=>null;
+        public static string Reason(string trait) => trait;
     }
 }

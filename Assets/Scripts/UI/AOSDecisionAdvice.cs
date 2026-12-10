@@ -51,6 +51,8 @@ namespace Sinbinder.UI
             if (!NeedsHelp(decision, context)) return "";
             var lever = TraitLever(decision);
             if (lever != null) return lever;
+            if (HasPair(decision) && decision.Decisive == decision.DecisiveAlso)
+                return Loc.T("Проверьте сочетание снаряжения.");
             if (HasPair(decision))
                 return OrderAdvice.NextPair(decision.Decisive.ToString(),
                     decision.DecisiveAlso.ToString(), Loc.T);

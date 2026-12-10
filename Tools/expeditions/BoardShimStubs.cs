@@ -55,6 +55,7 @@ namespace UnityEngine
 }
 namespace Sinbinder.Core
 {
+#if !REAL_AOS
     public static class Loc
     {
         public static string T(string s) => s;
@@ -63,6 +64,7 @@ namespace Sinbinder.Core
         public static string F(string template, params object[] args)
             => string.Format(template,args);
     }
+#endif
     public sealed class Record
     {
         public string Title;

@@ -40,6 +40,7 @@ static class RealBoardShimTests
     public static void Run()
     {
         CourtBallotChecks.Run();
+        CourtEvidenceChecks.Run();
         MissionBoard.Forget();
         ExpeditionReplayArchive.Forget();
         SquadRoster.Members.Clear();

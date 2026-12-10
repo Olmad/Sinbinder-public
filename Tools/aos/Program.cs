@@ -34,13 +34,13 @@ internal static class Program
         var adviceCatalog = File.ReadAllText(Path.Combine(adviceRoot, "Assets/Resources/Lang/en.txt"));
         Sinbinder.Core.Loc.Use("ru", null);
         Check(Sinbinder.Gameplay.OrderAdvice.NextPair("Debt", "Fatigue", Sinbinder.Core.Loc.T) ==
-              "Две причины — попробуйте изменить обе: Выплатите долг; Дайте передышку.",
+              "Попробуйте два изменения. Выплатите долг. Дайте передышку.",
             "RU pair gives both interventions");
         Sinbinder.Core.Loc.Use("en", adviceCatalog);
         Check(Sinbinder.Gameplay.OrderAdvice.NextPair("Debt", "Fatigue", Sinbinder.Core.Loc.T) ==
-              "Two reasons — try addressing both: Pay the outstanding wages; Let them rest.",
+              "Try both changes. Pay the outstanding wages. Let them rest.",
             "EN pair gives both interventions");
-        Check(Sinbinder.Core.Loc.T(Sinbinder.Gameplay.OrderAdvice.PairShort) == "Consider both reasons for refusal",
+        Check(Sinbinder.Core.Loc.T(Sinbinder.Gameplay.OrderAdvice.PairShort) == "Try changing both conditions",
             "compact panel does not suggest one factor is sufficient");
         string adviceCode = File.ReadAllText(Path.Combine(adviceRoot, "Assets/Scripts/Gameplay/OrderAdvice.cs"));
         foreach (System.Text.RegularExpressions.Match match in System.Text.RegularExpressions.Regex.Matches(adviceCode, "return \"([^\"]+)\""))

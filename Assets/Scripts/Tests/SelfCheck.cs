@@ -487,8 +487,8 @@ namespace Sinbinder.Tests
                   "пересчёт не трогает настоящее положение");
 
             var order = new List<string>(Counterfactual.Voices(SinType.Greed));
-            Check(order.Count > 0 && order[0] == "Greed" && !order.Contains("Loyalty"),
-                  "свой грех проверяется первым, верность — никогда: она всегда за приказ");
+            Check(order.Count == 13 && order[0] == "Greed" && order.Contains("Loyalty"),
+                  "свой грех проверяется первым, Верность проверяется вместе с другими голосами");
             Check(Counterfactual.DecisiveVoice(order, id => id == "Pride") == "Pride",
                   "решил голос души — назван он");
 
@@ -515,9 +515,7 @@ namespace Sinbinder.Tests
                     Check(d.Weighed, "отказ взвешен «от противного»");
                     if (d.Decisive != Counterfactual.Factor.None)
                     {
-                        var without = Counterfactual.Without(far, d.Decisive);
-                        if (d.DecisiveAlso != Counterfactual.Factor.None)
-                            without = Counterfactual.Without(without, d.DecisiveAlso);
+                        var without = Counterfactual.Without(far, d);
                         Check(resolver.WouldObey(proud, without),
                               "без названной причины воин и правда послушался бы");
                     }
@@ -561,9 +559,7 @@ namespace Sinbinder.Tests
                               $"сон, {sin}: в раскладке есть голоса и за приказ, и за удар");
                         if (d.RefusedCommand && d.Decisive != Counterfactual.Factor.None)
                         {
-                            var without = Counterfactual.Without(c, d.Decisive);
-                            if (d.DecisiveAlso != Counterfactual.Factor.None)
-                                without = Counterfactual.Without(without, d.DecisiveAlso);
+                            var without = Counterfactual.Without(c, d);
                             Check(resolver.WouldObey(w, without),
                                   $"сон, {sin}: без названной причины он и правда послушался бы");
                         }

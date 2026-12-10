@@ -4,7 +4,7 @@ using Sinbinder.Core;
 
 namespace Sinbinder.AOS.Modules
 {
-    public class WrathModule : IPersonalityModule, IMissionModule, ICampModule
+    public class WrathModule : IPersonalityModule, IMissionModule, ICampModule, IRecordedVote
     {
         public string ModuleID => "Wrath";
         public float Weight => 1.0f;
@@ -34,7 +34,14 @@ namespace Sinbinder.AOS.Modules
         }
 
         public float Evaluate(Soul soul, DecisionContext context, ActionType action)
+            => Evaluate(soul, context, action, out _);
+
+        float IRecordedVote.Evaluate(Soul soul, DecisionContext context, ActionType action, out VoteEvidence evidence)
+            => Evaluate(soul, context, action, out evidence);
+
+        private float Evaluate(Soul soul, DecisionContext context, ActionType action, out VoteEvidence evidence)
         {
+            evidence = VoteEvidence.None;
             float score = 0f;
             float sin = soul.Get(SinType.Wrath);
 
@@ -63,7 +70,9 @@ namespace Sinbinder.AOS.Modules
                     // получает вовсе; убавку за него даёт следующая строка.
                     score += context.NearbyEnemies * _config.WrathAttackPerEnemy
                              * Mathf.Clamp01(sin / 100f);
-                    score += sin * _config.WrathSinMultiplier;
+                    float wrath = sin * _config.WrathSinMultiplier;
+                    score += wrath;
+                    if (sin > 0f && wrath > 0f) evidence = VoteEvidence.WrathForAttack;
                     if (context.AllyInDanger && sin > 30f) score += _config.WrathAllyInDangerBonus;
                     // Зовут на себя — от такого гневный не уходит.
                     if (context.Provoked && sin > 0f) score += sin * _config.TauntAttackBonus;

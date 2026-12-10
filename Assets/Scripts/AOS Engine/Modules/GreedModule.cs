@@ -5,7 +5,7 @@ using Sinbinder.Core;
 
 namespace Sinbinder.AOS.Modules
 {
-    public class GreedModule : IPersonalityModule, IMissionModule, ICampModule
+    public class GreedModule : IPersonalityModule, IMissionModule, ICampModule, IRecordedVote
     {
         public string ModuleID => "Greed";
         public float Weight => 1.0f;
@@ -34,7 +34,14 @@ namespace Sinbinder.AOS.Modules
         }
 
         public float Evaluate(Soul soul, DecisionContext context, ActionType action)
+            => Evaluate(soul, context, action, out _);
+
+        float IRecordedVote.Evaluate(Soul soul, DecisionContext context, ActionType action, out VoteEvidence evidence)
+            => Evaluate(soul, context, action, out evidence);
+
+        private float Evaluate(Soul soul, DecisionContext context, ActionType action, out VoteEvidence evidence)
         {
+            evidence = VoteEvidence.None;
             float score = 0f;
             float sin = soul.Get(SinType.Greed);
 
@@ -59,7 +66,9 @@ namespace Sinbinder.AOS.Modules
                 case ActionType.Attack:
                     if (context.NearbyLoot > 0) score += _config.GreedAttackPenaltyWhenLoot;
                     if (sin < -50f) score += _config.GreedAttackGoodVirtueBonus;
-                    score -= Pocket(context, sin) * _config.GreedPocketAttack;
+                    float risk = Pocket(context, sin) * _config.GreedPocketAttack;
+                    score -= risk;
+                    if (risk > 0f) evidence = VoteEvidence.PocketGold;
                     break;
 
                 case ActionType.Idle:
@@ -68,6 +77,7 @@ namespace Sinbinder.AOS.Modules
                     // а не чужая («не осталось воли»).
                     if (context.NearbyEnemies > 0)
                         score += Pocket(context, sin) * _config.GreedPocketAside;
+                    if (score > 0f) evidence = VoteEvidence.PocketGold;
                     break;
 
                 case ActionType.ObeyCommand:
@@ -81,6 +91,7 @@ namespace Sinbinder.AOS.Modules
                         score += _config.GreedObeyUnpaidPenalty
                                * UnpaidWeight(context.UnpaidMissions)
                                * UnpaidCounts(sin);
+                    if (score < 0f) evidence = VoteEvidence.UnpaidMissions;
                     break;
             }
             return score * Weight;

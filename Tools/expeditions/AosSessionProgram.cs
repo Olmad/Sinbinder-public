@@ -46,7 +46,9 @@ namespace UnityEngine
 }
 namespace Sinbinder.Core
 {
+#if !REAL_AOS
     public enum Gender { Male, Female }
+#endif
     public enum SinType { Greed, Wrath, Pride, Envy, Sloth, Gluttony, Lust }
     public enum MoralType { Vicious, Neutral, Pious }
     public enum ShellType { Skeleton }

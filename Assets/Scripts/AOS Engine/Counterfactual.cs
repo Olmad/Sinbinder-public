@@ -9,37 +9,9 @@ using Sinbinder.Inventory;
 namespace Sinbinder.AOS
 {
     /// <summary>
-    /// Объяснение отказа «от противного» (docs/35-CRITIQUE.md §3, просьба
-    /// автора 24 сентября).
-    ///
-    /// Прежнее объяснение называло самый громкий голос <b>за</b> победившее
-    /// действие. Но многие причины голосуют <b>против приказа</b>, а не за
-    /// что-то другое: даль, карман, долг. Победитель тогда — «стоять»,
-    /// и за «стоять» громче всех кричит усталость: жадный остался стоять
-    /// из-за кармана, а игрок читает «силы у него на исходе». За один день
-    /// это латали дважды особыми правилами (голос, карман); третья такая
-    /// причина снова соврала бы.
-    ///
-    /// Здесь — одно правило вместо россыпи. Движок детерминирован,
-    /// голосование дешёвое: для отказа голосование пересчитывается без
-    /// каждой причины по очереди, и называется первая, без которой приказ
-    /// был бы исполнен. Порядок — от того, что игрок исправит скорее всего:
-    /// подойти, заплатить, забрать. Ни одна поодиночке не решает — значит,
-    /// решил характер, и тогда второй круг: пересчёт без каждого голоса
-    /// души (<see cref="DecisiveVoice"/>) — какой из грехов перевесил.
-    /// Первая версия в этом случае брала самый громкий голос за победителя,
-    /// и стенд показал ту же болезнь: у жадного, стоящего из-за кармана,
-    /// звучало «у него не осталось воли» — голос уныния от усталости.
-    ///
-    /// Причина по построению не врёт: она названа, только если без неё
-    /// воин послушался бы. Этим же и выполняется требование 3 из GDD —
-    /// «отказ можно было предотвратить, и игрок это видит».
-    ///
-    /// Пересчёт здесь не делается: его даёт тот, кто голосует
-    /// (<see cref="BehaviourResolver.WouldObey"/> в игре, свой голос
-    /// у стенда). Так правило одно и на игру, и на прибор.
-    ///
-    /// Выключатель: до прогона выключено; «причина» в консоли (~).
+    /// Tests whether removing an input or silencing a voice would make the chosen
+    /// action satisfy the same order. A successful comparison is one sufficient
+    /// change in this calculation.
     /// </summary>
     public static class Counterfactual
     {
@@ -83,7 +55,7 @@ namespace Sinbinder.AOS
                 case Factor.Distance:     return c.HasCommand && c.CommandVolume < 1f;
                 case Factor.Debt:         return c.UnpaidMissions > 0;
                 case Factor.Pocket:       return c.PocketGold > 0;
-                case Factor.Temptation:   return Tempting(c) != null;
+                case Factor.Temptation:   return c.CarriedItems != null && c.CarriedItems.Exists(HasInfluence);
                 case Factor.Loot:         return c.NearbyLoot > 0;
                 case Factor.Patrol:       return c.CommandIsPatrol;
                 case Factor.AllyInDanger: return c.AllyInDanger;
@@ -95,100 +67,183 @@ namespace Sinbinder.AOS
             }
         }
 
-        /// <summary>
-        /// То же положение без одной причины. Копия: настоящее положение
-        /// не трогается, списки не правятся на месте — заменяются.
-        /// </summary>
-        public static DecisionContext Without(DecisionContext c, Factor f)
+        private readonly struct Intervention
         {
-            var x = c.Copy();
-            switch (f)
+            public readonly Factor Factor;
+            public readonly int? ItemSlot;
+
+            public Intervention(Factor factor, int? itemSlot = null)
             {
-                case Factor.Distance:     x.CommandVolume = 1f; break;
-                case Factor.Debt:         x.UnpaidMissions = 0; break;
-                case Factor.Pocket:       x.PocketGold = 0; break;
-                case Factor.Loot:         x.NearbyLoot = 0; break;
-                case Factor.Patrol:       x.CommandIsPatrol = false; break;
-                case Factor.AllyInDanger: x.AllyInDanger = false; break;
-                case Factor.Wounds:       x.CurrentHP = x.MaxHP; break;
-                case Factor.Surrounded:   x.Surrounded = false; break;
-                case Factor.Fatigue:      x.Fatigue = 0f; x.IsExhausted = false; break;
-                case Factor.Murderer:     x.KnownMurdererInSight = false; break;
+                Factor = factor;
+                ItemSlot = itemSlot;
+            }
+        }
+
+        private static bool HasInfluence(InventoryItem item)
+            => item != null && !Mathf.Approximately(item.TemptationValue, 0f);
+
+        /// <summary>Copies the input and changes the fields belonging to the tested factor.</summary>
+        public static DecisionContext Without(DecisionContext context, Factor factor)
+            => Without(context, new Intervention(factor));
+
+        internal static DecisionContext Without(DecisionContext context, Decision decision)
+        {
+            var changed = Without(context, new Intervention(decision.Decisive, decision.DecisiveItemSlot));
+            return decision.DecisiveAlso == Factor.None ? changed
+                : Without(changed, new Intervention(decision.DecisiveAlso, decision.DecisiveAlsoItemSlot));
+        }
+
+        private static DecisionContext Without(DecisionContext context, Intervention change)
+        {
+            var changed = context.Copy();
+            switch (change.Factor)
+            {
+                case Factor.Distance: changed.CommandVolume = 1f; break;
+                case Factor.Debt: changed.UnpaidMissions = 0; break;
+                case Factor.Pocket: changed.PocketGold = 0; break;
+                case Factor.Loot: changed.NearbyLoot = 0; break;
+                case Factor.Patrol:
+                    changed.CommandIsPatrol = false;
+                    if (changed.CommandType == "Patrol") changed.CommandType = "Move";
+                    break;
+                case Factor.AllyInDanger:
+                    changed.AllyInDanger = false;
+                    changed.RescueTargetId = null;
+                    changed.TargetWarrior = null;
+                    break;
+                case Factor.Wounds:
+                    changed.CurrentHP = changed.MaxHP;
+                    changed.DangerLevel = changed.DangerAtFullHealth ?? changed.DangerLevel;
+                    break;
+                case Factor.Surrounded:
+                    changed.Surrounded = false;
+                    changed.EngagedWith = Math.Min(changed.EngagedWith, 1);
+                    changed.IsEngaged = changed.EngagedWith > 0;
+                    break;
+                case Factor.Fatigue: changed.Fatigue = 0f; changed.IsExhausted = false; break;
+                case Factor.Murderer: changed.KnownMurdererInSight = false; break;
                 case Factor.Temptation:
-                    var plain = new List<InventoryItem>();
-                    if (c.CarriedItems != null)
-                        foreach (var item in c.CarriedItems)
-                            if (item != null && Mathf.Approximately(item.TemptationValue, 0f)) plain.Add(item);
-                    x.CarriedItems = plain;
+                    if (context.CarriedItems == null) break;
+                    var carried = new List<InventoryItem>(context.CarriedItems);
+                    // Keep slot indexes stable when composing two interventions.
+                    for (int i = 0; i < carried.Count; i++)
+                        if (HasInfluence(carried[i]) && (!change.ItemSlot.HasValue || i == change.ItemSlot.Value))
+                            carried[i] = null;
+                    changed.CarriedItems = carried;
                     break;
             }
-            return x;
+            return changed;
         }
 
-        /// <summary>
-        /// Первая причина, без которой приказ был бы исполнен. None — ни одна
-        /// поодиночке не решает: решил характер. <paramref name="obeys"/> —
-        /// «исполнил бы приказ в таком положении», считает голосующий.
-        /// </summary>
-        public static Factor Decisive(DecisionContext c, Func<DecisionContext, bool> obeys)
+        private static bool HasRefusalBaseline(DecisionContext context, Func<DecisionContext, bool> obeys)
+            => context != null && context.HasCommand && obeys != null && !obeys(context);
+
+        private static List<Intervention> Available(DecisionContext context, bool inspectItems)
         {
-            if (c == null || obeys == null || !c.HasCommand) return Factor.None;
-
-            foreach (var f in Order)
-                if (Present(c, f) && obeys(Without(c, f))) return f;
-            return Factor.None;
-        }
-
-        /// <summary>
-        /// Круг пар: две причины положения, без которых вместе приказ был бы
-        /// исполнен, а без любой одной — нет. Отказ, который держится на двух
-        /// причинах, — частый в бою: раненый рядом и силы на исходе. Пара
-        /// тоже исправима игроком, только двумя шагами. Порядок — тот же:
-        /// первая пара по порядку причин.
-        /// </summary>
-        public static bool DecisivePair(DecisionContext c, Func<DecisionContext, bool> obeys,
-                                        out Factor first, out Factor second)
-        {
-            first = second = Factor.None;
-            if (c == null || obeys == null || !c.HasCommand) return false;
-
-            for (int i = 0; i < Order.Length; i++)
+            var changes = new List<Intervention>();
+            foreach (var factor in Order)
             {
-                if (!Present(c, Order[i])) continue;
-                var without = Without(c, Order[i]);
-                for (int j = i + 1; j < Order.Length; j++)
+                if (!Present(context, factor)) continue;
+                if (factor != Factor.Temptation || !inspectItems)
                 {
-                    if (!Present(c, Order[j])) continue;
-                    if (!obeys(Without(without, Order[j]))) continue;
-                    first = Order[i];
-                    second = Order[j];
-                    return true;
+                    changes.Add(new Intervention(factor));
+                    continue;
+                }
+
+                int itemCount = 0;
+                for (int i = 0; i < context.CarriedItems.Count; i++)
+                {
+                    if (!HasInfluence(context.CarriedItems[i])) continue;
+                    changes.Add(new Intervention(Factor.Temptation, i));
+                    itemCount++;
+                }
+
+                if (itemCount > 1) changes.Add(new Intervention(Factor.Temptation));
+            }
+            return changes;
+        }
+
+        private static (Intervention first, Intervention second) Find(DecisionContext context,
+            Func<DecisionContext, bool> obeys, bool inspectItems, bool includePairs)
+        {
+            var changes = Available(context, inspectItems);
+            foreach (var change in changes)
+                if (obeys(Without(context, change))) return (change, default);
+            if (!includePairs) return default;
+
+            for (int i = 0; i < changes.Count; i++)
+            {
+                var first = changes[i];
+                var withoutFirst = Without(context, first);
+                for (int j = i + 1; j < changes.Count; j++)
+                {
+                    var second = changes[j];
+                    // The group already includes each individual item.
+                    if (first.Factor == second.Factor && (!first.ItemSlot.HasValue || !second.ItemSlot.HasValue))
+                        continue;
+                    if (obeys(Without(withoutFirst, second))) return (first, second);
                 }
             }
-            return false;
+            return default;
         }
 
-        /// <summary>
-        /// Голоса души, которые стоит проверять во втором круге: те, что могут
-        /// тянуть против приказа. Верность не в списке — она всегда за.
-        /// Свой главный грех — первым: его игрок видит в панели словом.
-        /// </summary>
+        internal static bool WeighFactors(DecisionContext context, Func<DecisionContext, bool> obeys, ref Decision decision)
+        {
+            decision.Weighed = false;
+            decision.Decisive = decision.DecisiveAlso = Factor.None;
+            decision.DecisiveItemSlot = decision.DecisiveAlsoItemSlot = null;
+            decision.DecisiveItemName = decision.DecisiveAlsoItemName = null;
+            decision.DecisiveTrait = decision.DecisiveVoice = null;
+            if (!HasRefusalBaseline(context, obeys)) return false;
+
+            decision.Weighed = true;
+            var (first, second) = Find(context, obeys, inspectItems: true, includePairs: true);
+            decision.Decisive = first.Factor;
+            decision.DecisiveAlso = second.Factor;
+            decision.DecisiveItemSlot = first.ItemSlot;
+            decision.DecisiveAlsoItemSlot = second.ItemSlot;
+            if (first.ItemSlot.HasValue)
+                decision.DecisiveItemName = context.CarriedItems[first.ItemSlot.Value].Name;
+            if (second.ItemSlot.HasValue)
+                decision.DecisiveAlsoItemName = context.CarriedItems[second.ItemSlot.Value].Name;
+            return true;
+        }
+
+        // The benchmark's factor-only API considers equipment as a group.
+        public static Factor Decisive(DecisionContext context, Func<DecisionContext, bool> obeys)
+            => HasRefusalBaseline(context, obeys)
+                ? Find(context, obeys, inspectItems: false, includePairs: false).first.Factor
+                : Factor.None;
+
+        public static bool DecisivePair(DecisionContext context, Func<DecisionContext, bool> obeys,
+            out Factor first, out Factor second)
+        {
+            first = second = Factor.None;
+            if (!HasRefusalBaseline(context, obeys)) return false;
+            var pair = Find(context, obeys, inspectItems: false, includePairs: true);
+            if (pair.second.Factor == Factor.None) return false;
+            first = pair.first.Factor;
+            second = pair.second.Factor;
+            return true;
+        }
+
+        /// <summary>Checks the dominant spectrum first, followed by the other voices.</summary>
         public static IEnumerable<string> Voices(SinType? own)
         {
-            if (own.HasValue) yield return own.Value.ToString();
+            string dominant = own?.ToString();
+            if (Array.IndexOf(VoiceOrder, dominant) >= 0) yield return dominant;
             foreach (var id in VoiceOrder)
-                if (!own.HasValue || id != own.Value.ToString()) yield return id;
+                if (id != dominant) yield return id;
         }
 
         private static readonly string[] VoiceOrder =
         {
             "Greed", "Pride", "Wrath", "Envy", "Lust", "Gluttony", "Sloth",
-            "Patience", "Fear", "Morality", "Memory", "Virtue",
+            "Patience", "Fear", "Loyalty", "Morality", "Memory", "Virtue",
         };
 
         /// <summary>
-        /// Второй круг: первый голос души, без которого приказ был бы
-        /// исполнен. Null — не решает ни один поодиночке: всё разом.
+        /// Returns the first tested voice whose removal changed the choice.
         /// </summary>
         public static string DecisiveVoice(IEnumerable<string> voices, Func<string, bool> obeysWithout)
         {
@@ -222,10 +277,7 @@ namespace Sinbinder.AOS
                     return Loc.T("ему до сих пор не заплатили");
 
                 case Factor.Pocket:     return Loc.T("ему есть что терять — карман не пустой");
-                case Factor.Temptation:
-                    var item = Tempting(c);
-                    return item != null ? Loc.F("{0} тянет его сильнее приказа", Loc.Name(item.Name).ToLowerInvariant())
-                                        : Loc.T("вещь при нём тянет сильнее приказа");
+                case Factor.Temptation: return Loc.T("в расчёте учитывалось снаряжение");
                 case Factor.Loot:       return Loc.T("добыча лежала слишком близко");
                 case Factor.Patrol:     return Loc.T("ходить туда-сюда ему скучно");
                 case Factor.AllyInDanger: return Loc.T("рядом свой был в беде");
@@ -246,16 +298,32 @@ namespace Sinbinder.AOS
             }
         }
 
-        /// <summary>Самая притягательная из вещей при нём. Нет таких — null.</summary>
-        private static InventoryItem Tempting(DecisionContext c)
+        internal static string Describe(Decision decision)
         {
-            InventoryItem best = null;
-            if (c.CarriedItems == null) return null;
-            foreach (var item in c.CarriedItems)
-                if (item != null && !Mathf.Approximately(item.TemptationValue, 0f)
-                    && (best == null || Mathf.Abs(item.TemptationValue) > Mathf.Abs(best.TemptationValue)))
-                    best = item;
-            return best;
+            string first = Describe(decision.Decisive, decision.DecisiveItemName);
+            if (decision.DecisiveAlso == Factor.None) return first;
+            return Loc.F("{0} и {1}", first, Describe(decision.DecisiveAlso, decision.DecisiveAlsoItemName));
+        }
+
+        private static string Describe(Factor factor, string itemName)
+        {
+            switch (factor)
+            {
+                case Factor.Distance:     return Loc.T("при полной слышимости приказа");
+                case Factor.Debt:         return Loc.T("без долга за вылазки");
+                case Factor.Pocket:       return Loc.T("при пустом кармане");
+                case Factor.Temptation:   return string.IsNullOrEmpty(itemName)
+                    ? Loc.T("без влияния снаряжения")
+                    : Loc.F("без влияния предмета «{0}»", Loc.Name(itemName));
+                case Factor.Loot:         return Loc.T("без добычи поблизости");
+                case Factor.Patrol:       return Loc.T("при разовом перемещении вместо патруля");
+                case Factor.AllyInDanger: return Loc.T("без союзника, которому требовалось спасение");
+                case Factor.Wounds:       return Loc.T("при полном здоровье воина");
+                case Factor.Surrounded:   return Loc.T("без окружения");
+                case Factor.Fatigue:      return Loc.T("при полном запасе сил");
+                case Factor.Murderer:     return Loc.T("если бы его убийцы скрылись из виду");
+                default:                  return "";
+            }
         }
     }
 }

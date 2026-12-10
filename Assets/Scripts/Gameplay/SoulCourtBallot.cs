@@ -8,15 +8,20 @@ namespace Sinbinder.Gameplay
     {
         public readonly float Left;
         public readonly float Right;
+        public readonly VoteEvidence LeftEvidence;
+        public readonly VoteEvidence RightEvidence;
         public readonly bool HasOtherWeight;
         public float Net => Right - Left;
         public bool HasPreference => Left != Right;
         public bool HasWeight => Left != 0f || Right != 0f;
 
-        public CourtVote(float left, float right, bool hasOtherWeight = false)
+        public CourtVote(float left, float right, bool hasOtherWeight = false,
+            VoteEvidence leftEvidence = VoteEvidence.None, VoteEvidence rightEvidence = VoteEvidence.None)
         {
             Left = left;
             Right = right;
+            LeftEvidence = leftEvidence;
+            RightEvidence = rightEvidence;
             HasOtherWeight = hasOtherWeight;
         }
     }
@@ -43,11 +48,13 @@ namespace Sinbinder.Gameplay
                 {
                     _votes.TryGetValue(vote.Module, out var current);
                     if (vote.Action == Left)
-                        _votes[vote.Module] = new CourtVote(current.Left + vote.Voice, current.Right, current.HasOtherWeight);
+                        _votes[vote.Module] = new CourtVote(current.Left + vote.Voice, current.Right, current.HasOtherWeight,
+                            current.LeftEvidence | vote.Evidence, current.RightEvidence);
                     else if (vote.Action == Right)
-                        _votes[vote.Module] = new CourtVote(current.Left, current.Right + vote.Voice, current.HasOtherWeight);
+                        _votes[vote.Module] = new CourtVote(current.Left, current.Right + vote.Voice, current.HasOtherWeight,
+                            current.LeftEvidence, current.RightEvidence | vote.Evidence);
                     else if (vote.Voice != 0f)
-                        _votes[vote.Module] = new CourtVote(current.Left, current.Right, true);
+                        _votes[vote.Module] = new CourtVote(current.Left, current.Right, true, current.LeftEvidence, current.RightEvidence);
                 }
 
             float voiceMargin = 0f, reach = 1f;

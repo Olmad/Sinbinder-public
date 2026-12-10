@@ -33,6 +33,8 @@ namespace Sinbinder.AOS
         public bool AllyInDanger;
         public int NearbyLoot;
         public float DangerLevel;
+        // Supplied by the context builder when danger includes a health term.
+        public float? DangerAtFullHealth;
         public bool HasCommand;
         public string CommandType;
         public int UnpaidMissions;

@@ -946,15 +946,7 @@ namespace Sinbinder.Gameplay
                     tag.Text.text = j.Title + "\n" + $"<color=#{Hex(j.ForLeft ? ForOrderTone : AgainstTone)}>{mark}</color>";
                 }
 
-                string words;
-                if (d.Hesitated)
-                    words = Loc.F("Мой голос склоняет весы к «{0}».", option);
-                else
-                {
-                    string stance = j.ForLeft ? Loc.T("Поэтому я — за приказ.")
-                        : independent ? Loc.T("Поэтому я — за свой выбор.") : Loc.T("Поэтому я — против.");
-                    words = Words(j, ballot.Right, c, profile) + " " + stance;
-                }
+                string words = SoulCourtReasons.Reason(j.Vote, ballot.Left, ballot.Right, profile);
                 yield return Line(box, j.Voice, j.Title, words);
                 Play(j, "Idle");
             }
@@ -999,7 +991,7 @@ namespace Sinbinder.Gameplay
             if (weight == null && !independent) weight = Weight(d, voting, ballot.Margin);
             if (weight != null) yield return Line(box, host, verdictTitle, weight);
 
-            string why = Why(profile, d, c);
+            string why = Why(profile, d);
             if (!string.IsNullOrEmpty(why))
                 yield return Line(box, host, verdictTitle, why);
             if (compelledByWhisper)
@@ -1367,61 +1359,6 @@ namespace Sinbinder.Gameplay
             }
         }
 
-        /// <summary>
-        /// Слово судьи — по его голосу и по стороне. Числа нет: сила голоса
-        /// видна огнём, а не цифрой (00-GDD §7: четвёртая ступень заперта).
-        /// </summary>
-        private static string Words(Judge j, ActionType rival, DecisionContext c, DecisionProfile w)
-        {
-            // Причина — из кода его модуля: что в душе и как это тянет сейчас (SoulCourtReasons).
-            string why = SoulCourtReasons.Reason(j.Module, j.Vote.Left, j.Vote.Right, rival, c, w);
-            if (!string.IsNullOrEmpty(why)) return why;
-
-            bool virtue = IsVirtue(j.Module, w);
-            if (j.ForLeft)
-            {
-                switch (j.Module)
-                {
-                    case "Loyalty":  return Loc.T("Владыка велел. Надо идти.");
-                    case "Fear":     return Grammar.Pick(w.Gender, Loc.T("Уходи, пока цел."), Loc.T("Уходи, пока цела."));
-                    case "Patience": return Loc.T("Не сейчас. Их час ещё придёт.");
-                    case "Morality": return Loc.T("Ослушаться — грех.");
-                    case "Sloth":    return virtue ? Loc.T("Велено — сделай.") : Loc.T("Уйти проще, чем драться.");
-                    case "Greed":    return virtue ? Loc.T("Не о себе думай.") : Loc.T("Даром драться? Уходи.");
-                    default:         return Loc.T("Послушай владыку.");
-                }
-            }
-
-            if (rival == ActionType.Attack)
-            {
-                switch (j.Module)
-                {
-                    case "Memory":
-                        return c.KnownMurdererInSight ? Loc.T("Это они нас убили. Я их помню.")
-                                                      : Loc.T("Помню, чем это кончилось.");
-                    case "Wrath":    return virtue ? Loc.T("Стой за своих.") : Loc.T("Бей. Пусть ответят кровью.");
-                    case "Pride":    return virtue ? Loc.T("Не мне решать — но я не уйду.") : Loc.T("Бежать от них? Никогда.");
-                    case "Envy":     return virtue ? Loc.T("Не уйду.") : Loc.T("Они живы, а мы — нет.");
-                    case "Greed":    return virtue ? Loc.T("Не за себя — за правду.") : Loc.T("Своё надо вернуть.");
-                    case "Lust":     return Loc.T("Не уйду, пока они здесь.");
-                    case "Gluttony": return Loc.T("Мало. Хочу ещё.");
-                    case "Fear":     return Loc.T("Спиной к ним не повернусь.");
-                    case "Morality": return Loc.T("Убийц нельзя отпускать.");
-                    case "Virtue":   return Loc.T("Уйдём — они убьют ещё кого-то.");
-                    default:         return Loc.T("Бей!");
-                }
-            }
-
-            switch (rival)
-            {
-                case ActionType.Idle:     return j.Module == "Sloth" && !virtue ? Loc.T("Никуда я не пойду.") : Loc.T("Стой, где стоишь.");
-                case ActionType.Flee:     return Loc.T("Беги!");
-                case ActionType.Loot:     return Loc.T("Сначала добыча.");
-                case ActionType.SaveAlly: return Loc.T("Своих не бросают.");
-                default:                  return Loc.T("Не уходи.");
-            }
-        }
-
         private static bool IsVirtue(string module, DecisionProfile soul)
         {
             switch (module)
@@ -1552,36 +1489,25 @@ namespace Sinbinder.Gameplay
         /// Почему — «от противного»: без чего он поступил бы иначе. Это и есть
         /// довод, что решение — его, а не сцены: убери причину — и приговор другой.
         /// </summary>
-        private static string Why(DecisionProfile w, Decision d, DecisionContext c)
+        private static string Why(DecisionProfile profile, Decision decision)
         {
-            string obeyed = Grammar.Pick(w.Gender, Loc.T("он бы послушался"), Loc.T("она бы послушалась"));
-
-            if (!(d.RefusedCommand || d.Hesitated))
+            if (!(decision.RefusedCommand || decision.Hesitated))
                 return Loc.T("Другая душа на его месте могла решить иначе.");
 
-            if (d.Weighed && d.Decisive != Counterfactual.Factor.None)
-            {
-                string because = Counterfactual.Phrase(d.Decisive, c, w.Sin, w.Gender);
-                if (d.DecisiveAlso != Counterfactual.Factor.None)
-                    because = Loc.F("{0}, и {1}", because,
-                        Counterfactual.Phrase(d.DecisiveAlso, c, w.Sin, w.Gender));
-                return Loc.F("Решило одно: {0}. Не будь этого — {1}.", because, obeyed);
-            }
+            if (decision.Weighed && decision.Decisive != Counterfactual.Factor.None)
+                return Loc.F("По пересчёту {0} выбранное действие совпало бы с приказом.",
+                    Grammar.For(profile.Gender, Counterfactual.Describe(decision)));
 
-            // Особенность — не судья за столом, а правило души; без неё приговор был бы другим.
-            if (d.Weighed && !string.IsNullOrEmpty(d.DecisiveTrait))
-                return Loc.F("Решила его особенность — «{0}»: {1}. Без неё {2}.",
-                    Traits.Title(d.DecisiveTrait, w.Gender),
-                    Grammar.For(w.Gender, Traits.Reason(d.DecisiveTrait)), obeyed);
+            if (decision.Weighed && !string.IsNullOrEmpty(decision.DecisiveTrait))
+                return Loc.F("В пересчёте без особенности «{0}» выбранное действие совпало бы с приказом.",
+                    Traits.Title(decision.DecisiveTrait, profile.Gender));
 
-            if (d.Weighed && !string.IsNullOrEmpty(d.DecisiveVoice))
-                return Loc.F("Решил один голос — {0}. Без него {1}.",
-                    Lower(UI.SelectedUnitPanelUI.RecordedVoiceName(d.DecisiveVoice, w)), obeyed);
+            if (decision.Weighed && !string.IsNullOrEmpty(decision.DecisiveVoice))
+                return Loc.F("В пересчёте без голоса «{0}» выбранное действие совпало бы с приказом.",
+                    UI.SelectedUnitPanelUI.RecordedVoiceName(decision.DecisiveVoice, profile));
 
-            // Absence of a stored counterfactual is NOT evidence of a
-            // collective motive. A fresh analysis would rewrite history.
-            return d.Weighed ? Loc.T("Одной причины нет — так решила вся душа разом.")
-                             : Loc.T("Причина отказа не установлена.");
+            return decision.Hesitated ? Loc.T("Причина колебания осталась неясной.")
+                                      : Loc.T("Причина отказа не установлена.");
         }
 
         private static string Lower(string s)

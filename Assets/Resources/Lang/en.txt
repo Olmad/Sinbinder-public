@@ -17793,3 +17793,93 @@ msgstr "will refuse"
 
 msgid "замешкается"
 msgstr "will hesitate"
+
+msgid "в расчёте учитывалось снаряжение"
+msgstr "the calculation included equipment"
+
+msgid "при полной слышимости приказа"
+msgstr "with the order fully audible"
+
+msgid "без долга за вылазки"
+msgstr "with the expedition wages paid"
+
+msgid "при пустом кармане"
+msgstr "with an empty purse"
+
+msgid "без влияния снаряжения"
+msgstr "without the influence of equipment"
+
+msgid "без влияния предмета «{0}»"
+msgstr "without the influence of “{0}”"
+
+msgid "без добычи поблизости"
+msgstr "without nearby loot"
+
+msgid "при разовом перемещении вместо патруля"
+msgstr "with a one-way move instead of a patrol"
+
+msgid "без союзника, которому требовалось спасение"
+msgstr "with no ally needing rescue"
+
+msgid "при полном здоровье воина"
+msgstr "with the warrior at full health"
+
+msgid "без окружения"
+msgstr "without encirclement"
+
+msgid "при полном запасе сил"
+msgstr "with full strength"
+
+msgid "если бы его убийцы скрылись из виду"
+msgstr "with his killers out of sight"
+
+msgid "По пересчёту {0} выбранное действие совпало бы с приказом."
+msgstr "The calculation shows that {0}, the chosen action would have matched the order."
+
+msgid "по пересчёту {0} действие совпало бы с приказом"
+msgstr "the calculation shows the action would have matched the order {0}"
+
+msgid "В пересчёте без особенности «{0}» выбранное действие совпало бы с приказом."
+msgstr "In the calculation without the trait “{0}”, the chosen action would have matched the order."
+
+msgid "В пересчёте без голоса «{0}» выбранное действие совпало бы с приказом."
+msgstr "In the calculation without the voice of “{0}”, the chosen action would have matched the order."
+
+msgid "Причина колебания осталась неясной."
+msgstr "The reason for the hesitation remains unclear."
+
+msgid "Я поддерживаю вариант «{0}»."
+msgstr "I support the option “{0}”."
+
+msgid "Я возражаю против варианта «{0}»."
+msgstr "I oppose the option “{0}”."
+
+msgid "Я помню его гибель. Его убийца на виду."
+msgstr "I remember his death. His killer is in sight."
+
+msgid "Я помню гибель товарища."
+msgstr "I remember a comrade's death."
+
+msgid "Я помню прежнюю добычу."
+msgstr "I remember loot we found before."
+
+msgid "Попробуйте изменить оба условия"
+msgstr "Try changing both conditions"
+
+msgid "Попробуйте два изменения. {0}. {1}."
+msgstr "Try both changes. {0}. {1}."
+
+msgid "Проверьте влияние снаряжения и попробуйте другой комплект."
+msgstr "Check the effect of the equipment and try a different loadout."
+
+msgid "Проверьте сочетание снаряжения."
+msgstr "Check how the pieces of equipment work together."
+
+msgid "Причина выбора осталась неясной."
+msgstr "The reason for the choice remains unclear."
+
+msgid "Что изменило бы выбор"
+msgstr "What would change the choice"
+
+msgid "снаряжение влияет на выбор"
+msgstr "the equipment influences the choice"

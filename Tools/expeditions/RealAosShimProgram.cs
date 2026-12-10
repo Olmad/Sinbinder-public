@@ -159,6 +159,8 @@ namespace Sinbinder.AOS
     {
         public enum Factor { None }
         public static bool Enabled=>false;
+        internal static bool WeighFactors(DecisionContext context, Func<DecisionContext, bool> obeys, ref Decision decision)
+            => false;
         public static Factor Decisive(DecisionContext ctx,
             Func<DecisionContext,bool> obey)=>Factor.None;
         public static bool DecisivePair(DecisionContext ctx,

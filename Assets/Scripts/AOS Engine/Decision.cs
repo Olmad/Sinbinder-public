@@ -13,13 +13,32 @@ namespace Sinbinder.AOS
         public readonly string Module;
         public readonly ActionType Action;
         public readonly float Voice;
+        internal readonly VoteEvidence Evidence;
 
-        public Vote(string module, ActionType action, float voice)
+        public Vote(string module, ActionType action, float voice) : this(module, action, voice, VoteEvidence.None) { }
+
+        internal Vote(string module, ActionType action, float voice, VoteEvidence evidence)
         {
             Module = module;
             Action = action;
             Voice = voice;
+            Evidence = voice == 0f ? VoteEvidence.None : evidence;
         }
+    }
+
+    [Flags]
+    internal enum VoteEvidence
+    {
+        None = 0,
+        PocketGold = 1 << 0,
+        UnpaidMissions = 1 << 1,
+        RememberedRescue = 1 << 2,
+        RememberedBetrayal = 1 << 3,
+        RememberedMurder = 1 << 4,
+        RememberedAllyDeath = 1 << 5,
+        RememberedLoot = 1 << 6,
+        WrathForAttack = 1 << 7,
+        ImpatienceForAttack = 1 << 8
     }
 
     internal enum ScoreSource { Equipment, Perk, Strategy, CaptureMode }
@@ -66,7 +85,6 @@ namespace Sinbinder.AOS
         public Gender Gender { get; }
         public ShellType Shell { get; }
         public MoralType Moral { get; }
-        public SinType? Sin { get; }
 
         internal DecisionProfile(Warrior warrior, Soul soul = null)
         {
@@ -76,7 +94,6 @@ namespace Sinbinder.AOS
             Gender = warrior.Gender;
             Shell = warrior.Shell;
             Moral = data?.Moral ?? MoralType.Neutral;
-            Sin = data?.Sin;
         }
 
         public float Get(SinType sin) => _spectra != null ? _spectra[(int)sin] : 0f;
@@ -148,6 +165,11 @@ namespace Sinbinder.AOS
         /// без обеих вместе приказ был бы исполнен. None — не пара.
         /// </summary>
         public Counterfactual.Factor DecisiveAlso;
+
+        internal int? DecisiveItemSlot { get; set; }
+        internal int? DecisiveAlsoItemSlot { get; set; }
+        internal string DecisiveItemName { get; set; }
+        internal string DecisiveAlsoItemName { get; set; }
 
         /// <summary>
         /// Голос души, без которого приказ был бы исполнен (второй круг,

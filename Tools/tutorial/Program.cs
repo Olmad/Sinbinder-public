@@ -421,7 +421,7 @@ internal static class Program
         Check(courtSource.Contains("recordedRefusal != d.RefusedCommand)") &&
               courtSource.Contains("d.Weighed = false;") &&
               courtSource.Contains("The original vote and original cause are authoritative.") &&
-              courtSource.Contains("return d.Weighed ? Loc.T("),
+              courtSource.Contains("return decision.Hesitated ? Loc.T(\"Причина колебания осталась неясной.\")"),
             "Court never attributes a stale counterfactual cause to a corrected action verdict");
         Check(courtSource.Contains("\n            verdict = Verdict(d, c);") &&
               courtSource.Contains("var ballot = Compare(w, d, c, originalVotes);") &&
@@ -561,7 +561,7 @@ internal static class Program
         // actual gameplay copy strings, not CI-only duplicates.
         Check(OrderAdvice.Next("Distance").Contains("ближе"), "distance refusal suggests moving closer");
         Check(OrderAdvice.Next("Debt").Contains("долг"), "unpaid wages suggest resolving the debt");
-        Check(OrderAdvice.Next("Temptation").Contains("снаряжение"), "tempting item suggests changing equipment");
+        Check(OrderAdvice.Next("Temptation").Contains("другой комплект"), "equipment influence suggests trying a different loadout");
         // Author 16.11: original wording restored («обезопасьте раненого товарища»).
         Check(OrderAdvice.Next("AllyInDanger").Contains("товарища"), "ally in danger suggests rescue first");
         Check(OrderAdvice.Next("Fatigue").Contains("передышку"), "fatigue suggests a rest or replacement");

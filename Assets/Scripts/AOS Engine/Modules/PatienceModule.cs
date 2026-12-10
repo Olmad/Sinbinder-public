@@ -4,13 +4,20 @@ using Sinbinder.Core;
 
 namespace Sinbinder.AOS.Modules
 {
-    public class PatienceModule : IPersonalityModule
+    public class PatienceModule : IPersonalityModule, IRecordedVote
     {
         public string ModuleID => "Patience";
         public float Weight => 1.2f;
 
         public float Evaluate(Soul soul, DecisionContext context, ActionType action)
+            => Evaluate(soul, context, action, out _);
+
+        float IRecordedVote.Evaluate(Soul soul, DecisionContext context, ActionType action, out VoteEvidence evidence)
+            => Evaluate(soul, context, action, out evidence);
+
+        private float Evaluate(Soul soul, DecisionContext context, ActionType action, out VoteEvidence evidence)
         {
+            evidence = VoteEvidence.None;
             float score = 0f;
             // Терпение — отрицательная половина спектра Гнева, а не отдельная шкала.
             float patience = -soul.Get(SinType.Wrath);
@@ -40,6 +47,7 @@ namespace Sinbinder.AOS.Modules
                 case ActionType.Attack:
                     score -= patience * 0.2f; // Терпеливый не спешит атаковать
                     if (patience > 50f) score -= 15f;
+                    if (score > 0f) evidence = VoteEvidence.ImpatienceForAttack;
                     break;
 
                 case ActionType.Flee:

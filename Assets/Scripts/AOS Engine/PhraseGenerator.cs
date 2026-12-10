@@ -144,25 +144,12 @@ namespace Sinbinder.AOS
 
             string P(string he, string she) => Core.Grammar.Pick(gender, he, she);
 
-            // Объяснение «от противного» (Counterfactual, docs/35-CRITIQUE.md
-            // §3): названа причина, без которой приказ был бы исполнен.
-            // Взвешено, но ни одна поодиночке не решает — решил характер:
-            // ниже, голосом души, без особых правил о дали и кармане и без
-            // строк о положении — пересчёт их уже проверил, и они не решили.
             bool weighed = decision.Weighed;
             if (weighed && decision.Decisive != Counterfactual.Factor.None)
-            {
-                // Даль звучит словами греха — гордеца, лентяя, — только если
-                // шкала на стороне греха. Главный грех — шкала дальше всех
-                // от нуля, знак ему не важен; а смиренного окрик издали
-                // не задевает, и усердный глухим не прикидывается.
-                var own = warrior != null ? warrior.Soul : null;
-                var sin = own != null && own.Get(own.Sin) > 0f ? own.Sin : (SinType?)null;
-                string main = Counterfactual.Phrase(decision.Decisive, context, sin, gender);
-                return decision.DecisiveAlso == Counterfactual.Factor.None
-                    ? main
-                    : Loc.F("{0}, и {1}", main, Counterfactual.Phrase(decision.DecisiveAlso, context, sin, gender));
-            }
+                return Loc.F("по пересчёту {0} действие совпало бы с приказом", Counterfactual.Describe(decision));
+
+            if (weighed && string.IsNullOrEmpty(decision.DecisiveTrait) && string.IsNullOrEmpty(decision.DecisiveVoice))
+                return "";
 
             // Третий круг: решила особенность души (Traits) — её словами, не грехом.
             if (weighed && !string.IsNullOrEmpty(decision.DecisiveTrait))

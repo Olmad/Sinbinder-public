@@ -219,7 +219,7 @@ namespace Sinbinder.AOS
         /// </summary>
         private string Retort(Decision d, DecisionContext c)
         {
-            if (d.Hesitated) return null;
+            if (d.Hesitated || (d.Weighed && d.DecisiveAlso != Counterfactual.Factor.None)) return null;
 
             var gender = _warrior != null ? _warrior.Gender : Gender.Male;
 
@@ -228,7 +228,7 @@ namespace Sinbinder.AOS
                 case Counterfactual.Factor.Distance:     return Loc.T("Не слышно отсюда, владыка!");
                 case Counterfactual.Factor.Debt:         return Loc.T("Сначала заплатите.");
                 case Counterfactual.Factor.Pocket:       return Loc.T("Мне есть что терять.");
-                case Counterfactual.Factor.Temptation:   return Loc.T("Это теперь моё.");
+                case Counterfactual.Factor.Temptation:   return null;
                 case Counterfactual.Factor.Loot:         return Loc.T("Добро само себя не соберёт.");
                 case Counterfactual.Factor.Patrol:       return Loc.T("Опять ходить взад-вперёд?");
                 case Counterfactual.Factor.AllyInDanger: return Loc.T("Своих не брошу!");

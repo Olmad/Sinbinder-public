@@ -23,7 +23,7 @@ namespace Sinbinder.AOS.Modules
     /// — за убитого своего мстит гнев;
     /// — где взял однажды, помнит жадность.
     /// </summary>
-    public class MemoryModule : IPersonalityModule, IMissionModule
+    public class MemoryModule : IPersonalityModule, IMissionModule, IRecordedVote
     {
         public string ModuleID => "Memory";
         public float Weight => 1.5f;
@@ -57,7 +57,14 @@ namespace Sinbinder.AOS.Modules
         }
 
         public float Evaluate(Soul soul, DecisionContext context, ActionType action)
+            => Evaluate(soul, context, action, out _);
+
+        float IRecordedVote.Evaluate(Soul soul, DecisionContext context, ActionType action, out VoteEvidence evidence)
+            => Evaluate(soul, context, action, out evidence);
+
+        private float Evaluate(Soul soul, DecisionContext context, ActionType action, out VoteEvidence evidence)
         {
+            evidence = VoteEvidence.None;
             if (context.RecentMemories == null) return 0f;
 
             float score = 0f;
@@ -66,22 +73,26 @@ namespace Sinbinder.AOS.Modules
                 if (memory == null) continue;
                 // Strength is signed for relationships. Behaviour multipliers decide direction.
                 float strength = Mathf.Abs(memory.Strength);
+                float contribution;
+                VoteEvidence fact;
                 switch (memory.EventType)
                 {
                     // Меня спасли. Привязчивый помнит долг, гордый — что был должен.
                     case "AllySavedMe" when action == ActionType.SaveAlly
                         && OrderIntegrity.SameKnownTarget(context.RescueTargetId, memory.TargetID):
-                        score += strength * _config.MemorySaveAllyStrengthMultiplier
+                        contribution = strength * _config.MemorySaveAllyStrengthMultiplier
                                * Recall(soul.Get(SinType.Lust) * _config.RecallBondShare
                                       - soul.Get(SinType.Pride) * _config.RecallPrideShare);
+                        fact = VoteEvidence.RememberedRescue;
                         break;
 
                     // Меня предали. Обиду держат завистью и гневом.
                     case "AllyBetrayedMe" when action == ActionType.SaveAlly
                         && OrderIntegrity.SameKnownTarget(context.RescueTargetId, memory.TargetID):
-                        score += strength * _config.MemoryBetrayalStrengthMultiplier
+                        contribution = strength * _config.MemoryBetrayalStrengthMultiplier
                                * Recall(soul.Get(SinType.Envy) * _config.RecallGrudgeEnvyShare
                                       + soul.Get(SinType.Wrath) * _config.RecallGrudgeWrathShare);
+                        fact = VoteEvidence.RememberedBetrayal;
                         break;
 
                     // Убили моего. Мстит гнев.
@@ -89,16 +100,21 @@ namespace Sinbinder.AOS.Modules
                     // This affects AOS attack voting, not a scripted Attack(killer) command.
                     case "MurderedMe" when action == ActionType.Attack && context.KnownMurdererInSight:
                     case "EnemyKilledAlly" when action == ActionType.Attack:
-                        score += strength * _config.MemoryKillStrengthMultiplier
+                        contribution = strength * _config.MemoryKillStrengthMultiplier
                                * Recall(soul.Get(SinType.Wrath) * _config.RecallVengeanceShare);
+                        fact = memory.EventType == "MurderedMe" ? VoteEvidence.RememberedMurder : VoteEvidence.RememberedAllyDeath;
                         break;
 
                     // Здесь однажды взял. Помнит жадность.
                     case "FoundLoot" when action == ActionType.Loot:
-                        score += strength * _config.MemoryLootStrengthMultiplier
+                        contribution = strength * _config.MemoryLootStrengthMultiplier
                                * Recall(soul.Get(SinType.Greed) * _config.RecallGreedShare);
+                        fact = VoteEvidence.RememberedLoot;
                         break;
+                    default: continue;
                 }
+                score += contribution;
+                if (contribution != 0f) evidence |= fact;
             }
             return score * Weight;
         }
