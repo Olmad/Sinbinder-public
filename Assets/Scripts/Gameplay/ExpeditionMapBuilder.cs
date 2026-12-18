@@ -333,7 +333,8 @@ namespace Sinbinder.Gameplay
                         local + Vector3.up * 0.85f * s,
                         new Vector3(0.55f*s,1.7f*s,0.3f*s),
                         new Color(0.42f,0.44f,0.43f),p.Yaw);
-                    Wear(slab, "Rock022", 0.6f, 1.2f, Grey(0.78f));
+                    if (Dress(root, slab, "ChapelStele", local, p.Yaw, 1.7f * s, 0f, 0f) == null)
+                        Wear(slab, "Rock022", 0.6f, 1.2f, Grey(0.78f));
                     var mound = Part(root, "Могильный холм", PrimitiveType.Cube,
                         local + new Vector3(0f,0.10f,-0.7f*s),
                         new Vector3(1.3f*s,0.2f,1.6f*s),stone,p.Yaw);
@@ -349,8 +350,11 @@ namespace Sinbinder.Gameplay
                     var body = Part(cart, "Обоз · кузов", PrimitiveType.Cube,
                         local+Vector3.up*1.2f*s,new Vector3(4.4f*s,1.2f*s,2.7f*s),
                         new Color(0.35f,0.21f,0.13f),p.Yaw);
-                    // Доски кузова — того же дерева, что ящики лагеря.
-                    Borrow(body, "Crate");
+                    // У модели уже есть колёса, груз и фонарь. Тела оставляем для
+                    // навигации и CartRoll, в том числе при отсутствии ресурса.
+                    var wagon = Model(cart, "SaltWagon", local, p.Yaw, 2.72f * s, 0f, 0f);
+                    if (wagon != null) body.GetComponent<Renderer>().enabled = false;
+                    else Borrow(body, "Crate");
                     for(int i=0;i<4;i++)
                     {
                         // Место колеса — в осях кузова: без поворота (до 27.11) на повёрнутой
@@ -360,23 +364,30 @@ namespace Sinbinder.Gameplay
                                                    (i%2==0?-1.45f:1.45f)*s),
                             new Vector3(0.66f*s,0.12f*s,0.66f*s),
                             new Color(0.15f,0.12f,0.11f));
+                        if (wagon != null) wheel.GetComponent<Renderer>().enabled = false;
                         wheel.transform.rotation=root.rotation*Quaternion.Euler(90f,p.Yaw,0f);
                     }
-                    // Груз — то, за чем обоз и идёт: ящики и бочка на кузове.
-                    float top = 1.8f * s;
-                    Model(cart, "Crate", local + turn * new Vector3(-1.2f * s, top, 0.35f * s), p.Yaw + 6f, 0f, 1.05f * s, 0f);
-                    Model(cart, "Crate", local + turn * new Vector3(0.1f * s, top, -0.4f * s), p.Yaw - 9f, 0f, 0.95f * s, 0f);
-                    Model(cart, "Barrel", local + turn * new Vector3(1.35f * s, top, 0.3f * s), p.Yaw, 1.05f * s, 0f, 0f);
+                    if (wagon == null)
+                    {
+                        // Груз — то, за чем обоз и идёт: ящики и бочка на кузове.
+                        float top = 1.8f * s;
+                        Model(cart, "Crate", local + turn * new Vector3(-1.2f * s, top, 0.35f * s), p.Yaw + 6f, 0f, 1.05f * s, 0f);
+                        Model(cart, "Crate", local + turn * new Vector3(0.1f * s, top, -0.4f * s), p.Yaw - 9f, 0f, 0.95f * s, 0f);
+                        Model(cart, "Barrel", local + turn * new Vector3(1.35f * s, top, 0.3f * s), p.Yaw, 1.05f * s, 0f, 0f);
+                    }
                     // Фонарь на передке: обоз идёт ночью («Почему едете ночью?»), и ночью
                     // от первого лица его видно издалека, а не только в пятнадцати шагах.
                     var lantern = new GameObject("Фонарь обоза");
                     lantern.transform.SetParent(cart, false);
-                    lantern.transform.localPosition = local + turn * new Vector3(2.3f * s, 2.4f * s, 0f);
+                    var anchor = wagon != null ? wagon.transform.Find("LampAnchor") : null;
+                    if (anchor != null) lantern.transform.position = anchor.position;
+                    else lantern.transform.localPosition = local + turn * new Vector3(2.3f * s, 2.4f * s, 0f);
                     var glow = lantern.AddComponent<Light>();
                     glow.type = LightType.Point;
                     glow.range = 11f;
                     glow.intensity = 2.2f;
                     glow.color = new Color(1f, 0.68f, 0.36f);
+                    if (wagon != null) break; // Медовое стекло светится в самом материале.
                     var flame = Part(cart, "Огонь фонаря", PrimitiveType.Sphere,
                         lantern.transform.localPosition, Vector3.one * 0.22f, new Color(1f, 0.62f, 0.25f));
                     Object.Destroy(flame.GetComponent<Collider>());
@@ -401,7 +412,8 @@ namespace Sinbinder.Gameplay
                     var column = Part(root,"Разбитая колонна",PrimitiveType.Cylinder,
                         local+Vector3.up*1.9f*s,
                         new Vector3(0.62f*s,1.9f*s,0.62f*s),stone);
-                    Wear(column, "Rock022", 1f, 1.6f * s, Grey(0.75f));
+                    if (Dress(root, column, "ChapelColumn", local, n * 137.5f, 3.8f * s, 0f, 0f) == null)
+                        Wear(column, "Rock022", 1f, 1.6f * s, Grey(0.75f));
                     break;
                 }
                 case ExpeditionPropKind.Wall:
@@ -418,7 +430,8 @@ namespace Sinbinder.Gameplay
                         local+Vector3.up*1f*s,
                         new Vector3(3.5f*s,2f*s,2f*s),
                         new Color(0.47f,0.47f,0.44f));
-                    Wear(altar, "Rock022", 1.2f, 0.7f, Grey(0.86f));
+                    if (Dress(root, altar, "ChapelAltar", local, p.Yaw, 2f * s, 0f, 0f) == null)
+                        Wear(altar, "Rock022", 1.2f, 0.7f, Grey(0.86f));
                     break;
                 }
                 case ExpeditionPropKind.Torch:

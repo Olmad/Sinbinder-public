@@ -19,6 +19,69 @@ namespace Sinbinder.CloudSmoke
             "Assets/Scenes/Tug/Multiplayer_Test.unity"
         };
 
+        [TestCase("ChapelStele", .66f, 1.70f, .42f)]
+        [TestCase("ChapelColumn", .78f, 3.73f, .78f)]
+        [TestCase("ChapelAltar", 3.50f, 2f, 2f)]
+        public void ChapelModelsAreVisualOnly(string prop, float width, float height, float depth)
+        {
+            var prefab = Resources.Load<GameObject>("Props/" + prop);
+            Assert.IsNotNull(prefab);
+            var model = UnityEngine.Object.Instantiate(prefab);
+            try
+            {
+                Assert.Zero(model.GetComponentsInChildren<Collider>(true).Length);
+                var renderer = model.GetComponentInChildren<MeshRenderer>();
+                Assert.IsNotNull(renderer);
+                var size = renderer.bounds.size;
+                Assert.That(size.y, Is.GreaterThan(0f));
+                Assert.That(size.x / size.y, Is.EqualTo(width / height).Within(.02f));
+                Assert.That(size.z / size.y, Is.EqualTo(depth / height).Within(.02f));
+                CollectionAssert.AreEquivalent(
+                    new[] { "ChapelStone", "ChapelBasalt", "ChapelBronze" },
+                    Array.ConvertAll(renderer.sharedMaterials, m => m.name));
+                foreach (var m in renderer.sharedMaterials)
+                    Assert.AreEqual("Assets/Materials/" + m.name + ".mat", AssetDatabase.GetAssetPath(m));
+            }
+            finally { UnityEngine.Object.DestroyImmediate(model); }
+        }
+
+        [Test]
+        public void SaltWagonImportsWithCargoPaletteAndLamp()
+        {
+            var prefab = Resources.Load<GameObject>("Props/SaltWagon");
+            Assert.IsNotNull(prefab);
+            var wagon = UnityEngine.Object.Instantiate(prefab);
+            try
+            {
+                var meshes = wagon.GetComponentsInChildren<MeshFilter>(true);
+                Assert.AreEqual(1, meshes.Length);
+                var mesh = meshes[0].sharedMesh;
+                Assert.AreEqual(1, mesh.subMeshCount);
+                Assert.AreEqual(12120 * 3, mesh.GetIndexCount(0));
+                Assert.Zero(wagon.GetComponentsInChildren<Collider>(true).Length);
+                var renderer = meshes[0].GetComponent<MeshRenderer>();
+                var size = renderer.bounds.size;
+                Assert.That(size.y, Is.GreaterThan(0f));
+                Assert.That(size.x / size.y, Is.EqualTo(6.43f / 2.72f).Within(.02f));
+                Assert.That(size.z / size.y, Is.EqualTo(2.94f / 2.72f).Within(.02f));
+                var anchor = wagon.transform.Find("LampAnchor");
+                Assert.IsNotNull(anchor);
+                Assert.IsTrue(renderer.bounds.Contains(anchor.position));
+                var mat = renderer.sharedMaterial;
+                Assert.AreEqual("Assets/Materials/SaltWagon.mat", AssetDatabase.GetAssetPath(mat));
+                foreach (string key in new[] { "_BaseMap", "_MetallicGlossMap", "_EmissionMap" })
+                {
+                    var palette = mat.GetTexture(key);
+                    Assert.IsNotNull(palette, key);
+                    Assert.AreEqual(8, palette.width);
+                    Assert.AreEqual(4, palette.height);
+                    Assert.AreEqual(FilterMode.Point, palette.filterMode);
+                    Assert.AreEqual(1, palette.mipmapCount);
+                }
+            }
+            finally { UnityEngine.Object.DestroyImmediate(wagon); }
+        }
+
         [Test]
         public void ExpectedEditorVersionIsUsed()
         {
