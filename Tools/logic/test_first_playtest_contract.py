@@ -23,6 +23,23 @@ class FirstPlaytestContract(unittest.TestCase):
         self.assertIn("Gameplay.DreamTutorialDirector.Instance == null", source)
         self.assertIn("if (Ordered) { Hide(); return; }", source)
 
+    def test_camp_command_hint_remembers_movement_after_switching_to_tactical_view(self):
+        command = read("Assets/Scripts/UI/CommandHintUI.cs")
+        movement = read("Assets/Scripts/UI/MovementHintUI.cs")
+        update = command.split("void Update()", 1)[1].split("private static bool FirstPerson()", 1)[0]
+        gate = "if (!MovementHintUI.Shown && !MovementHintUI.HasMoved) return;"
+        self.assertIn(gate, update)
+        self.assertLess(update.index("if (!fit) return;"), update.index(gate))
+        self.assertLess(update.index(gate), update.index("_waited += Time.deltaTime;"))
+        self.assertNotIn("walk.Walking", command)
+        moved = movement.split("if (went >= _moved)", 1)[1].split("// Пошёл", 1)[0]
+        for condition in ("_eye == player.transform", "!Gameplay.OpeningReveal.Busy",
+                          "Gameplay.DreamTutorialDirector.Instance == null", "Letterbox.Instance.Covering"):
+            self.assertIn(condition, moved)
+        self.assertIn("HasMoved = true;", moved)
+        reset = movement.split("public static void Forget()", 1)[1].split("private Transform", 1)[0]
+        self.assertIn("HasMoved = false;", reset)
+
     def test_fallback_is_recorded_before_issuing_not_after_a_possible_callback(self):
         source = read("Assets/Scripts/Gameplay/DreamTutorialDirector.cs")
         warrior = read("Assets/Scripts/Gameplay/Warrior.cs")
@@ -46,6 +63,52 @@ class FirstPlaytestContract(unittest.TestCase):
                 self.assertRegex(source, expected)
         self.assertEqual(source.count('TraceFirstFive("court_order_detected route='), 2)
         self.assertIn('TraceFirstFive("first_verdict action="', source)
+
+    def test_fallen_ring_and_task_agree_on_collect_select_and_raise(self):
+        source = read("Assets/Scripts/Gameplay/DreamTutorialDirector.cs")
+        self.assertIn("words) FallenPrompt()", source)
+        prompt = source.split("words) FallenPrompt()", 1)[1].split("words) JarsPrompt()", 1)[0]
+        self.assertRegex(prompt, r'if \(FindJar\(\) < 0\)\s+return \(Loc.T\("[^"]+"\), "E",')
+        self.assertRegex(prompt, r'if \(HeldJar\(\) < 0\)\s+return \(Loc.T\("[^"]+"\), "J",')
+        self.assertRegex(prompt, r'return \(Loc.T\("Верните душу в тело \(R\)"\), "R",')
+        self.assertIn("var prompt = FallenPrompt(); return (prompt.key, prompt.words);", source)
+        self.assertIn("_stage == Stage.Fallen ? FallenPrompt() : JarsPrompt()", source)
+
+    def test_shrine_prompt_tracks_current_jar_selection_not_a_previous_step(self):
+        source = read("Assets/Scripts/Gameplay/DreamTutorialDirector.cs")
+        self.assertIn("words) JarsPrompt()", source)
+        prompt = source.split("words) JarsPrompt()", 1)[1].split("words) SealPrompt()", 1)[0]
+        self.assertIn('Loc.T("Подойдите к камню с банками"), null, null', prompt)
+        self.assertRegex(prompt, r'if \(Satchel.Selected != _jarIndex\)\s+return \(Loc.T\("[^"]+"\), "J",')
+        self.assertRegex(prompt, r'return \(Loc.T\("Возьмите банку в руку \(R\)"\), "R",')
+        self.assertNotIn("(E, J, R)", source)
+        en = read("Assets/Resources/Lang/en.txt")
+        for line in ("Подойдите к камню с банками", "Выберите найденную банку (J)",
+                     "Возьмите банку в руку (R)", "Выберите банку с нужной душой в суме."):
+            self.assertEqual(1, en.count('msgid "' + line + '"'))
+
+    def test_gate_key_and_marker_follow_the_same_reach_as_the_action(self):
+        source = read("Assets/Scripts/Gameplay/DreamTutorialDirector.cs")
+        self.assertIn("private static bool InGateReach(Vector3 at)", source)
+        self.assertIn("DreamRoad.NearGate(at) || OnSeal(at, DreamRoad.LordSealAt)", source)
+        self.assertIn("if (!InGateReach(_hero.transform.position)) break;", source)
+        prompt = source.split("words) SealPrompt()", 1)[1].split("string SealNeedLine(", 1)[0]
+        self.assertRegex(prompt, r'(?s)if \(_sealsOpen\).*?InGateReach\(_hero.transform.position\).*?'
+                                  r'"F".*?Loc.T\("Подойдите к воротам склепа"\), null, null')
+        marker = source.split("private void PlaceNow()", 1)[1].split("private void Place(", 1)[0]
+        self.assertRegex(marker, r'(?s)case Stage.Return:.*?_sealsOpen\s*\? InGateReach\(')
+        self.assertIn("_sealsOpen ? 0f : 6f", marker)
+
+    def test_fallen_guard_fallback_does_not_show_an_out_of_range_key(self):
+        source = read("Assets/Scripts/Gameplay/DreamTutorialDirector.cs")
+        prompt = source.split("words) SealPrompt()", 1)[1].split("string SealNeedLine(", 1)[0]
+        self.assertIn("bool nearGuard = NearFallen(_hero.transform.position) != null;", prompt)
+        self.assertRegex(prompt, r'(?s)if \(_raiseOffered && !AnyRaisedAlive\(\).*?return nearGuard'
+                                  r'.*?"E".*?Loc.T\("Подойдите к павшему стражу"\), null, null')
+        self.assertIn("var near = NearFallen(me);", source)
+        en = read("Assets/Resources/Lang/en.txt")
+        self.assertIn('msgstr "Approach the crypt gate"', en)
+        self.assertIn('msgstr "Approach a fallen guard"', en)
 
 
 if __name__ == "__main__":

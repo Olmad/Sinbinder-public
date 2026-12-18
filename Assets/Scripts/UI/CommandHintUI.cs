@@ -91,27 +91,14 @@ namespace Sinbinder.UI
             if (_showing) { if (fit) Plate(); else Gameplay.Lesson.Unhint(this); }
             if (!fit) return;
 
-            // Пока не пошёл — молчим: первый урок ещё не сдан.
-            if (!MovementHintUI.Shown && !Walking()) return;
+            // A brief walk still counts after stopping and returning to the tactical view.
+            // Start the command hint timer only while that view is eligible.
+            if (!MovementHintUI.Shown && !MovementHintUI.HasMoved) return;
 
             _waited += Time.deltaTime;
             if (_waited < _afterSeconds) return;
 
             Show();
-        }
-
-        /// <summary>
-        /// Идёт ли Греховод прямо сейчас. Нужно на случай, когда игрок
-        /// пошёл сам, не дождавшись первой подсказки: тогда она никогда
-        /// не показывалась, и ждать её было бы вечно.
-        /// </summary>
-        private bool Walking()
-        {
-            var player = Gameplay.SinbinderPlayer.Instance;
-            if (player == null) return false;
-
-            var walk = player.GetComponent<Gameplay.PlayerWalk>();
-            return walk != null && walk.Walking;
         }
 
         private static bool FirstPerson()

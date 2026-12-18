@@ -335,7 +335,9 @@ namespace Sinbinder.Gameplay
             {
                 case Stage.Rebind:
                     shown = Lesson.Guide(_woundedAt,
-                        () => ("R", Loc.T("Подойдите к телу и нажмите R — душа вернётся в оболочку.")
+                        () => FindJar() >= 0 && HeldJar() < 0
+                            ? ("J", Loc.T("Выберите банку с нужной душой в суме."))
+                            : ("R", Loc.T("Верните душу в тело.")
                                   + "\n" + Loc.T("Поднятый встанет вашим воином.")),
                         () => _stage != Stage.Rebind);
                     break;
@@ -366,9 +368,7 @@ namespace Sinbinder.Gameplay
                 case Stage.Fallen:
                     if (_lateBody == null) return;
                     shown = Lesson.Guide(_lateAt,
-                        () => FindJar() < 0
-                            ? ("E", Loc.T("Душа угасает у тела. Подойдите и нажмите E — заберите её в банку."))
-                            : ("R", Loc.T("Теперь R у тела — душа вернётся в оболочку.")),
+                        () => { var prompt = FallenPrompt(); return (prompt.key, prompt.words); },
                         () => _stage != Stage.Fallen);
                     break;
                 default:
@@ -1040,7 +1040,7 @@ namespace Sinbinder.Gameplay
                 case Stage.Return:
                     Seals();
                     if (!_sealsOpen) break;
-                    if (!DreamRoad.NearGate(_hero.transform.position) && !OnSeal(_hero.transform.position, DreamRoad.LordSealAt)) break;
+                    if (!InGateReach(_hero.transform.position)) break;
                     if (Pressed(Sinbinder.Core.Controls.Key(Sinbinder.Core.Act.Interact))) StartCoroutine(Crypt());
                     break;
             }
@@ -1125,7 +1125,7 @@ namespace Sinbinder.Gameplay
         private void TryRebind()
         {
             int jar = HeldJar();
-            if (jar < 0 && FindJar() >= 0) { Log(Loc.N("Возьмите банку с душой в руку (J)")); return; }
+            if (jar < 0 && FindJar() >= 0) { Log(Loc.N("Выберите банку с нужной душой (J).")); return; }
             var soul = jar >= 0 ? Satchel.At(jar).Soul : _fallbackSoul;
             if (soul == null) { Log(Loc.N("Сначала забери душу в банку.")); return; }
             // A tutorial reanimation is a local, explicit shortcut to Raising.Rise,
@@ -1556,7 +1556,7 @@ namespace Sinbinder.Gameplay
         private void Reraise()
         {
             int jar = HeldJar();
-            if (jar < 0 && FindJar() >= 0) { Log(Loc.N("Возьмите банку с душой в руку (J)")); return; }
+            if (jar < 0 && FindJar() >= 0) { Log(Loc.N("Выберите банку с нужной душой (J).")); return; }
             if (jar < 0) { Log(Loc.N("Сначала заберите душу в банку — E у тела.")); return; }
             var face = Flat(_hero.transform.position - _lateAt);
             if (face.sqrMagnitude < 0.01f) face = Vector3.forward;
@@ -1785,6 +1785,14 @@ namespace Sinbinder.Gameplay
                 else Lesson.Unhint(this);
                 return;
             }
+            if (!quiet && (_stage == Stage.Fallen || _stage == Stage.Jars))
+            {
+                var prompt = _stage == Stage.Fallen ? FallenPrompt() : JarsPrompt();
+                UI.TaskList.Step(prompt.task);
+                if (prompt.key != null) Lesson.Hint(this, prompt.key, prompt.words);
+                else Lesson.Unhint(this);
+                return;
+            }
             if (!quiet && RoleRecoveryHint() is { } recovery)
             {
                 UI.TaskList.Step(recovery.words);
@@ -1851,8 +1859,12 @@ namespace Sinbinder.Gameplay
                     break;
                 case Stage.Jars: Place(Loc.T("Камень с банками"), DreamRoad.ShrineAt, 1.5f, 2.5f); break;
                 case Stage.Return:
-                    if (_hero != null && DreamRoad.OnSquare(_hero.transform.position)) UI.TaskList.Place(null, null);
-                    else Place(Loc.T("Ворота склепа"), new Vector3(0f, 0f, DreamRoad.GateZ), 3.5f, 6f);
+                    if (_hero != null && (_sealsOpen
+                        ? InGateReach(_hero.transform.position)
+                        : DreamRoad.OnSquare(_hero.transform.position)))
+                        UI.TaskList.Place(null, null);
+                    else
+                        Place(Loc.T("Ворота склепа"), new Vector3(0f, 0f, DreamRoad.GateZ), 3.5f, _sealsOpen ? 0f : 6f);
                     break;
                 default: UI.TaskList.Place(null, null); break;
             }
@@ -1887,10 +1899,8 @@ namespace Sinbinder.Gameplay
                 case Stage.Bridge: case Stage.Deciding:
                     return _chaseCourt ? Loc.T("Прикажите догнать убийц (ПКМ по убийце)") : Loc.T("Прикажите опустить мост (ПКМ по рычагу)");
                 case Stage.Battle: return DreamRoad.BridgeRaised ? Loc.T("Обойдите реку лесом — к засаде") : Loc.T("Отбейтесь от убийц");
-                case Stage.Fallen: return FindJar() < 0 ? Loc.T("Заберите душу павшего (E)") : HeldJar() < 0 ? Loc.T("Возьмите банку с душой в руку (J)") : Loc.T("Верните душу в тело (R)");
                 case Stage.Retest: return Loc.T("Тот же приказ — без убийц (ПКМ по рычагу)");
                 case Stage.Whisper: return Loc.T("Шепните греху поднятого (Z)");
-                case Stage.Jars: return Loc.T("Возьмите банку с камня у колонн (E, J, R)");
                 default: return null;
             }
         }
@@ -1903,23 +1913,46 @@ namespace Sinbinder.Gameplay
                 case Stage.Approach: return Loc.T("ПКМ");
                 case Stage.Harvest: return "E";
                 case Stage.Rebind: return "R";
-                case Stage.Fallen: return FindJar() < 0 ? "E" : HeldJar() < 0 ? "J" : "R";
                 case Stage.FirstPerson: return "Tab";
                 case Stage.WarriorMode: return "V";
                 case Stage.DrawWeapon: return "B";
                 case Stage.Practice: return Loc.T("ЛКМ");
                 case Stage.Bridge: return Loc.T("ПКМ");
                 case Stage.Whisper: return "Z";
-                case Stage.Jars:
-                    if (_jarIndex < 0) return _atShrine ? "E" : null;
-                    return Satchel.Selected != _jarIndex ? "J" : "R";
                 default: return null;
             }
         }
 
+        private (string task, string key, string words) FallenPrompt()
+        {
+            if (FindJar() < 0)
+                return (Loc.T("Заберите душу павшего (E)"), "E", Loc.T("Душа угасает. Заберите её в банку."));
+            if (HeldJar() < 0)
+                return (Loc.T("Выберите банку с нужной душой (J)."), "J", Loc.T("Выберите банку с нужной душой в суме."));
+            return (Loc.T("Верните душу в тело (R)"), "R", Loc.T("Верните душу в тело."));
+        }
+
+        private (string task, string key, string words) JarsPrompt()
+        {
+            if (_jarIndex < 0)
+                return _hero != null && DreamRoad.NearShrine(_hero.transform.position)
+                    ? (Loc.T("Заберите банку с камня (E)"), "E", Loc.T("На камне стоит банка с душой. Заберите её в суму."))
+                    : (Loc.T("Подойдите к камню с банками"), null, null);
+            if (Satchel.Selected != _jarIndex)
+                return (Loc.T("Выберите найденную банку (J)"), "J", Loc.T("Банка в суме. Выберите её."));
+            return (Loc.T("Возьмите банку в руку (R)"), "R", Loc.T("Возьмите банку в руку, чтобы отнести душу в склеп."));
+        }
+
+        // The prompt and interaction must agree on both valid gate positions.
+        private static bool InGateReach(Vector3 at)
+            => DreamRoad.NearGate(at) || OnSeal(at, DreamRoad.LordSealAt);
+
         private (string task, string key, string words) SealPrompt()
         {
-            if (_sealsOpen) return (Loc.T("Откройте ворота склепа (F)"), "F", Loc.T(_line));
+            if (_sealsOpen)
+                return _hero != null && InGateReach(_hero.transform.position)
+                    ? (Loc.T("Откройте ворота склепа (F)"), "F", Loc.T(_line))
+                    : (Loc.T("Подойдите к воротам склепа"), null, null);
             if (!_sealsAsked || _hero == null || !DreamRoad.OnSquare(_hero.transform.position))
             {
                 string approach = Loc.T("Идите к воротам склепа");
@@ -1932,10 +1965,13 @@ namespace Sinbinder.Gameplay
                 ? Loc.T("Зажгите пять печатей: венец — ваша, четыре — для воинов")
                 : Loc.F("Горят печати: {0} из 5", lit);
 
+            bool nearGuard = NearFallen(_hero.transform.position) != null;
             if (_raiseOffered && !AnyRaisedAlive() && _fallen.Count > 0)
-                return (Loc.T("Поднимите павшего стража (E)"), "E", Loc.T(_line));
-            if (NearFallen(_hero.transform.position) != null)
-                return (task, "E", Loc.T("Рядом павший страж. Нажмите E, чтобы поднять его."));
+                return nearGuard
+                    ? (Loc.T("Поднимите павшего стража (E)"), "E", Loc.T("Рядом павший страж. Поднимите его."))
+                    : (Loc.T("Подойдите к павшему стражу"), null, null);
+            if (nearGuard)
+                return (task, "E", Loc.T("Рядом павший страж. Поднимите его."));
 
             // У тёмной печати — кого она ждёт (§5: «при подходе можно узнать требуемый тип, но не
             // правильного воина»). Имён здесь нет нарочно: кто гневный и кто чей брат — узнаёт игрок.
