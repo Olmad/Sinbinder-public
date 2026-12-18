@@ -243,10 +243,13 @@ internal static class Program
             "camp invitation is scoped before view transitions and removed on return to first person");
         string commandHintUI = System.IO.File.ReadAllText("Assets/Scripts/UI/CommandHintUI.cs");
         string hintLang = System.IO.File.ReadAllText("Assets/Resources/Lang/en.txt");
-        // 25.11: the authored hint stays until the author decides (bot rewrite «ЛКМ… приказ двигаться» listed for him).
-        Check(commandHintUI.Contains("Щёлкните по воину, затем правой кнопкой по земле — он пойдёт туда.") &&
-              hintLang.Contains("Click a warrior, then right-click the ground — he'll go there."),
-            "command hint exists in RU and EN");
+        // The first command teaches an input, not an outcome AOS might refuse.
+        const string campOrderRu = "Выберите воина и нажмите ПКМ по земле, чтобы приказать идти. Воин может отказаться.";
+        const string campOrderEn = "Click a warrior, then right-click the ground to order a move. The warrior may refuse.";
+        Check(commandHintUI.Contains("Loc.N(\"" + campOrderRu + "\")") &&
+              hintLang.Replace("\r\n", "\n").Contains("msgid \"" + campOrderRu + "\"\nmsgstr \"" + campOrderEn + "\"") &&
+              !commandHintUI.Contains("он пойдёт туда."),
+            "camp command hint teaches the controls in RU and EN without promising obedience");
 
         // AOS can legitimately be silent due to a broken scene or missing
         // component. Retest must try the real vote once then recover with a

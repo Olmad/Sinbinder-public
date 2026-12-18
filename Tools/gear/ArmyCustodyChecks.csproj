@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <Nullable>disable</Nullable>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="ArmyCustodyChecks.cs" />
+    <Compile Include="../../Assets/Scripts/Inventory/InventoryItem.cs" Link="InventoryItem.cs" />
+    <Compile Include="../../Assets/Scripts/Inventory/StorageItem.cs" Link="StorageItem.cs" />
+    <Compile Include="../../Assets/Scripts/Inventory/PlayerInventory.cs" Link="PlayerInventory.cs" />
+    <Compile Include="../../Assets/Scripts/Core/Soul/SinType.cs" Link="SinType.cs" />
+  </ItemGroup>
+</Project>

@@ -15,6 +15,13 @@
     <Compile Include="../../Assets/Scripts/AOS Engine/WitnessGrief.cs" Link="WitnessGrief.cs" />
     <Compile Include="SoulDescriptionChecks.cs" />
     <Compile Include="SoulKinChecks.cs" />
+    <Compile Include="KnownDreamKinChecks.cs" />
+    <Compile Include="KnownRosterPageChecks.cs" />
+    <Compile Include="ArmyOverviewChecks.cs" />
+    <Compile Include="../../Assets/Scripts/Core/ArmyOverviewReadout.cs" Link="ArmyOverviewReadout.cs" />
+    <Compile Include="../../Assets/Scripts/Gameplay/ExpeditionReplayData.cs" Link="ExpeditionReplayData.cs" />
+    <Compile Include="../../Assets/Scripts/Core/KnownRosterPage.cs" Link="KnownRosterPage.cs" />
+    <Compile Include="../../Assets/Scripts/Core/KnownDreamKin.cs" Link="KnownDreamKin.cs" />
     <Compile Include="RosterBiographyChecks.cs" />
     <Compile Include="RosterSpectraChecks.cs" />
     <Compile Include="SoulHarvestCustodyChecks.cs" />

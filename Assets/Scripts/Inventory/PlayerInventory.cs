@@ -76,14 +76,17 @@ namespace Sinbinder.Inventory
         /// </summary>
         internal bool TryExchangeGear(InventoryItem fromBag, InventoryItem toBag, System.Func<bool> changeWearer)
         {
+            if (changeWearer == null || (fromBag == null && toBag == null) || fromBag?.Type == ItemType.Gold)
+                return false;
             int index = fromBag == null ? -1 : _items.IndexOf(fromBag);
             if (fromBag != null && index < 0) return false;
             if (toBag != null && (toBag.Type == ItemType.Gold || HasMatchingItem(toBag) ||
                 (index < 0 && _items.Count >= _maxSlots))) return false;
 
             if (!changeWearer()) return false;
-            if (index >= 0) _items.RemoveAt(index);
-            if (toBag != null) _items.Add(toBag);
+            if (index < 0) _items.Add(toBag);
+            else if (toBag == null) _items.RemoveAt(index);
+            else _items[index] = toBag;
             return true;
         }
 

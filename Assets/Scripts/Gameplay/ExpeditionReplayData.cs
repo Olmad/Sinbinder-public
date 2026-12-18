@@ -39,12 +39,63 @@ namespace Sinbinder.Gameplay
         public float TargetHealthAfter;
     }
 
+    public enum RecordedExpeditionReturn { Unknown, Returned, DidNotReturn }
+
+    /// <summary>Evidence captured from the real roster on dispatch, not simulated actor IDs.</summary>
+    [Serializable]
+    public sealed class RecordedExpeditionMember
+    {
+        public string RosterName;
+        public string DisplayName;
+        public string Title;
+        public string PersonId;
+        public bool IsLeader;
+        public RecordedExpeditionReturn Outcome;
+
+        public static List<RecordedExpeditionMember> Copy(IEnumerable<RecordedExpeditionMember> source)
+        {
+            var result = new List<RecordedExpeditionMember>();
+            if (source == null) return result;
+            foreach (var entry in source)
+            {
+                if (entry == null || string.IsNullOrWhiteSpace(entry.RosterName)) continue;
+                result.Add(new RecordedExpeditionMember
+                {
+                    RosterName = entry.RosterName,
+                    DisplayName = entry.DisplayName ?? "",
+                    Title = entry.Title ?? "",
+                    PersonId = entry.PersonId ?? "",
+                    IsLeader = entry.IsLeader,
+                    Outcome = entry.Outcome
+                });
+            }
+            return result;
+        }
+    }
+
     [Serializable]
     public sealed class ExpeditionReplayData
     {
         public string MissionName;
         public string Leader;
         public List<string> Squad = new List<string>();
+        public string MissionKey;
+        // Old saves did not record a roster identity. Never infer one from Squad/Actor strings.
+        public List<RecordedExpeditionMember> Crew = new List<RecordedExpeditionMember>();
+
+        public RecordedExpeditionMember CrewMember(string personId)
+        {
+            if (string.IsNullOrWhiteSpace(personId) || Crew == null) return null;
+            RecordedExpeditionMember found = null;
+            foreach (var entry in Crew)
+            {
+                if (entry == null || !string.Equals(entry.PersonId, personId, StringComparison.Ordinal))
+                    continue;
+                if (found != null) return null; // ambiguous evidence
+                found = entry;
+            }
+            return found;
+        }
         public List<ExpeditionReplayFrame> Frames =
             new List<ExpeditionReplayFrame>();
 
@@ -89,7 +140,7 @@ namespace Sinbinder.Gameplay
 
         public bool HasCompleteRoute =>
             Frames != null && Frames.Count >= 3 &&
-            Frames[0].Kind == ExpeditionReplayKind.Departure &&
-            Frames[Frames.Count - 1].Kind == ExpeditionReplayKind.Return;
+            Frames[0]?.Kind == ExpeditionReplayKind.Departure &&
+            Frames[Frames.Count - 1]?.Kind == ExpeditionReplayKind.Return;
     }
 }

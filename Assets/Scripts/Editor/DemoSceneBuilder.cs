@@ -602,7 +602,7 @@ namespace Sinbinder.Utilets
                 plinth.transform.localPosition = new Vector3(i * 3f - 1.5f, 0.5f, 0f);
                 plinth.transform.localScale = new Vector3(1.1f, 1f, 1.1f);
 
-                plinth.AddComponent<Sinbinder.Crypt.UpgradeSocket>().SetEmpty();
+                plinth.AddComponent<Sinbinder.Crypt.UpgradeSocket>();
 
                 Plate(plinth.transform, Sinbinder.Core.Loc.N("Пустое гнездо"), 1.6f);
             }

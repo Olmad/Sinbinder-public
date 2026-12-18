@@ -1,5 +1,6 @@
 // Перевод: текст через Loc
 using Sinbinder.Core;
+using UnityEngine.SceneManagement;
 namespace Sinbinder.Crypt
 {
     /// <summary>Что можно поставить в склепе.</summary>
@@ -47,10 +48,24 @@ namespace Sinbinder.Crypt
     /// </summary>
     public static class CryptUpgrades
     {
-        private static readonly bool[] _installed = new bool[3];
-        private static readonly bool[] _brought = new bool[3];
-
         public const int Limit = 3;
+        public const string LaboratoryScene = "Crypt_Test";
+
+        private sealed class State
+        {
+            internal readonly bool[] Installed = new bool[Limit];
+            internal readonly bool[] Delivered = new bool[Limit];
+            // 0 is empty; otherwise the saved value is (int)Upgrade + 1.
+            // Using a nonzero ID makes absent/short old saves unambiguous.
+            internal readonly int[] Sockets = new int[Limit];
+        }
+
+        private static State _campaign = new State();
+        private static State _lab = new State();
+        public static bool InLaboratory => SceneManager.GetActiveScene().name == LaboratoryScene;
+        private static State Active => InLaboratory ? _lab : _campaign;
+        private static State ForScene(string sceneName) => sceneName == LaboratoryScene ? _lab : _campaign;
+        private static bool InRange(int index) => index >= 0 && index < Limit;
 
         /// <summary>
         /// Можно ли связать душу с этим телом при нынешних улучшениях.
@@ -70,20 +85,19 @@ namespace Sinbinder.Crypt
                : Loc.T("Устройство не выдержит камня. Нужны каменные оковы.");
 
         /// <summary>Поставлено ли.</summary>
-        public static bool Installed(Upgrade what) => _installed[(int)what];
+        public static bool Installed(Upgrade what) => InRange((int)what) && Active.Installed[(int)what];
 
         /// <summary>Принесено с вылазки, но ещё не поставлено.</summary>
         public static bool Brought(Upgrade what)
-            => _brought[(int)what] && !_installed[(int)what];
+            => InRange((int)what) && Active.Delivered[(int)what] && !Active.Installed[(int)what];
 
         /// <summary>Есть ли хоть что-то, ждущее гнезда.</summary>
         public static bool AnyBrought
         {
             get
             {
-                for (int i = 0; i < _brought.Length; i++)
-                    if (_brought[i] && !_installed[i]) return true;
-
+                for (int i = 0; i < Limit; i++)
+                    if (Brought((Upgrade)i)) return true;
                 return false;
             }
         }
@@ -91,8 +105,8 @@ namespace Sinbinder.Crypt
         /// <summary>Первое из принесённого. Гнездо берёт то, что лежит.</summary>
         public static Upgrade FirstBrought()
         {
-            for (int i = 0; i < _brought.Length; i++)
-                if (_brought[i] && !_installed[i]) return (Upgrade)i;
+            for (int i = 0; i < Limit; i++)
+                if (Brought((Upgrade)i)) return (Upgrade)i;
 
             return Upgrade.Cellar;
         }
@@ -103,11 +117,12 @@ namespace Sinbinder.Crypt
         /// </summary>
         public static bool Bring(out Upgrade what)
         {
-            for (int i = 0; i < _brought.Length; i++)
+            var state = Active;
+            for (int i = 0; i < Limit; i++)
             {
-                if (_brought[i]) continue;
+                if (state.Delivered[i] || state.Installed[i]) continue;
 
-                _brought[i] = true;
+                state.Delivered[i] = true;
                 what = (Upgrade)i;
                 return true;
             }
@@ -116,11 +131,27 @@ namespace Sinbinder.Crypt
             return false;
         }
 
-        public static bool Install(Upgrade what)
+        public static bool AtSocket(int slot, out Upgrade what)
         {
-            if (!Brought(what)) return false;
+            what = default;
+            if (!InRange(slot)) return false;
+            var state = Active;
+            int index = state.Sockets[slot] - 1;
+            if (!InRange(index) || !state.Installed[index]) return false;
+            what = (Upgrade)index;
+            return true;
+        }
 
-            _installed[(int)what] = true;
+        // Use only from the physical socket entry point; the army
+        // overview and supply command never install a delivered trophy.
+        internal static bool TryInstallAtSocket(int slot, out Upgrade what)
+        {
+            what = default;
+            var state = Active;
+            if (!InRange(slot) || state.Sockets[slot] != 0 || !AnyBrought) return false;
+            what = FirstBrought();
+            state.Sockets[slot] = (int)what + 1;
+            state.Installed[(int)what] = true;
             return true;
         }
 
@@ -154,35 +185,52 @@ namespace Sinbinder.Crypt
         /// </summary>
         public static float FadeMultiplier => Installed(Upgrade.Cellar) ? 2f : 1f;
 
-        /// <summary>Забыть при новой игре.</summary>
-        /// <summary>Что стоит и что принесено — копией, для сохранения.</summary>
-        public static bool[] InstalledAll() => (bool[])_installed.Clone();
+        // Snapshots belong to the destination's save profile, not the scene
+        // that happened to be active just before a staged save/load.
+        public static bool[] InstalledAll(string sceneName) => (bool[])ForScene(sceneName).Installed.Clone();
+        public static bool[] BroughtAll(string sceneName) => (bool[])ForScene(sceneName).Delivered.Clone();
+        public static int[] SocketLayout(string sceneName) => (int[])ForScene(sceneName).Sockets.Clone();
 
-        /// <summary>То же про принесённое, но не поставленное.</summary>
-        public static bool[] BroughtAll() => (bool[])_brought.Clone();
-
-        /// <summary>
-        /// Восстановить из сохранения. Короткий массив не ошибка,
-        /// а старый файл: чего в нём нет, того не было.
-        /// </summary>
-        public static void Restore(bool[] installed, bool[] brought)
+        public static void Restore(bool[] installed, bool[] brought, int[] slots, string sceneName)
         {
-            Forget();
+            var state = new State();
+            var placed = new bool[Limit];
 
-            for (int i = 0; i < _installed.Length; i++)
+            for (int i = 0; i < Limit; i++)
             {
-                if (installed != null && i < installed.Length) _installed[i] = installed[i];
-                if (brought != null && i < brought.Length) _brought[i] = brought[i];
+                state.Installed[i] = installed != null && i < installed.Length && installed[i];
+                state.Delivered[i] = state.Installed[i] ||
+                    (brought != null && i < brought.Length && brought[i]);
             }
+
+            // Keep all valid modern positions. Legacy saves carried effects,
+            // but not placement; create a single fallback slot per recorded
+            // installed item. Corrupt/duplicate slot entries cannot clone it.
+            for (int slot = 0; slots != null && slot < Limit && slot < slots.Length; slot++)
+            {
+                int id = slots[slot];
+                if (id < 1 || id > Limit || !state.Installed[id - 1] || placed[id - 1]) continue;
+                state.Sockets[slot] = id;
+                placed[id - 1] = true;
+            }
+            for (int i = 0; i < Limit; i++)
+            {
+                if (!state.Installed[i] || placed[i]) continue;
+                for (int slot = 0; slot < Limit; slot++)
+                {
+                    if (state.Sockets[slot] != 0) continue;
+                    state.Sockets[slot] = i + 1;
+                    break;
+                }
+            }
+            if (sceneName == LaboratoryScene) _lab = state;
+            else _campaign = state;
         }
 
         public static void Forget()
         {
-            for (int i = 0; i < _installed.Length; i++)
-            {
-                _installed[i] = false;
-                _brought[i] = false;
-            }
+            _campaign = new State();
+            _lab = new State();
         }
     }
 }

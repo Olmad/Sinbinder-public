@@ -107,7 +107,7 @@ namespace Sinbinder.Gameplay
             guardBody.TakeInterceptedDamage(damage * Blocked, attacker);
 
             // Звать на себя — нет: только в арьергарде (28-ORDERS, «Карган разгружен»).
-            Object.FindFirstObjectByType<UI.BattleLogUI>()?.Write(Loc.F(Took, Loc.Name(w.Guard.DisplayName)));
+            bool published = false;
             Debug.Log($"[{(w.Rescue ? "AOS СПАСЕНИЕ" : "ВОРОН")}] {w.Guard.DisplayName} принял удар по {target.name} на себя.");
             Blocks++;
             if (w.Rescue && target.Warrior != null)
@@ -122,9 +122,27 @@ namespace Sinbinder.Gameplay
                     LastRescued = target.Warrior;
                     LastRescuer = w.Guard;
                     AOS.AOSEventHub.Instance?.OnAllySaved(w.Guard, target.Warrior);
+                    published = PublishKnownRescue(w.Guard, target.Warrior);
                     Debug.Log($"[AOS] Спасение подтверждено реальным перехватом удара: {w.Guard.DisplayName} -> {target.Warrior.DisplayName}");
                 }
             }
+            if (!published)
+                Object.FindFirstObjectByType<UI.BattleLogUI>()?.Write(Loc.F(Took, Loc.Name(w.Guard.DisplayName)));
+            return true;
+        }
+
+        private static bool PublishKnownRescue(Warrior guard, Warrior target)
+        {
+            // Offscreen simulations, unseen characters and other modes
+            // cannot silently become player knowledge in this campaign.
+            if (guard == null || target == null || guard.Team != Team.Player || target.Team != Team.Player ||
+                Lords.Active || DreamTutorialDirector.Instance != null ||
+                FogOfWar.Hides(guard) || FogOfWar.Hides(target)) return false;
+            var journal = Object.FindFirstObjectByType<UI.BattleLogUI>();
+            if (journal == null) return false;
+            journal.Write(KnownRescueRelations.PublishedLine(guard.DisplayName, target.DisplayName));
+            KnownRescueRelations.Publish(guard.Soul, guard.DisplayName,
+                target.Soul, target.DisplayName, Sorties.Count);
             return true;
         }
 

@@ -251,10 +251,11 @@ namespace Sinbinder.Gameplay
         public static bool AskPocket(Warrior w, PlayerInventory store, out string word)
         {
             word = "";
+            if (store == null || w == null || w.Soul == null || w.IsDead) return false;
             if (w.PocketGold <= 0) { word = Loc.T("карман пуст"); return false; }
 
             if (!WillGivePocket(w, out word)) return false;
-            if (store == null || !store.TryCreditGold(w.PocketGold))
+            if (!store.TryCreditGold(w.PocketGold))
             {
                 word = Loc.T("не может передать монеты в кошель");
                 return false;
@@ -300,6 +301,7 @@ namespace Sinbinder.Gameplay
         /// </summary>
         public static bool Hand(Warrior w, InventoryItem item, PlayerInventory store, out string word)
         {
+            if (w == null || w.Soul == null || w.IsDead || item == null) { word = Loc.T("не взял"); return false; }
             if (store == null || !store.GetAllItems().Contains(item))
             {
                 word = Loc.T("этого в мешке уже нет");
@@ -362,7 +364,7 @@ namespace Sinbinder.Gameplay
         /// </summary>
         public static bool Take(Warrior w, InventoryItem item, PlayerInventory store, out string word)
         {
-            if (w == null || w.Soul == null || item == null || !w.Carried.Contains(item))
+            if (w == null || w.Soul == null || w.IsDead || item == null || !w.Carried.Contains(item))
             {
                 word = Loc.T("уже без этой вещи");
                 return false;

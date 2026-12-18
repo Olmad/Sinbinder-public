@@ -7,7 +7,7 @@ using Sinbinder.Core;
 namespace Sinbinder.Crypt
 {
     /// <summary>
-    /// Гнездо под улучшение склепа. Их два, и больше не будет.
+    /// Гнездо под улучшение склепа на полигоне.
     ///
     /// Пустое гнездо — это <b>обещание</b>, и обещание честное: игрок
     /// видит, что место есть, и знает, что принести туда что-то можно
@@ -21,76 +21,63 @@ namespace Sinbinder.Crypt
     /// </summary>
     public class UpgradeSocket : CryptInteractable
     {
-        [Tooltip("Что стоит в этом гнезде. Пусто, пока не принесли.")]
-        [SerializeField] private bool _filled;
-
-        [SerializeField] private Upgrade _holds = Upgrade.Cellar;
+        // These three authored siblings are stable across load. Their
+        // contents live in CryptUpgrades, never on a scene instance.
+        private int Slot => transform.parent == null ? -1 : transform.GetSiblingIndex();
+        private static int _lastUseFrame = -1;
 
         public override string Label
         {
             get
             {
-                if (!_filled) return Loc.T("Пустое гнездо\nпринесите с вылазки");
-
-                return _holds == Upgrade.Treasury
-                    ? Loc.F("{0}\nзаплатить отряду", CryptUpgrades.Name(_holds))
-                    : $"{CryptUpgrades.Name(_holds)}\n{CryptUpgrades.Does(_holds)}";
+                if (!CryptUpgrades.AtSocket(Slot, out var holds))
+                    return Loc.T("Пустое гнездо\nпринесите с вылазки");
+                return holds == Upgrade.Treasury
+                    ? Loc.F("{0}\nзаплатить отряду", CryptUpgrades.Name(holds))
+                    : $"{CryptUpgrades.Name(holds)}\n{CryptUpgrades.Does(holds)}";
             }
         }
 
         protected override bool Ready
-            => _filled ? _holds == Upgrade.Treasury : CryptUpgrades.AnyBrought;
+            => CryptUpgrades.InLaboratory && !PersonalExpedition.Active && !Lords.Active &&
+               !UI.Modal.Any && !SaveSystem.Arriving &&
+               Slot >= 0 && Slot < CryptUpgrades.Limit &&
+               (CryptUpgrades.AtSocket(Slot, out var holds)
+                ? holds == Upgrade.Treasury : CryptUpgrades.AnyBrought);
 
         protected override string Hint
         {
             get
             {
-                if (_filled && _holds == Upgrade.Treasury)
+                string key = Controls.Name(Act.Interact);
+                if (CryptUpgrades.AtSocket(Slot, out var holds))
                 {
-                    int owed = Owed();
-                    return owed == 0
+                    if (holds != Upgrade.Treasury) return Flat(Label);
+                    return Owed() == 0
                         ? Loc.T("Казна. Никому не должны.")
-                        : Loc.F("Казна. Есть кому заплатить — {0}.", _key);
+                        : Loc.F("Казна. Есть кому заплатить — {0}.", key);
                 }
 
-                if (_filled) return Flat(Label);
-
                 return CryptUpgrades.AnyBrought
-                    ? Loc.F("Пустое гнездо. Поставить {0} — {1}.", CryptUpgrades.Name(CryptUpgrades.FirstBrought()), _key)
+                    ? Loc.F("Пустое гнездо. Поставить {0} — {1}.", CryptUpgrades.Name(CryptUpgrades.FirstBrought()), key)
                     : Loc.T("Пустое гнездо. Ставить пока нечего.");
             }
         }
 
-        void Start()
-        {
-            // Гнездо переживает перезапуск сцены, а поставленное —
-            // нет: правда о том, что стоит в склепе, живёт
-            // в CryptUpgrades, а гнездо — только её вид.
-            if (!_filled) return;
-            if (!CryptUpgrades.Installed(_holds)) _filled = false;
-        }
-
         protected override void Use()
         {
-            if (_filled)
+            // Two adjacent sockets can be at exactly the same distance.
+            // Never turn a single key edge into two transactions.
+            if (!Ready || _lastUseFrame == Time.frameCount) return;
+            _lastUseFrame = Time.frameCount;
+            if (CryptUpgrades.AtSocket(Slot, out var holds))
             {
-                if (_holds == Upgrade.Treasury) Pay();
+                if (holds == Upgrade.Treasury) Pay();
                 return;
             }
 
-            if (!CryptUpgrades.AnyBrought)
-            {
-                Say(Loc.T("Ставить нечего. Такое приносят с вылазки."));
-                return;
-            }
-
-            var what = CryptUpgrades.FirstBrought();
-            if (!CryptUpgrades.Install(what)) return;
-
-            _filled = true;
-            _holds = what;
-
-            Say(Loc.F("{0} поставлен. {1}", CryptUpgrades.Name(what), CryptUpgrades.Does(what)));
+            if (CryptUpgrades.TryInstallAtSocket(Slot, out var what))
+                Say(Loc.F("{0} поставлен. {1}", CryptUpgrades.Name(what), CryptUpgrades.Does(what)));
         }
 
         /// <summary>Сколько всего невыплат по отряду.</summary>
@@ -117,7 +104,7 @@ namespace Sinbinder.Crypt
             var purse = Inventory.PlayerInventory.Instance;
             int cost = owed * CoinPerMission;
 
-            if (purse != null && !purse.SpendGold(cost))
+            if (purse == null || !purse.SpendGold(cost))
             {
                 Say(Loc.T("В казне столько не наберётся. Придётся идти должниками."));
                 return;
@@ -130,7 +117,5 @@ namespace Sinbinder.Crypt
         /// <summary>Сколько стоит закрыть одну невыплату.</summary>
         private const int CoinPerMission = 10;
 
-        /// <summary>Настроить из сборщика сцены.</summary>
-        public void SetEmpty() => _filled = false;
     }
 }
