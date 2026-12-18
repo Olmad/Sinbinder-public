@@ -25,6 +25,7 @@ namespace Sinbinder.Gameplay
                 Leader = source.Leader ?? "",
                 MissionKey = source.MissionKey ?? "",
                 Crew = RecordedExpeditionMember.Copy(source.Crew),
+                Combatants = RecordedExpeditionCombatant.Copy(source.Combatants),
                 Squad = source.Squad == null
                     ? new List<string>() : new List<string>(source.Squad),
                 Frames = new List<ExpeditionReplayFrame>(source.Frames.Count)

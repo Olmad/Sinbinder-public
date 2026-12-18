@@ -28,6 +28,24 @@ namespace Sinbinder.Crypt
         [SerializeField] protected KeyCode _key = KeyCode.F;
 
         private bool _wasNear;
+        private static int _claimedFrame = -1;
+        private static int _claimedScene;
+        private static int _takenShellFrame = -1;
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void Rearm() => _claimedFrame = _takenShellFrame = -1;
+
+        protected static bool TookShellThisFrame => _takenShellFrame == Time.frameCount;
+
+        // Возврат меняет содержимое рук. Это же нажатие не выдаёт другое
+        // тело и не забирает душу у соседнего предмета.
+        protected void ClaimInteractFrame()
+        {
+            _claimedFrame = Time.frameCount;
+            _claimedScene = gameObject.scene.handle;
+        }
+
+        protected virtual bool PreferOnExactTie => false;
 
         /// <summary>Что на нём написано. Читают и табличка, и подсказка.</summary>
         public abstract string Label { get; }
@@ -55,7 +73,16 @@ namespace Sinbinder.Crypt
             _wasNear = near;
 
             if (!near || !Ready) return;
-            if (!Sinbinder.Core.Controls.Down(Sinbinder.Core.Act.Interact)) return;
+            if (!Controls.Down(Act.Interact)) return;
+            if (_claimedFrame == Time.frameCount && _claimedScene == gameObject.scene.handle) return;
+
+            // Esc принадлежит экрану и в кадре открытия, и в кадре закрытия:
+            // порядок наших Update не задан. Урок Held, в отличие от паузы,
+            // оставляет Греховоду управление.
+            if (Input.GetKeyDown(KeyCode.Escape) || GamePauseController.Instance?.IsPaused == true ||
+                SaveSystem.Arriving || UI.Modal.Any || UI.GearPanel.ClosedThisFrame ||
+                UI.ExpeditionReplayViewer.OwnsEscape || Dev.InputHush.Held || Dev.CheatConsole.OwnsEscape)
+                return;
 
             // Отвечает только ближайший.
             //
@@ -70,16 +97,20 @@ namespace Sinbinder.Crypt
             // её в руки, и в том же кадре разъём забирал обратно.
             if (!Closest()) return;
 
+            // При равной дальности ложе может первым выдать тело. Соседняя
+            // стойка не должна сразу вернуть только что взятый предмет.
+            bool heldShell = CryptHands.HasShell;
             Use();
+            if (!heldShell && CryptHands.HasShell) _takenShellFrame = Time.frameCount;
         }
 
         /// <summary>
         /// Я ли ближе всех к игроку среди готовых слушаться.
         ///
-        /// Перебор по всем: их в зоне десяток, и считается это один раз
-        /// за нажатие, а не каждый кадр.
+        /// Перебор по всем: спрашивают при нажатии и для подписи одной
+        /// стойки под взглядом, если в руках нужное ей тело.
         /// </summary>
-        private bool Closest()
+        protected bool Closest()
         {
             float mine = CampFocus.GroundDistance(SinbinderPlayer.Where, transform.position);
 
@@ -91,7 +122,8 @@ namespace Sinbinder.Crypt
                                                         other.transform.position);
 
                 if (theirs > other._reach) continue;   // он игрока не слышит
-                if (theirs < mine) return false;
+                if (theirs < mine || (theirs == mine && other.PreferOnExactTie && !PreferOnExactTie))
+                    return false;
             }
 
             return true;

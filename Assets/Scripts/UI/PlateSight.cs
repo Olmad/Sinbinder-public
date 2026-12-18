@@ -73,6 +73,13 @@ namespace Sinbinder.UI
             Draw();
         }
 
+        void LateUpdate()
+        {
+            // Та же табличка всё ещё под взглядом, но руки или клавиша изменились.
+            if (_lit != null && _lit.IsShellStand && _line != null && _line.text != _lit.Text)
+                Draw();
+        }
+
         /// <summary>Имя панели подписи. Его же ставит сборщик сцен.</summary>
         private const string PanelName = "Подпись предмета";
 

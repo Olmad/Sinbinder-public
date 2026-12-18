@@ -46,6 +46,10 @@ namespace Sinbinder.UI
         [SerializeField] private float _talkReach = 3.5f;
 
         private static GearPanel _instance;
+        private static int _closedFrame = -1;
+
+        // F, закрывший мешок, не должен в тот же кадр попасть в предмет склепа.
+        internal static bool ClosedThisFrame => _closedFrame == Time.frameCount;
 
         /// <summary>Открыт ли экран. Другие клавиши на это время не слушают.</summary>
         public static bool Open => _instance != null && _instance._open;
@@ -101,7 +105,11 @@ namespace Sinbinder.UI
         private Font _font;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        private static void Rearm() => _instance = null;
+        private static void Rearm()
+        {
+            _instance = null;
+            _closedFrame = -1;
+        }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         private static void Install()
@@ -429,6 +437,10 @@ namespace Sinbinder.UI
             PersonalExpedition.OfferInteractions(Offer);
             // Map-authored object interactions participate in the existing F priority.
             MapLogicRunner.OfferInteractions(Offer);
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+            // Same ranked target list and dispatch as other contextual F interactions.
+            PrologueForestHeroWalking.OfferPocket(Offer);
+#endif
             var pot = Cauldron.Nearest();
             if (pot != null) Offer(Gaze.Miss(pot.transform), pot.Prompt, pot.Taste);
             var well = CampWell.Nearest();
@@ -465,8 +477,14 @@ namespace Sinbinder.UI
             {
                 // Сидя на бревне — до огня рука достаёт (полено), а ни на что не смотрит — встать.
                 if (LogSeat.Sitting && !LogSeat.JustSat) { best = new Target(0f, Loc.T("F — встать"), LogSeat.Rise); return true; }
-                if (RecordHands.Empty || !SinbinderPlayer.Exists) return false;
-                best = new Target(0f, Loc.T("F — положить пластинку на землю"), RecordHands.PutDown);
+                if (!RecordHands.Empty && SinbinderPlayer.Exists)
+                {
+                    best = new Target(0f, Loc.T("F — положить пластинку на землю"), RecordHands.PutDown);
+                    return true;
+                }
+                if (!PersonalExpedition.TryGetNearbyReturn(out var prompt, out var leave))
+                    return false;
+                best = new Target(0f, prompt, leave);
                 return true;
             }
             best = Targets[0];
@@ -581,6 +599,7 @@ namespace Sinbinder.UI
 
         private void Close()
         {
+            _closedFrame = Time.frameCount;
             _open = false;
             _menu = false;
             _chest = null;

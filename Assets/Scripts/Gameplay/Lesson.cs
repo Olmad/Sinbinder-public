@@ -472,15 +472,34 @@ namespace Sinbinder.Gameplay
         // лагеря (как ходить, как приказать, вид, силы) и шаги сна без кольца встают на эту же
         // плашку — клавиша в рамке и слова, справа по центру. Мир не стоит, кольца нет: это
         // подсказка, а не урок. Урок, начавшись, плашку забирает; кончился — подсказка вернулась.
-        private object _hintOwner;
+        private object _hintOwner, _paintedHintOwner;
         private string _hintKey, _hintWords;
+
+        internal static object HintOwner
+        {
+            get
+            {
+                var owner = _instance != null ? _instance._hintOwner : null;
+                return owner is Object gone && gone == null ? null : owner;
+            }
+        }
+
+        internal static bool HintPresented(object owner) => _instance != null && !Holding
+            && ReferenceEquals(HintOwner, owner) && ReferenceEquals(_instance._paintedHintOwner, owner)
+            && _instance._plate != null && _instance._plate.activeSelf;
 
         /// <summary>Показать подсказку на плашке урока, пока её не снимет тот же <paramref name="owner"/>.</summary>
         public static void Hint(object owner, string key, string words)
+            => SetHint(owner, key ?? "", words);
+
+        // An objective with no input to press shouldn't display an empty key frame.
+        internal static void HintTextOnly(object owner, string words) => SetHint(owner, null, words);
+
+        private static void SetHint(object owner, string key, string words)
         {
             if (_instance == null || owner == null || string.IsNullOrEmpty(words)) return;
             _instance._hintOwner = owner;
-            _instance._hintKey = key ?? "";
+            _instance._hintKey = key;
             _instance._hintWords = words;
         }
 
@@ -489,7 +508,7 @@ namespace Sinbinder.Gameplay
         {
             if (_instance == null || owner == null ||
                 !ReferenceEquals(_instance._hintOwner, owner) || string.IsNullOrEmpty(words)) return;
-            _instance._hintKey = key ?? "";
+            if (_instance._hintKey != null) _instance._hintKey = key ?? "";
             _instance._hintWords = words;
         }
 
@@ -499,22 +518,34 @@ namespace Sinbinder.Gameplay
             if (_instance != null && ReferenceEquals(_instance._hintOwner, owner)) _instance._hintOwner = null;
         }
 
+        /// <summary>Снять уже нарисованную подсказку того же владельца до отрисовки кадра.</summary>
+        internal static void UnhintNow(object owner)
+        {
+            if (_instance == null || owner == null) return;
+            Unhint(owner);
+            if (Holding || !ReferenceEquals(_instance._paintedHintOwner, owner)) return;
+            _instance._paintedHintOwner = null;
+            _instance.ShowPlate(false);
+        }
+
         /// <summary>Что сейчас на плашке подсказкой — для прогона; пусто, если её нет.</summary>
         public static string Hinted => _instance != null && _instance._hintOwner != null && _instance._plate != null
                                        && _instance._plate.activeSelf ? _instance._hintWords : "";
 
         private void ShowHint()
         {
+            _paintedHintOwner = null;
             if (_hintOwner is Object gone && gone == null) _hintOwner = null;
             bool quiet = _hintOwner == null || Paused || OpeningReveal.Busy || UI.Modal.Any || SoulCourt.Sitting
                       || (UI.Letterbox.Instance != null && UI.Letterbox.Instance.Covering);
             if (quiet) { if (_plate != null && _plate.activeSelf) _plate.SetActive(false); return; }
             ShowPlate(true);
+            _paintedHintOwner = _hintOwner;
         }
 
         void Update()
         {
-            if (_now.HasValue) { Hold(); return; }
+            if (_now.HasValue) { _paintedHintOwner = null; Hold(); return; }
             ShowHint();
 
             // Искать повод раз в пятую долю секунды: поиск душ и воинов
@@ -1186,6 +1217,9 @@ namespace Sinbinder.Gameplay
         private GameObject _plate;
         private Text _key;
         private Text _words;
+        private GameObject _keyFrame;
+        private RectTransform _wordsRect;
+        private const float BadgeTextLeft = 136f, PlainTextLeft = 22f, TextRight = 540f, TextHeight = 130f;
 
         private void ShowPlate(bool on)
         {
@@ -1199,14 +1233,24 @@ namespace Sinbinder.Gameplay
             _plate.SetActive(true);
 
             var (key, words) = Words();
+            ShowKeyBadge(_now.HasValue || key != null);
             // Переназначенные клавиши (меню «Управление»): буква на плашке и в строке — нынешние.
-            key = Core.Controls.KeyWord(key);
+            key = Core.Controls.KeyWord(key ?? "");
             words = Core.Controls.Relabel(words);
             _key.text = key;
             // Рамка — на одну букву: «ЛКМ» шрифтом 46 ломалась на «ЛК / М» (кадр сна 16.11).
             int letters = string.IsNullOrEmpty(key) ? 1 : key.Length;
             _key.fontSize = Mathf.Clamp(Mathf.FloorToInt(80f / (letters * 0.75f)), 16, 46);
             _words.text = words;
+        }
+
+        private void ShowKeyBadge(bool show)
+        {
+            if (_keyFrame == null || _keyFrame.activeSelf == show) return;
+            _keyFrame.SetActive(show);
+            float left = show ? BadgeTextLeft : PlainTextLeft;
+            _wordsRect.anchoredPosition = new Vector2(left, 0f);
+            _wordsRect.sizeDelta = new Vector2(TextRight - left, TextHeight);
         }
 
         /// <summary>
@@ -1217,7 +1261,8 @@ namespace Sinbinder.Gameplay
         {
             if (!_now.HasValue && _hintOwner != null) return (_hintKey, _hintWords);
             if (_now == LessonKind.Harvest)
-                return ("E", Loc.T("Подойдите к душе и нажмите E — она ляжет в пустую банку.")
+                return ("E", Loc.F("Подойдите к душе и нажмите {0} — она ляжет в пустую банку.",
+                                   Core.Controls.Name(Act.Harvest))
                            + "\n" + Loc.T("Эта душа подождёт. Другие гаснут, пока вы идёте: чем позже, тем меньше от них останется."));
 
             if (_now == LessonKind.Raising) return RaisingStep();
@@ -1320,6 +1365,12 @@ namespace Sinbinder.Gameplay
         private (string key, string words) RaisingStep()
         {
             var d = _device;
+            string interact = Controls.Name(Controls.Default(Act.Interact));
+            bool canReturn = Crypt.CryptWorkshop.AllowsShellReturn(d.transform);
+
+            (string key, string words) FreeHandsOnStand()
+                => (interact, Loc.F("Освободите руки: верните тело на стойку «{0}» ({1}).",
+                    Loc.T(Crypt.CryptHands.ShellName(Crypt.CryptHands.Shell)), interact));
 
             if (d.HasSoul && d.HasShell)
             {
@@ -1327,7 +1378,18 @@ namespace Sinbinder.Gameplay
                 // (истлевшая в тяжёлом теле, голем без оков) и что делать.
                 string no = d.NotReady;
                 if (!string.IsNullOrEmpty(no))
+                {
+                    if (canReturn)
+                    {
+                        if (Crypt.CryptHands.HasShell) return FreeHandsOnStand();
+                        if (Crypt.CryptHands.HasSoul)
+                            return (interact, Loc.F("Сначала положите душу из рук на полку ({0}), затем заберите тело из ложа.", interact));
+
+                        return (interact, no + "\n" + Loc.F(
+                            "Заберите тело из ложа ({0}), затем верните его на стойку того же типа.", interact));
+                    }
                     return ("F", no + "\n" + Loc.T("F у ложа тела — забрать тело и взять со стола другое."));
+                }
 
                 return ("F", Loc.T("Подойдите к рычагу и нажмите F — воин встанет.")
                            + "\n" + d.Foretell());
@@ -1337,7 +1399,14 @@ namespace Sinbinder.Gameplay
                 return ("F", Loc.T("Подойдите к гнезду души на устройстве и нажмите F — вложить."));
 
             if (Crypt.CryptHands.HasShell)
+            {
+                if (canReturn && d.HasShell) return FreeHandsOnStand();
+                if (canReturn && d.HasSoul && !string.IsNullOrEmpty(d.ShellRefusal(Crypt.CryptHands.Shell)))
+                    return (interact, Loc.F("Верните тело на стойку «{0}» ({1}), затем возьмите другое.",
+                        Loc.T(Crypt.CryptHands.ShellName(Crypt.CryptHands.Shell)), interact));
+
                 return ("F", Loc.T("Подойдите к ложу тела на устройстве и нажмите F — положить."));
+            }
 
             if (!d.HasSoul)
                 return ("R", Loc.T("R — душа из сумы в руки. J — выбрать другую банку.")
@@ -1373,6 +1442,7 @@ namespace Sinbinder.Gameplay
             // Клавиша крупно, в рамке.
             var frame = Rect("Рамка клавиши", back, new Vector2(0f, 0.5f),
                              new Vector2(22f, 0f), new Vector2(92f, 92f));
+            _keyFrame = frame.gameObject;
             var border = frame.gameObject.AddComponent<Image>();
             border.color = new Color(0.94f, 0.92f, 0.86f, 0.9f);
             border.raycastTarget = false;
@@ -1384,9 +1454,9 @@ namespace Sinbinder.Gameplay
             _key = Label(inside, font, 46, TextAnchor.MiddleCenter);
             _key.fontStyle = FontStyle.Bold;
 
-            var text = Rect("Слова", back, new Vector2(0f, 0.5f),
-                            new Vector2(136f, 0f), new Vector2(404f, 130f));
-            _words = Label(text, font, 21, TextAnchor.MiddleLeft);
+            _wordsRect = Rect("Слова", back, new Vector2(0f, 0.5f),
+                              new Vector2(BadgeTextLeft, 0f), new Vector2(TextRight - BadgeTextLeft, TextHeight));
+            _words = Label(_wordsRect, font, 21, TextAnchor.MiddleLeft);
         }
 
         private static RectTransform Rect(string name, Transform parent, Vector2 anchor, Vector2 at, Vector2 size)

@@ -77,13 +77,17 @@ namespace Sinbinder.Core
         /// буквы посреди английского хуже, чем «Gerton».
         /// </summary>
         public static string Name(string ru)
+            => IsSource ? ru : NameFromCatalog(ru, Table);
+
+        // Recover a legacy recorded display name without switching the live UI.
+        internal static string NameFromCatalog(string ru, IReadOnlyDictionary<string, string> catalog)
         {
-            if (string.IsNullOrEmpty(ru) || IsSource) return ru;
-            if (Table.TryGetValue(ru, out var whole) && !string.IsNullOrEmpty(whole)) return whole;
+            if (string.IsNullOrEmpty(ru)) return ru;
+            if (catalog.TryGetValue(ru, out var whole) && !string.IsNullOrEmpty(whole)) return whole;
 
             var words = ru.Split(' ');
             for (int i = 0; i < words.Length; i++)
-                words[i] = Table.TryGetValue(words[i], out var w) && !string.IsNullOrEmpty(w) ? w : Latin(words[i]);
+                words[i] = catalog.TryGetValue(words[i], out var w) && !string.IsNullOrEmpty(w) ? w : Latin(words[i]);
             return string.Join(" ", words);
         }
 

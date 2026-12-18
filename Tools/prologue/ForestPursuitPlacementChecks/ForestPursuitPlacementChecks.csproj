@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType><TargetFramework>net8.0</TargetFramework>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <RestoreConfigFile>$(MSBuildThisFileDirectory)NuGet.Config</RestoreConfigFile>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../../Assets/Scripts/Gameplay/ForestPursuitPlacement.cs" Link="ForestPursuitPlacement.cs" />
+    <Compile Include="../../../Assets/Scripts/Gameplay/PrologueForestGreyboxLayout.cs" Link="PrologueForestGreyboxLayout.cs" />
+    <Compile Include="../../../Assets/Scripts/Gameplay/PrologueForestRoute.cs" Link="PrologueForestRoute.cs" />
+    <Compile Include="../../../Assets/Scripts/Gameplay/PrologueForestPursuitProbe.cs" Link="PrologueForestPursuitProbe.cs" />
+  </ItemGroup>
+</Project>

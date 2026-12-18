@@ -42,7 +42,17 @@ namespace Sinbinder.Gameplay
         private static bool _busy;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        private static void Rearm() { Until.Clear(); Last.Clear(); _busy = false; ShowingOutcome = false; }
+        private static void Rearm()
+        {
+            Until.Clear();
+            Last.Clear();
+            _busy = false;
+            ShowingOutcome = false;
+            LastResult = null;
+            _lastRecipient = null;
+            _lastOrderRevision = 0;
+            _lastBargainApplied = false;
+        }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         private static void Boot()
@@ -119,6 +129,19 @@ namespace Sinbinder.Gameplay
 
         /// <summary>Чем кончился последний шёпот — словом (прогон демо пишет его в отчёт). Сброс — null.</summary>
         public static string LastResult;
+
+        private static Warrior _lastRecipient;
+        private static uint _lastOrderRevision;
+        private static bool _lastBargainApplied;
+
+        /// <summary>Result of the completed bargain, not proof that the order still applies or was carried out.</summary>
+        public static bool TryGetLastOutcome(Warrior recipient, uint orderRevision, out bool applied)
+        {
+            bool matches = LastResult != null && recipient != null
+                && object.ReferenceEquals(recipient, _lastRecipient) && orderRevision == _lastOrderRevision;
+            applied = matches && _lastBargainApplied;
+            return matches;
+        }
 
         /// <summary>Итог шёпота сейчас на полосе — прогон снимает кадр.</summary>
         public static bool ShowingOutcome { get; private set; }
@@ -279,6 +302,9 @@ namespace Sinbinder.Gameplay
             // Итог — и в журнал: перечитать, кого и чем купили.
             Object.FindFirstObjectByType<UI.BattleLogUI>()?.Write(Loc.T("Шёпот") + ": " + outcome);
             LastResult = $"{(w != null ? w.DisplayName : "?")} ({sin}): «{offer}» — «{answer}», {(applied ? "поддался" : yielded ? "приказ изменён" : virtuous ? "не купишь" : "кошель пуст")} => {outcome}";
+            _lastRecipient = w;
+            _lastOrderRevision = agreedOrder;
+            _lastBargainApplied = applied;
             Debug.Log("[ШЁПОТ] " + LastResult);
 
             if (focus != null) StopCoroutine(focus);
@@ -302,8 +328,8 @@ namespace Sinbinder.Gameplay
             if (yielded)
             {
                 string done = Grammar.Pick(gender,
-                    Loc.F("{0} поддался — исполнит приказ.", name),
-                    Loc.F("{0} поддалась — исполнит приказ.", name));
+                    Loc.F("{0} согласился исполнить приказ, о котором вы шепнули.", name),
+                    Loc.F("{0} согласилась исполнить приказ, о котором вы шепнули.", name));
                 if (louder)
                     done += " " + Grammar.Pick(gender,
                         Loc.F("{0} в нём теперь громче.", SoulData.GetSinName(sin)),

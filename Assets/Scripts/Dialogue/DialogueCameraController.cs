@@ -1086,6 +1086,9 @@ namespace Sinbinder.Dialogue
 
         public IEnumerator RestoreCamera()
         {
+            // Hide сбрасывает флаг для следующей сцены, но возврат этой
+            // камеры всё ещё должен уважать уже нажатый пропуск.
+            bool skipped = UI.Letterbox.Skipping;
             _homebound = ++_frameRevision;
             _inDialogue = false;
             Target = null;
@@ -1104,10 +1107,12 @@ namespace Sinbinder.Dialogue
             UI.Letterbox.Instance?.Hide();
 
             // Возвращать некого: камера ушла вместе со сценой.
-            if (Cam() == null) { _homebound = -1; yield break; }
+            var cam = Cam();
+            if (cam == null) { _homebound = -1; yield break; }
 
-            Cam().fieldOfView = _originalFOV;
-            yield return MoveCamera(_originalPosition, _originalRotation, avoidObstacles: true);
+            cam.fieldOfView = _originalFOV;
+            if (skipped) cam.transform.SetPositionAndRotation(_originalPosition, _originalRotation);
+            else yield return MoveCamera(_originalPosition, _originalRotation, avoidObstacles: true);
             if (_homebound == _frameRevision) _homebound = -1;
         }
 
@@ -1148,6 +1153,8 @@ namespace Sinbinder.Dialogue
 
                 // Сцена может уйти посреди переезда — и камера с ней.
                 if (cam == null || revision != _frameRevision) yield break;
+                // Esc может прийти уже в пути: сразу закончить переезд, а не только следующий.
+                if (UI.Letterbox.Skipping) break;
 
                 Vector3 pos = Vector3.Lerp(startPos, targetPos, t);
                 if (look.HasValue && !ClearFrame(pos, look.Value, speaker, listener))

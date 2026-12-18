@@ -59,20 +59,19 @@ namespace Sinbinder.Crypt
                 if (!HasSoul) return Loc.T("Рычаг не сработает: нет души — положите её в гнездо.");
                 if (!HasShell) return Loc.T("Рычаг не сработает: нет тела — положите его на ложе.");
 
-                // Голем — только с оковами. Слово автора: големов в лагере
-                // нет, их получают улучшением устройства связывания.
-                if (!CryptUpgrades.AllowsShell(_shell))
-                    return CryptUpgrades.WhyNot(_shell);
-
-                var data = ShellLibrary.Get(_shell);
-                if (data == null) return "";
-
-                // Тот же допуск, что и на экране выбора тела. Не копия
-                // правила, а оно само.
-                return ShellChoice.Allows(data, _quality)
-                    ? ""
-                    : ShellChoice.Refusal(data, _quality);
+                return ShellRefusal(_shell);
             }
+        }
+
+        // Тот же допуск для тела на ложе и тела в руках, когда душа уже вложена.
+        internal string ShellRefusal(ShellType shell)
+        {
+            if (!CryptUpgrades.AllowsShell(shell)) return CryptUpgrades.WhyNot(shell);
+
+            var data = ShellLibrary.Get(shell);
+            if (data == null) return "";
+
+            return ShellChoice.Allows(data, _quality) ? "" : ShellChoice.Refusal(data, _quality);
         }
 
         /// <summary>Положить в гнездо то, что в руках. Возвращает, вышло ли.</summary>

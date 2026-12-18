@@ -23,10 +23,13 @@ namespace Sinbinder.UI
     /// </summary>
     public class PlaceMarker : MonoBehaviour
     {
+        private const float SidePadding = 12f;
+
         private Func<Vector3?> _where;
         private string _word;
         private float _near;
         private Text _label;
+        private float _lineWidth;
 
         /// <summary>Хозяин прячет метку на время (задачи молчат, пока говорит сцена).</summary>
         public bool Hidden { get; set; }
@@ -93,8 +96,28 @@ namespace Sinbinder.UI
 
             var screen = cam.WorldToScreenPoint(at.Value);
             var spot = ExitMarker.Place(screen, Screen.width, Screen.height, _word, out string text);
-            _label.text = text;
-            ExitMarker.Pin(_label.rectTransform, spot);
+            if (_label.text != text)
+            {
+                _label.text = text;
+                // Свой Overlay-холст без CanvasScaler: ширина текста здесь в экранных пикселях.
+                _lineWidth = _label.preferredWidth;
+            }
+
+            // Точка у края — это центр, а не край строки. Держим и слово, и стрелку в кадре.
+            var (x, scale) = FitHorizontal(spot.x, Screen.width, _lineWidth);
+            spot.x = x;
+            var rect = _label.rectTransform;
+            rect.localScale = Vector3.one * scale;
+            ExitMarker.Pin(rect, spot);
+        }
+
+        internal static (float x, float scale) FitHorizontal(float x, float screenWidth, float lineWidth)
+        {
+            float width = Mathf.Max(1f, screenWidth);
+            float pad = Mathf.Min(SidePadding, width * 0.25f);
+            float scale = lineWidth > 0f ? Mathf.Min(1f, (width - 2f * pad) / lineWidth) : 1f;
+            float inset = Mathf.Min(width * 0.5f, pad + 0.5f * Mathf.Max(0f, lineWidth) * scale);
+            return (Mathf.Clamp(x, inset, width - inset), scale);
         }
 
         private void Build(Color colour)

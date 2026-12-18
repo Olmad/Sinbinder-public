@@ -63,12 +63,14 @@ internal static class LivePersonalitySaveChecks
               roster.Contains("member.Seed = MemorySeed.Copy(w.Soul.Memory);"),
             "live save and scene transition use the same personality capture (source)");
         string save = Read("Assets/Scripts/Core/SaveSystem.cs");
-        int restore = save.IndexOf("private static bool Restore(SaveGame save, bool keepScene)", StringComparison.Ordinal);
+        int restore = save.IndexOf("private static bool ValidateRestore(SaveGame save, bool keepScene)", StringComparison.Ordinal);
+        check(restore >= 0, "save validation entry exists");
         int guard = save.IndexOf("if (keepScene && !CapturedBodiesMatch(save,", restore, StringComparison.Ordinal);
         int mutation = save.IndexOf("Gameplay.CardTable.BeforeSaveOrLoad();", restore, StringComparison.Ordinal);
         check(guard > restore && mutation > guard &&
               save.Contains("!CapturedBodiesMatch(save, LivingSquadIn(SceneManager.GetActiveScene()))") &&
-              save.Contains("!m.HasSoulSpectra && (!restoreCryptCondition") &&
+              save.Contains("living == null && !restoreStoryCryptWounds && !m.HasSoulSpectra &&") &&
+              save.Contains("(!restoreCryptCondition || string.IsNullOrEmpty(m.WarriorId))") &&
               save.Contains("!body.Soul.MatchesBoundIdentity(member.SoulId, member.SoulPersonId)"),
             "modern mismatch requires scene reconstruction, direct restore fails before mutation (source)");
         check(save.Contains("warrior.Soul.RestoreBoundPersonality(captured, member.SeedCaptured || member.Seed != null);"),

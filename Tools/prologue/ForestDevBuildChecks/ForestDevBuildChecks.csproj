@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType><TargetFramework>net8.0</TargetFramework>
+    <RestoreConfigFile>$(MSBuildThisFileDirectory)NuGet.Config</RestoreConfigFile>
+    <DefineConstants>$(DefineConstants);UNITY_EDITOR</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../../Assets/Scripts/Gameplay/PrologueForestGreyboxLayout.cs" Link="PrologueForestGreyboxLayout.cs" />
+    <Compile Include="../../../Assets/Scripts/Editor/PrologueForestDevBuild.cs" Link="PrologueForestDevBuild.cs" />
+  </ItemGroup>
+</Project>

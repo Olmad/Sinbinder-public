@@ -52,6 +52,12 @@ on:
       - "Assets/Scripts/Gameplay/ExpeditionJourneyTiming.cs"
       - "Assets/Scripts/Crypt/MissionCatalog.cs"
       - "Tools/expeditions/**"
+      - "Tools/prologue/**"
+      - "Assets/Scripts/Gameplay/PrologueForest*.cs"
+      - "Assets/Scripts/Gameplay/Forest*.cs"
+      - "Assets/Scripts/Gameplay/EscapeZone.cs"
+      - "Assets/Scripts/Gameplay/SquadRoster.cs"
+      - "Assets/Scripts/Editor/PrologueForest*.cs"
       - "Tools/gear/**"
       - "Tools/crypt-upgrades/**"
       - "Tools/play/build-game.ps1"
@@ -101,6 +107,12 @@ on:
       - "Assets/Scripts/Gameplay/ExpeditionJourneyTiming.cs"
       - "Assets/Scripts/Crypt/MissionCatalog.cs"
       - "Tools/expeditions/**"
+      - "Tools/prologue/**"
+      - "Assets/Scripts/Gameplay/PrologueForest*.cs"
+      - "Assets/Scripts/Gameplay/Forest*.cs"
+      - "Assets/Scripts/Gameplay/EscapeZone.cs"
+      - "Assets/Scripts/Gameplay/SquadRoster.cs"
+      - "Assets/Scripts/Editor/PrologueForest*.cs"
       - "Tools/gear/**"
       - "Tools/crypt-upgrades/**"
       - "Tools/play/build-game.ps1"
@@ -130,7 +142,16 @@ jobs:
       - run: dotnet run --project Tools/expeditions/BoardRealAosChecks.csproj -c Release
       - run: dotnet run --project Tools/expeditions/LootChecks.csproj -c Release
       - run: dotnet run --project Tools/expeditions/MemoryChecks.csproj -c Release
+      - run: dotnet run --project Tools/expeditions/ReplayIdentityChecks/ReplayIdentityChecks.csproj -c Release
       - run: python3 Tools/expeditions/check_replay_wiring.py
+      - name: Check prologue escape, forest route and isolated development build
+        run: |
+          python3 Tools/prologue/run_escape_handoff.py
+          dotnet run --project Tools/prologue/ForestRouteChecks -c Release -- .
+          dotnet run --project Tools/prologue/ForestGreyboxChecks -c Release
+          dotnet run --project Tools/prologue/ForestHunterBodyChecks -c Release
+          dotnet run --project Tools/prologue/ForestPursuitPlacementChecks -c Release
+          dotnet run --project Tools/prologue/ForestDevBuildChecks -c Release
       - name: Check preparation, ownership and opening UX
         run: |
           dotnet run --project Tools/gear/ArmyCustodyChecks.csproj -c Release

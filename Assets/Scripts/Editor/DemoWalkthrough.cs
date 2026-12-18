@@ -108,7 +108,8 @@ namespace Sinbinder.EditorTools
         private static int _index;
         private static bool _entered;
         private static float _startedAt;
-        private static int _failed;
+        private static int _failed, _skipped;
+        private static string _skipReason;
 
         /// <summary>Ошибок и исключений за прогон. Роняют приговор.</summary>
         private static int _errors;
@@ -227,7 +228,8 @@ namespace Sinbinder.EditorTools
                 _steps = Build();
                 _index = 0;
                 _entered = false;
-                _failed = 0;
+                _failed = _skipped = 0;
+                _skipReason = null;
                 _errors = 0;
                 _late = 0;
                 _framedSince = -1f;
@@ -242,7 +244,9 @@ namespace Sinbinder.EditorTools
                 _startShot = false;
                 _lessonsShot.Clear();
                 _mapSeen = -1f;
-                _mapShot = false;
+                _mapShot = _mapSendAttempted = false;
+                _mapView = null;
+                _mapProblem = null;
                 _flapShot = false;
                 _logoShot = false;
                 _guardSaid.Clear();
@@ -448,9 +452,7 @@ namespace Sinbinder.EditorTools
 
             if (done)
             {
-                Cost(step.Name);
-                Write("  [ГОТОВО] " + step.Name + " — за " + spent.ToString("F0") + " с");
-                Shot(step.Name);
+                CompleteStep(step.Name, spent);
                 Next();
                 return;
             }
@@ -466,8 +468,31 @@ namespace Sinbinder.EditorTools
             }
         }
 
+        // Пропуск — не успех и не ошибка. Например, одиночный состав без
+        // пригодного старшего не доказывает, что отправка отряда работает.
+        private static bool SkipStep(string reason)
+        {
+            _skipReason = reason;
+            return true;
+        }
+
+        private static void CompleteStep(string name, float spent)
+        {
+            Cost(name);
+            if (_skipReason != null)
+            {
+                _skipped++;
+                Write("  [ПРОПУЩЕНО] " + name + ": " + _skipReason);
+                return;
+            }
+            Write("  [ГОТОВО] " + name + " — за " + spent.ToString("F0") + " с");
+            Shot(name);
+        }
+
         private static void Next()
         {
+            if (_mapView != null) CloseProbeMap();
+            _skipReason = null;
             _index++;
             _entered = false;
         }
@@ -488,22 +513,27 @@ namespace Sinbinder.EditorTools
             // «пройдено целиком» — соврать.
             Frames();
 
-            if (_failed == 0 && _errors == 0 && _late == 0)
-                Write("=== ПРОЙДЕНО ЦЕЛИКОМ ===");
-            else if (_failed == 0 && _errors == 0)
-                Write("=== ПРОШЛО НА СТРАХОВКАХ: сработало — " + _late
-                    + ". Демо не разваливается, но эти шаги игра "
-                    + "не отработала. Искать [ПРОЛОГ] выше ===");
-            else
-                Write("=== КОНЕЦ: застряло шагов — " + _failed
-                    + ", ошибок — " + _errors
-                    + ", страховок — " + _late + " ===");
+            Write(ReportVerdict(_failed, _errors, _late, _skipped));
 
             SessionState.SetBool(Active, false);
             UI.Letterbox.Said -= Line;
             EditorApplication.update -= Tick;
             EditorApplication.isPlaying = false;
             EditorApplication.delayCall += () => EditorApplication.Exit(_failed == 0 && _errors == 0 ? 0 : 1);
+        }
+
+        private static string ReportVerdict(int failed, int errors, int late, int skipped)
+        {
+            string omissions = skipped > 0 ? ", пропущено — " + skipped : "";
+            if (failed != 0 || errors != 0)
+                return "=== КОНЕЦ: застряло шагов — " + failed + ", ошибок — " + errors
+                    + ", страховок — " + late + omissions + " ===";
+            if (late != 0)
+                return "=== ПРОШЛО НА СТРАХОВКАХ: сработало — " + late + omissions
+                    + ". Демо не разваливается, но эти шаги игра не отработала. Искать [ПРОЛОГ] выше ===";
+            return skipped > 0
+                ? "=== ПРОЙДЕНО С ПРОПУСКАМИ: не проверено шагов — " + skipped + " ==="
+                : "=== ПРОЙДЕНО ЦЕЛИКОМ ===";
         }
 
         // ─────────────────────────────── шаги ───────────────────────────────
@@ -931,9 +961,8 @@ namespace Sinbinder.EditorTools
 
                 // Песочница после истории (docs/37-DEMO.md §0): «Остаться
                 // в склепе», вернувшиеся входят, стол встаёт. Без выключателя
-                // «вылазки» кнопки нет — оба шага сделаны сразу.
-                S("песочница: остались в склепе", PressStay,
-                  () => !Crypt.CryptMap.Switch || (!DemoEndOpen() && Crypt.CryptMap.Opened), 10f),
+                // «вылазки» кнопки нет — обычный прогон явно пропускает оба шага.
+                S("песочница: остались в склепе", PressStay, SandboxStayed, 10f),
 
                 // Карта: обоз, если хватает людей, иначе первая точка,
                 // на которую хватает.
@@ -1009,59 +1038,87 @@ namespace Sinbinder.EditorTools
         /// карты. Обоз первым: ради него карта и встала в склеп.
         /// </summary>
         private static float _mapSeen = -1f;
-        private static bool _mapShot;
+        private static bool _mapShot, _mapSendAttempted;
+        private static string _mapProblem;
+        private static UI.MissionMapUI _mapView;
 
-        /// <summary>
-        /// Карта вылазок: с -All — сперва кадр открытой карты (опись, 46-UI §1;
-        /// раньше вылазка уходила в тот же миг, и карты не видел ни один кадр),
-        /// потом отправка. Без -All — отправка сразу, как прежде.
-        /// </summary>
+        private static bool MapBlocked(string reason)
+        {
+            if (_mapProblem != reason) Write("  [ПЕСОЧНИЦА] " + reason);
+            _mapProblem = reason;
+            return false; // если состояние не изменится, шаг истечёт как [ЗАСТРЯЛО]
+        }
+
+        private static bool SandboxDisabled()
+        {
+            return SessionState.GetBool(AllOn, false)
+                ? MapBlocked("RunAll включал вылазки, но выключатель сейчас отключён.")
+                : SkipStep("Вылазки отключены в этом прогоне.");
+        }
+
+        private static bool SandboxStayed()
+        {
+            if (!Crypt.CryptMap.Switch) return SandboxDisabled();
+            if (DemoEndOpen() || !Crypt.CryptMap.Opened) return MapBlocked("Песочница ещё не открылась.");
+            var board = Crypt.CryptMap.Board;
+            return (board != null && board.isActiveAndEnabled) || MapBlocked("Стол вылазок не активен.");
+        }
+
+        // В RunAll сначала действительно открываем панель её штатным методом,
+        // ждём кадр и закрываем. Это не проверка подхода игрока к шару.
         private static bool MapThenSend()
         {
-            if (!Crypt.CryptMap.Waiting) return true;
+            // После единственного Send никакое последующее изменение состава,
+            // выключателя или списка рейсов не может подтвердить эту попытку.
+            if (_mapSendAttempted) return false;
+            if (!Crypt.CryptMap.Switch) return SandboxDisabled();
+            var board = Crypt.CryptMap.Board;
+            if (!Crypt.CryptMap.Opened || board == null || !board.isActiveAndEnabled)
+                return MapBlocked("Нет открытой песочницы с активной доской вылазок.");
 
             if (SessionState.GetBool(AllOn, false) && !_mapShot)
             {
-                // Карту открывает шар у правой стены; прогон открывает её
-                // тем же методом, снимает и закрывает — потом посылает.
                 var map = UnityEngine.Object.FindFirstObjectByType<UI.MissionMapUI>();
-                float now = Time.realtimeSinceStartup;
-                if (_mapSeen < 0f)
+                if (map == null || !map.isActiveAndEnabled || Field<Crypt.MissionBoard>(map, "_board") != board)
+                    return MapBlocked("Панель карты не нашла действующую доску склепа.");
+                var panel = Field<GameObject>(map, "_panel");
+                if (panel == null) return MapBlocked("В сцене нет панели карты вылазок.");
+                if (map != _mapView || !panel.activeInHierarchy || !UI.MissionMapUI.IsOpen)
                 {
-                    _mapSeen = now;
-                    if (map != null)
-                    {
-                        // Доску карта ищет сама раз в секунду и могла ещё
-                        // не найти: отдаём ей доску склепа.
-                        var board = typeof(UI.MissionMapUI).GetField("_board", BindingFlags.NonPublic | BindingFlags.Instance);
-                        if (board != null && board.GetValue(map) == null) board.SetValue(map, Crypt.CryptMap.Board);
-                        map.Open();
-                    }
-                    else Write("  [ОПИСЬ] карты вылазок в сцене нет");
+                    if (_mapView != null && !CloseProbeMap()) return MapBlocked("Не удалось закрыть карту вылазок.");
+                    map.Open();
+                    if (!panel.activeInHierarchy || !UI.MissionMapUI.IsOpen)
+                        return MapBlocked("Панель карты не открылась.");
+                    _mapView = map;
+                    _mapSeen = Time.realtimeSinceStartup;
                 }
-                if (now - _mapSeen < 1.2f) return false;
-                _mapShot = true;
+                if (Time.realtimeSinceStartup - _mapSeen < 1.2f) return false;
                 Snap("опись — карта вылазок");
-                if (map != null)
-                    typeof(UI.MissionMapUI).GetMethod("Close", BindingFlags.NonPublic | BindingFlags.Instance)
-                        ?.Invoke(map, null);
+                if (!CloseProbeMap()) return MapBlocked("Не удалось закрыть карту вылазок.");
+                _mapShot = true;
             }
-
-            SendFromCrypt();
-            return !Crypt.CryptMap.Waiting;
+            return SendFromCrypt(board);
         }
 
-        private static void SendFromCrypt()
+        private static bool CloseProbeMap()
         {
-            var board = Crypt.CryptMap.Board;
-            if (!Crypt.CryptMap.Waiting || board == null) return;
+            var map = _mapView;
+            if (map == null) return true;
+            var panel = Field<GameObject>(map, "_panel");
+            if (panel != null && panel.activeInHierarchy)
+                typeof(UI.MissionMapUI).GetMethod("Close", BindingFlags.NonPublic | BindingFlags.Instance)?.Invoke(map, null);
+            if (panel != null && panel.activeInHierarchy) return false;
+            _mapView = null;
+            return true;
+        }
 
+        private static bool SendFromCrypt(Crypt.MissionBoard board)
+        {
             var missions = new List<Crypt.Mission>(board.Missions);
+            if (missions.Count == 0) return MapBlocked("На доске нет экспедиций.");
             missions.Sort((a, b) => (b.Junction == Crypt.Junction.Caravan).CompareTo(a.Junction == Crypt.Junction.Caravan));
 
-            // Сперва — туда, где людей хватает на столько, сколько советуют:
-            // прогоны остаются сравнимыми. Нет такой — меньшим отрядом
-            // (с 16 октября это можно), иначе прогон стоял бы у шара вечно.
+            // Оставляем прежний выбор: сперва полный отряд, затем меньший.
             for (int pass = 0; pass < 2; pass++)
                 foreach (var mission in missions)
                 {
@@ -1069,12 +1126,45 @@ namespace Sinbinder.EditorTools
                     foreach (var m in SquadRoster.Members)
                     {
                         if (!string.IsNullOrEmpty(board.WhyNot(m, mission))) continue;
-                        Write("  [ВЫЛАЗКА] " + mission.Name + ", старший — " + m.Name + ": "
-                            + board.Send(mission, m.Name, null));
-                        return;
+                        var prior = new HashSet<string>(StringComparer.Ordinal);
+                        foreach (var old in Crypt.MissionBoard.Journeys) prior.Add(old.JourneyId);
+                        // Идентификатор души (не тела) может отсутствовать у старых бойцов.
+                        string commander = m.Name, personId = m.SoulPersonId;
+                        _mapSendAttempted = true;
+                        string result = board.Send(mission, commander, null);
+                        Write("  [ВЫЛАЗКА] " + mission.Name + ", старший — " + commander + ": " + result);
+                        string id = FreshDispatchId(prior, mission.Name, commander, personId);
+                        if (id == null) return MapBlocked("Send не подтвердился одним новым исходящим рейсом выбранного отряда.");
+                        Write("  [АВТООТПРАВКА] " + mission.Name + ", старший — " + commander + ", JourneyId=" + id);
+                        return true;
                     }
                 }
-            Write("  [ВЫЛАЗКА] послать не на что: людей не хватает ни на одну точку");
+            return SkipStep("Автоотправка не проверялась: некому вести отряд.");
+        }
+
+        private static string FreshDispatchId(HashSet<string> previous, string mission, string commander, string personId)
+        {
+            string id = null;
+            foreach (var trip in Crypt.MissionBoard.Journeys)
+            {
+                if (previous.Contains(trip.JourneyId)) continue;
+                if (id != null || string.IsNullOrWhiteSpace(trip.JourneyId) || trip.Phase != 0
+                    || trip.MissionName != mission || trip.Commander != commander) return null;
+                // Настоящий Send всегда пишет снимок состава, даже когда у
+                // старшего из старого слота есть только уникальное имя.
+                int leaders = 0;
+                if (trip.DepartureCrew != null)
+                    foreach (var member in trip.DepartureCrew)
+                    {
+                        if (member == null || !member.IsLeader) continue;
+                        leaders++;
+                        if (member.RosterName != commander || (!string.IsNullOrWhiteSpace(personId)
+                            && member.PersonId != personId)) return null;
+                    }
+                if (leaders != 1) return null;
+                id = trip.JourneyId;
+            }
+            return id;
         }
 
         /// <summary>Нажать «Остаться в склепе» на эпилоге — её же обработчиком.</summary>

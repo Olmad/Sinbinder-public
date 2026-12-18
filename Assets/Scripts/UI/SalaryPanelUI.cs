@@ -66,6 +66,7 @@ namespace Sinbinder.UI
 
         /// <summary>Скольким заплачено лично за эту вылазку.</summary>
         private static int _paidInPerson;
+        private static SavedRaidPay _raidPayOnArrival;
 
         /// <summary>Ближе этого к алтарю — плата кончена (как у эпилога, PrologueDirector).</summary>
         private const float AltarReach = 3.5f;
@@ -81,8 +82,39 @@ namespace Sinbinder.UI
             if (w != null && Owed.Remove(w)) _paidInPerson++;
         }
 
+        internal static SavedRaidPay CaptureRaidPay()
+        {
+            // A save made while the arrival dialogue is playing keeps the
+            // pending IDs even though the restored warriors are not bound yet.
+            if (_raidPayOnArrival != null) return _raidPayOnArrival;
+            var state = new SavedRaidPay { Answered = Answered, InPerson = Payday, PaidCount = _paidInPerson };
+            if (Payday)
+                foreach (var w in Owed)
+                    if (Due(w) && !string.IsNullOrEmpty(w.Id)) state.OwedWarriorIds.Add(w.Id);
+            state.OwedWarriorIds.Sort(System.StringComparer.Ordinal);
+            return state;
+        }
+
+        internal static bool RaidPayMatches(SavedRaidPay saved)
+        {
+            if (!saved.IsValid) return false;
+            var current = CaptureRaidPay();
+            return current.Answered == saved.Answered && current.InPerson == saved.InPerson &&
+                   (!saved.InPerson || (current.PaidCount == saved.PaidCount &&
+                    new HashSet<string>(current.OwedWarriorIds).SetEquals(saved.OwedWarriorIds)));
+        }
+
+        // SaveSystem.sceneLoaded runs after Awake and before Start.
+        internal static void RestoreRaidPayOnArrival(SavedRaidPay state)
+        {
+            Answered = state != null && state.Answered;
+            _paidInPerson = state?.PaidCount ?? 0;
+            _raidPayOnArrival = state != null && state.InPerson ? state : null;
+        }
+
         void Awake()
         {
+            _raidPayOnArrival = null;
             Answered = false;
             Payday = false;
             Owed.Clear();
@@ -103,7 +135,7 @@ namespace Sinbinder.UI
             // подкрепление и сразу побег. Нашёл прогон DemoWalkthrough.
             if (_askOnArrival)
             {
-                if (!Crypt.CryptMap.Opened) StartCoroutine(AskWhenArrived());
+                if (!Crypt.CryptMap.Opened && !Answered) StartCoroutine(AskWhenArrived());
                 return;
             }
 
@@ -132,6 +164,16 @@ namespace Sinbinder.UI
             yield return null;
 
             while (Gameplay.CryptArrival.Running) yield return null;
+
+            if (_raidPayOnArrival != null)
+            {
+                var restored = _raidPayOnArrival;
+                _raidPayOnArrival = null;
+                _asked = true;
+                BeginPayday(Squad(), restored);
+                FollowPayday();
+                yield break;
+            }
 
             // Связывание — шаг игрока, ждём сколько нужно: напоминает
             // о нём ведущий (PrologueDirector). Поднял — миг поднятому:
@@ -172,14 +214,25 @@ namespace Sinbinder.UI
 
         public void Open()
         {
-            if (_asked || _panel == null) return;
-            _asked = true;
+            if (_asked) return;
 
             // 47-TEXTS §3, пп. 11–12 (автор: «да»): сколько платить — сказано,
             // монеты числом (решение 30.09); «придержать всем» — не по-русски.
             int waiting = 0, total = 0;
             foreach (var w in Squad())
                 if (Due(w)) { waiting++; total += SquadGear.Wage(w); }
+
+            // No recipient means the wage decision is already complete.
+            // Resolve it without opening a modal, pausing, or changing debts.
+            if (waiting == 0)
+            {
+                _asked = true;
+                BeginPayday(System.Array.Empty<Warrior>());
+                return;
+            }
+
+            if (_panel == null) return;
+            _asked = true;
             var purse = Inventory.PlayerInventory.Instance;
 
             // Заголовок стал в две строки: шрифт мельче и без обрезки — до кнопок
@@ -191,11 +244,9 @@ namespace Sinbinder.UI
                 _title.verticalOverflow = VerticalWrapMode.Overflow;
             }
             if (_title != null)
-                _title.text = waiting == 0
-                    ? Loc.T("Отряд пережил эту ночь и ждёт платы.")
-                    : Loc.F("Отряд пережил эту ночь и ждёт платы: ждут {0}, всего — {1}. В кошеле — {2}.",
-                            Leadership.Collective(waiting), Grammar.Coins(total),
-                            Grammar.Coins(purse != null ? purse.Gold : 0));
+                _title.text = Loc.F("Отряд пережил эту ночь и ждёт платы: ждут {0}, всего — {1}. В кошеле — {2}.",
+                    Leadership.Collective(waiting), Grammar.Coins(total),
+                    Grammar.Coins(purse != null ? purse.Gold : 0));
             if (_payLabel != null) _payLabel.text = Loc.T("Платить каждому сам\nиз рук в руки");
             if (_withholdLabel != null) _withholdLabel.text = Loc.T("Не платить никому\nотряд это запомнит");
 
@@ -212,7 +263,11 @@ namespace Sinbinder.UI
             BeginPayday(Squad());
             Modal.Close(_panel);
             Core.GamePauseController.Instance?.Resume();
+            FollowPayday();
+        }
 
+        private void FollowPayday()
+        {
             if (!Payday) { Answered = true; return; }
 
             var altar = GameObject.Find("Altar");
@@ -229,13 +284,16 @@ namespace Sinbinder.UI
         /// Отдельно от кнопки — самопроверке (Tests/SelfCheck, PaydayInPerson).
         /// Платить некому — плата сразу кончена.
         /// </summary>
-        public static void BeginPayday(IEnumerable<Warrior> squad)
+        public static void BeginPayday(IEnumerable<Warrior> squad) => BeginPayday(squad, null);
+
+        internal static void BeginPayday(IEnumerable<Warrior> squad, SavedRaidPay restored)
         {
             Owed.Clear();
-            _paidInPerson = 0;
+            _paidInPerson = restored?.PaidCount ?? 0;
+            var remaining = restored == null ? null : new HashSet<string>(restored.OwedWarriorIds);
             if (squad != null)
                 foreach (var w in squad)
-                    if (Due(w)) Owed.Add(w);
+                    if (Due(w) && (remaining == null || remaining.Contains(w.Id))) Owed.Add(w);
 
             Payday = Owed.Count > 0;
             if (!Payday)
@@ -276,13 +334,14 @@ namespace Sinbinder.UI
         /// склепа её не переживал — этой ночью он охотился на вас, — и плата
         /// за набег начисляется бойцам, которые пришли с отрядом.
         /// </summary>
-        private static IEnumerable<Warrior> Squad()
+        private IEnumerable<Warrior> Squad()
         {
             var all = CombatManager.Instance?.GetAllWarriors();
             if (all == null) yield break;
 
             foreach (var w in all)
-                if (w != null && SquadRoster.OwedRaidPay(w))
+                if (w != null && w.gameObject.activeInHierarchy &&
+                    w.gameObject.scene == gameObject.scene && SquadRoster.OwedRaidPay(w))
                     yield return w;
         }
 

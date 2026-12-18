@@ -707,10 +707,28 @@ namespace Sinbinder.Gameplay
 
         private Vector3 Gate => ExpeditionMapBuilder.Point(_plan,0f,_plan.EntranceZ);
         private Vector3 Objective => ExpeditionMapBuilder.Point(_plan,0f,_plan.GoalZ);
+        private bool NearGate => Dist(SinbinderPlayer.Where,Gate)<4f;
         private bool CaravanObjectiveGone => _plan?.Kind==ExpeditionMapKind.SaltRoad &&
             _state?.CaravanPassed==true;
         private static float Dist(Vector3 a,Vector3 b)
         { a.y=0f; b.y=0f; return Vector3.Distance(a,b); }
+
+        // The return sign also works underfoot when F has no aimed action.
+        // GearPanel owns the fallback: a looked-at object, conversation or
+        // existing contextual action must not be replaced by a departure.
+        internal static bool TryGetNearbyReturn(out string prompt, out System.Action action)
+        {
+            prompt = "";
+            action = null;
+            var expedition = _active;
+            if (expedition == null || expedition._exiting || expedition._plan == null ||
+                expedition._talk != Talk.Closed || !SinbinderPlayer.Exists ||
+                SinbinderPlayer.Instance.IsDead || !expedition.NearGate) return false;
+
+            prompt = Loc.T("F — вернуться в склеп");
+            action = expedition.Exit;
+            return true;
+        }
 
         /// <summary>
         /// The central F-interaction selector owns mission objectives too.
@@ -723,9 +741,8 @@ namespace Sinbinder.Gameplay
             if (_active == null || _active._exiting || !SinbinderPlayer.Exists ||
                 offer == null) return;
             var expedition = _active;
-            if (Dist(SinbinderPlayer.Where,expedition.Gate)<4f)
-                offer(Gaze.Miss(expedition.Gate+Vector3.up*1.4f,1.5f),
-                    Loc.T("F — вернуться в склеп"), expedition.Exit);
+            if (TryGetNearbyReturn(out var returnPrompt, out var leave))
+                offer(Gaze.Miss(expedition.Gate+Vector3.up*1.4f,1.5f), returnPrompt, leave);
             // Судьбу обоза решают в разговоре со старшим охраны, а не у столба на дороге (автор, 26.11).
             var captain=expedition.Captain();
             if (captain!=null && Dist(SinbinderPlayer.Where,captain.transform.position)<TalkReach)
@@ -1066,7 +1083,8 @@ namespace Sinbinder.Gameplay
                         ? Loc.T("Вы напали на обоз: охрана теперь враждебна")
                         : Loc.T("Обоз не тронут. Охрана не нападёт первой — поговорите со старшим"))
                 : (_state.SecretTaken ? Loc.T("Тайник изучен") : Loc.T("Осмотреть алтарь часовни"));
-            string prompt=Dist(SinbinderPlayer.Where,Gate)<4f ? Loc.T("F — вернуться в склеп")
+            // At the exit only GearPanel may say which action F will take.
+            string prompt=NearGate ? ""
                 : CaravanObjectiveGone ? Loc.T("Следуйте к бирюзовому огню, чтобы вернуться в склеп.")
                 : captain!=null && Dist(SinbinderPlayer.Where,captain.transform.position)<TalkReach
                     ? Loc.F("F — говорить: {0}",Loc.Name(captain.DisplayName))
@@ -1075,7 +1093,7 @@ namespace Sinbinder.Gameplay
             string notice=Time.unscaledTime<_noticeUntil ? "\n"+_notice : "";
             GUI.Box(new Rect(14f,Screen.height-138f,Mathf.Min(560f,Screen.width-28f),125f),
                 Loc.T(_plan.Title)+"\n"+state+Loc.F(" · живых стражей: {0}",EnemiesLeft())+
-                "\n"+prompt+notice,style);
+                (prompt.Length>0 ? "\n"+prompt : "")+notice,style);
         }
 
         public void Exit() => Exit(commitResult:true);

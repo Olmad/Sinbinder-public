@@ -1,6 +1,7 @@
 // Assets/Scripts/Gameplay/HunterSquadSpawner.cs
 // Перевод: текст через Loc
 using UnityEngine;
+using System.Collections.Generic;
 using Sinbinder.Core;
 
 namespace Sinbinder.Gameplay
@@ -248,10 +249,16 @@ namespace Sinbinder.Gameplay
             // прошлой волны, ничего не значит.
             if (_afterFieldClear) SinbinderTrail.Forget();
 
+            bool allCreated = true;
             Warrior legend = null;
             for (int i = 0; i < _count; i++)
             {
                 var hunter = SpawnHunter(i);
+                if (_forestEnrolled != null)
+                {
+                    if (hunter == null) allCreated = false;
+                    else _forestEnrolled.Add(hunter);
+                }
                 if (legend == null && hunter != null && hunter.Reputation.LegendaryUnlocked) legend = hunter;
 
                 // Первая волна — побитая. До 24 сентября лёгкость первого
@@ -268,6 +275,9 @@ namespace Sinbinder.Gameplay
                 // и ни за что не голосуют.
                 if (setup != null && hunter != null) setup.SetupWarrior(hunter.gameObject);
             }
+
+            _forestRosterComplete = _forestEnrolled != null && allCreated
+                && _forestEnrolled.Count == _count;
 
             if (setup == null)
                 Debug.LogWarning("[ПРОЛОГ] AOSSceneSetup в сцене нет: "
@@ -371,6 +381,57 @@ namespace Sinbinder.Gameplay
         /// <summary>Чин охотника на этом месте строя: виды идут по кругу.</summary>
         public static Trade HunterTrade(int index)
             => Kinds[(index < 0 ? 0 : index) % Kinds.Length].Trade;
+
+        internal static bool TryForestVisualShape(Trade rank, bool legendary, out float height, out float girth)
+        {
+            foreach (var kind in Kinds)
+            {
+                if (kind.Trade != rank) continue;
+                height = legendary ? kind.Height * 1.12f : kind.Height;
+                girth = kind.Girth;
+                return true;
+            }
+            height = girth = 0f;
+            return false;
+        }
+
+        private List<Warrior> _forestEnrolled;
+        private bool _forestRosterComplete;
+
+        internal void TrackForestDeparture()
+        {
+            if (!_spawned && _forestEnrolled == null) _forestEnrolled = new List<Warrior>();
+        }
+
+        // Recorded once at transfer, never at spawn. Destroyed/inactive,
+        // defeated, retreated, changed-team, and additive-scene bodies do not
+        // count as active enemies at the end of this raid.
+        internal IReadOnlyList<ForestHunterDeparture> CaptureForestDeparture()
+        {
+            if (!_forestRosterComplete) return null;
+            var result = new List<ForestHunterDeparture>(_forestEnrolled.Count);
+            var bodies = new HashSet<string>(System.StringComparer.Ordinal);
+            var souls = new HashSet<string>(System.StringComparer.Ordinal);
+            var people = new HashSet<string>(System.StringComparer.Ordinal);
+            foreach (var hunter in _forestEnrolled)
+            {
+                if (hunter == null || !hunter.isActiveAndEnabled || hunter.gameObject.scene != gameObject.scene
+                    || hunter.Team != Team.Enemy || hunter.IsDead) continue;
+                if (!hunter.TryGetComponent<Damageable>(out var body) || !ReferenceEquals(body.Warrior, hunter))
+                    return null;
+                if (body.IsDead || body.HasRetreated || hunter.Shell != ShellType.Living) continue;
+
+                var snapshot = ForestHunterBody.CaptureLivingEnemy(hunter, body);
+                if (snapshot == null) return null;
+                var candidate = new ForestHunterDeparture(snapshot.BodyId, snapshot.SoulId, snapshot.PersonId,
+                    hunter.Soul.Trade, body.HP, body.MaxHP, snapshot);
+                if (!candidate.Valid || !bodies.Add(candidate.BodyId) || !souls.Add(candidate.SoulId)
+                    || !people.Add(candidate.PersonId))
+                    return null;
+                result.Add(candidate);
+            }
+            return result.AsReadOnly();
+        }
 
         private Warrior SpawnHunter(int index)
         {

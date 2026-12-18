@@ -63,6 +63,10 @@ namespace Sinbinder.Inventory
         // выводится из того, что вещь даёт (см. Slot).
         [SerializeField] private GearSlot _slot;
 
+        // All stored fields are scalar values or immutable strings. A
+        // transit copy represents the same item; it must not mint an ID.
+        internal InventoryItem CopyIdentitySnapshot() => (InventoryItem)MemberwiseClone();
+
         public string Id => _id;
         public string Name => _name;
         public string Description => _description;

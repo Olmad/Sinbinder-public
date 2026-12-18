@@ -1,3 +1,4 @@
+import re
 from pathlib import Path
 r = Path(__file__).resolve().parents[2]
 m = (r/"Assets/Scripts/Crypt/MissionBoard.cs").read_text(encoding="utf-8")
@@ -250,7 +251,16 @@ assert "AutoExpeditions?.Count > 0" in savegame
 assert "restored.OpensCryptSandbox" in save.split("private static void Arrived(",1)[1].split("MarkCheckpoint(",1)[0]
 assert "_endsAfterSeconds > 0f && Crypt.CryptMap.Opened" in director
 assert "if (Crypt.CryptMap.Opened)" in arrival
-assert "if (!Crypt.CryptMap.Opened) StartCoroutine(AskWhenArrived());" in salary
+# The salary modal belongs to the unanswered story arrival only. Bypass
+# both an already open sandbox and a wage round restored as answered.
+salary_start = salary.split("void Start()", 1)[1].split("private System.Collections.IEnumerator AskWhenArrived()", 1)[0]
+assert re.search(
+    r"if\s*\(\s*_askOnArrival\s*\)\s*\{\s*"
+    r"if\s*\(\s*!Crypt\.CryptMap\.Opened\s*&&\s*!Answered\s*\)\s*"
+    r"(?:\{\s*StartCoroutine\(\s*AskWhenArrived\(\s*\)\s*\);\s*\}|StartCoroutine\(\s*AskWhenArrived\(\s*\)\s*\);)"
+    r"\s*return\s*;\s*\}",
+    salary_start,
+), "arriving with a saved answer or an open sandbox must not schedule the wage prompt"
 assert m.index("if (SaveSystem.Arriving || _advancingJourneys) return;") < m.index("if (canDeliver && HasPendingPayouts)")
 assert "automaticParty.UnionWith(journey.Party);" in demo
 assert "if (!automaticParty.Contains(m.Name)) away.Add(m);" in demo

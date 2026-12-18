@@ -52,6 +52,13 @@ namespace Sinbinder.Gameplay
 
         void Update()
         {
+            // Обзор решения, окно или смена роли могут забрать кадр отпускания.
+            // Старая кнопка не владеет следующим нажатием; один Up всё ещё нужно
+            // обработать ниже, если он относится к принятому нажатию в мире.
+            if ((_selectionPressed || _swallowUp) &&
+                (Input.GetMouseButtonDown(0) || (!Input.GetMouseButton(0) && !Input.GetMouseButtonUp(0))))
+                CancelGesture();
+
             if (DreamTutorialDirector.InputLocked) return;
             // Фоторежим (F8): мышь и клавиши — камере, не отряду.
             if (Sinbinder.Dev.PhotoMode.Active) return;
@@ -111,11 +118,13 @@ namespace Sinbinder.Gameplay
 
         /// <summary>Отпущенная кнопка мыши принадлежит прицелу или панели, а не выделению.</summary>
         private bool _swallowUp;
+        private bool _selectionPressed;
 
         private void CancelGesture()
         {
             bool hadBox = _isSelecting;
             _isSelecting = false;
+            _selectionPressed = false;
             _swallowUp = false;
             if (hadBox)
             {
@@ -135,15 +144,16 @@ namespace Sinbinder.Gameplay
 
         private void HandleAiming()
         {
+            if (Input.GetMouseButtonUp(0)) _swallowUp = false;
             if (_selectedUnits.Count == 0) { StopAiming(); return; }
 
             if (Input.GetMouseButtonDown(1)) { StopAiming(); return; }
             if (!Input.GetMouseButtonDown(0)) return;
 
-            // Щелчок по самой панели — это выбор другой кнопки, а не точка.
-            if (OverPanels(Input.mousePosition)) return;
-
+            // Щелчок по панели не отдаёт приказ. Даже если прицел отменят
+            // до отпускания кнопки, тот же жест не должен выбрать кого-то в мире.
             _swallowUp = true;
+            if (OverPanels(Input.mousePosition)) return;
 
             Ray ray = Cam().ScreenPointToRay(Input.mousePosition);
             if (!Physics.Raycast(ray, out RaycastHit hit, 100f)) return;
@@ -414,7 +424,7 @@ namespace Sinbinder.Gameplay
         /// выделение — она пропадала бы прямо из-под мыши.
         /// </summary>
         private static bool OverPanels(Vector2 screen)
-            => UI.CommandPanel.Covers(screen) || UI.SelectedUnitPanelUI.Covers(screen);
+            => UI.CommandPanel.Covers(screen) || UI.SelectedUnitPanelUI.Covers(screen) || UI.MiniMap.Covers(screen);
 
         /// <summary>
         /// Камера, найденная заново, если прежней не стало.
@@ -513,6 +523,7 @@ namespace Sinbinder.Gameplay
 
             if (Input.GetMouseButtonDown(0))
             {
+                _selectionPressed = true;
                 _selectionStart = Input.mousePosition;
 
                 // В первом лице рамки нет: курсор заперт, тянуть нечем.
@@ -548,8 +559,9 @@ namespace Sinbinder.Gameplay
                 }
             }
 
-            if (Input.GetMouseButtonUp(0))
+            if (Input.GetMouseButtonUp(0) && _selectionPressed)
             {
+                _selectionPressed = false;
                 _isSelecting = false;
                 var box = Box();
                 if (box != null)

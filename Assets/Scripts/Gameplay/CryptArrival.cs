@@ -3,6 +3,7 @@
 using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 
 using Sinbinder.Core;
 namespace Sinbinder.Gameplay
@@ -70,6 +71,7 @@ namespace Sinbinder.Gameplay
         }
 
         private Fate _fate;
+        private bool _arrivedAlone;
 
         void Start()
         {
@@ -83,14 +85,70 @@ namespace Sinbinder.Gameplay
             // спавнер читает тот же. Знать её надо уже сейчас: потеря
             // начинается тишиной, ещё под заставкой. Тему склепа, которую
             // музыка поставила по сцене, глушим, не дав ей встать.
-            bool here = SquadRoster.TryGet(Kargan, out var k) && !k.IsAway;
+            bool here = KarganReachedCrypt();
             _fate = FateOf(here, EscapeZone.Rearguard == Kargan, EscapeZone.RearguardFell);
             if (_fate != Fate.Here) Audio.Music.Stop(0.5f);
 
             StartCoroutine(Meet());
         }
 
+        void OnDisable() => Lesson.UnhintNow(this);
+
         void OnDestroy() => Running = false;
+
+        void LateUpdate()
+        {
+            if (!_arrivedAlone) return;
+
+            // Снимаем и уже нарисованную строку до кадра отрисовки:
+            // пауза и связывание могут сменить состояние в Update.
+            if (!CanGuideToWorkshop())
+            {
+                Lesson.UnhintNow(this);
+                return;
+            }
+
+            var owner = Lesson.HintOwner;
+            if (owner == null) Lesson.HintTextOnly(this, Loc.T(WorkshopDirection));
+            else if (ReferenceEquals(owner, this)) Lesson.RefreshHint(this, "", Loc.T(WorkshopDirection));
+        }
+
+        private bool CanGuideToWorkshop() => CanShowStoryGuidance(gameObject.scene) && Crypt.CryptWorkshop.Waiting;
+
+        internal static bool CanShowStoryGuidance(Scene scene)
+        {
+            if (Running || !Quiet() || !Lesson.Allowed || Transparency.Shows(Detail.Log) ||
+                SaveSystem.Arriving || Crypt.CryptMap.Opened ||
+                scene.name != Crypt.CryptMap.SceneName || scene != SceneManager.GetActiveScene()) return false;
+
+            var hero = SinbinderPlayer.Instance;
+            return hero != null && !hero.IsDead && !Lesson.Holding && !Herald.Busy && !OpeningReveal.Busy
+                && !UI.Modal.Any && !UI.TalkView.Shown && !UI.ExpeditionReplayViewer.OwnsEscape
+                && !Dev.InputHush.Held && !Dev.CheatConsole.OwnsEscape
+                && !(UI.Letterbox.Instance != null && UI.Letterbox.Instance.Covering);
+        }
+
+        // A recruit raised in the crypt was never part of the escape, even
+        // though his body now stands beside the survivors.
+        private static bool EscapedWithHero(SquadRoster.Member m) => !m.IsAway && !m.JoinedAfterRaid;
+
+        private static bool KarganReachedCrypt()
+        {
+            if (!SquadRoster.PrologueEscapeRecorded)
+                return SquadRoster.TryGet(Kargan, out var k) && !k.IsAway;
+            foreach (var m in SquadRoster.Members)
+                if (EscapedWithHero(m) && m.Name == Kargan) return true;
+            return false;
+        }
+
+        private static bool IsSoloEscape(Warrior speaker)
+        {
+            if (speaker != null || !SquadRoster.PrologueEscapeRecorded) return false;
+            // Ушедшие с вылазкой ждут эпилога, а не стоят сейчас в склепе.
+            foreach (var m in SquadRoster.Members)
+                if (EscapedWithHero(m)) return false;
+            return true;
+        }
 
         private IEnumerator Meet()
         {
@@ -102,13 +160,12 @@ namespace Sinbinder.Gameplay
             // Отряд ставит спавнер в своём Start — ещё кадр.
             yield return null;
 
-            // Стоит в склепе — значит дошёл, что бы ни сказал состав: сцену
-            // склепа, запущенную саму по себе, спавнер заполняет каноническим
-            // отрядом уже после нашего Start, и Карган иначе оплакал бы себя.
-            var kargan = Living(Kargan);
-            if (kargan != null) _fate = Fate.Here;
-
-            var speaker = kargan ?? Eldest();
+            var speaker = FindSpeaker(gameObject.scene);
+            // A standalone/legacy scene may only have spawned its canonical
+            // party now. Never override a recorded escape with a namesake.
+            if (!SquadRoster.PrologueEscapeRecorded && speaker != null && speaker.DisplayName == Kargan)
+                _fate = Fate.Here;
+            _arrivedAlone = IsSoloEscape(speaker);
             string name = speaker != null ? Loc.Name(speaker.DisplayName) : null;
 
             if (_fate != Fate.Here)
@@ -141,7 +198,10 @@ namespace Sinbinder.Gameplay
         /// воина, а то, что игрок видит, если посмотрит налево.
         /// </summary>
         private static readonly string Workshop
-            = Loc.N("Устройство, которое вселяет душу в тело, стоит у левой стены. Души — в суме.");
+            = Loc.N("Устройство связывания у левой стены.");
+
+        private static readonly string WorkshopDirection
+            = Loc.N("Устройство связывания в левой части зала.");
 
         private static bool Quiet()
             => !UI.StartPanel.Waiting && !UI.PrologueTitleUI.Showing && !Core.GamePauseController.Stopped;
@@ -196,7 +256,7 @@ namespace Sinbinder.Gameplay
         private static readonly string FewHereLine = Loc.N(
             "{0}: «Мы ушли, владыка, но нас осталось мало. Охотники вернутся, и в другой раз уйти не дадут».");
         private static readonly string SoulsLine = Loc.N(
-            "{0}: «Души, что вы собрали в лагере, при вас. Вложите их в пустые тела — и они будут драться за нас».");
+            "{0}: «Владыка, устройством можно вселить душу в пустое тело».");
 
         /// <summary>
         /// Сказать голосом <paramref name="speaker"/> и дождаться, пока кадр
@@ -211,30 +271,53 @@ namespace Sinbinder.Gameplay
             while (Herald.Busy) yield return null;
         }
 
-        /// <summary>Живой свой воин с этим именем, не Греховод.</summary>
-        private static Warrior Living(string name)
+        // With a recorded id, never borrow another body's name. Two living
+        // bodies claiming the same id are not an unambiguous witness.
+        private static Warrior Living(Warrior[] bodies, Scene scene, string name, string id)
         {
-            foreach (var w in Object.FindObjectsByType<Warrior>(FindObjectsSortMode.InstanceID))
-                if (w != null && !w.IsDead && w.Team == Team.Player
-                    && !(w is SinbinderPlayer) && w.DisplayName == name)
-                    return w;
-            return null;
+            Warrior match = null;
+            foreach (var w in bodies)
+            {
+                if (w == null || w is SinbinderPlayer || w.IsDead || w.Team != Team.Player ||
+                    w.gameObject.scene != scene || !w.gameObject.activeInHierarchy || w.Soul == null) continue;
+                if (id == null) // Direct/legacy arrival has no confirmed cohort.
+                {
+                    if (w.DisplayName == name) return w;
+                    continue;
+                }
+                if (w.Id != id) continue;
+                if (match != null) return null;
+                match = w;
+            }
+            return match != null && match.DisplayName == name ? match : null;
         }
 
         /// <summary>
         /// Кто говорит вместо Каргана: старший по навыку командования
         /// из дошедших, при равных — первый по составу.
         /// </summary>
-        private static Warrior Eldest()
+        private static Warrior FindSpeaker(Scene scene)
         {
+            var bodies = Object.FindObjectsByType<Warrior>(FindObjectsSortMode.InstanceID);
+            bool recorded = SquadRoster.PrologueEscapeRecorded;
+            if (!recorded)
+            {
+                var canonical = Living(bodies, scene, Kargan, null);
+                if (canonical != null) return canonical;
+            }
+
             Warrior best = null;
             float lead = -1f;
 
             foreach (var m in SquadRoster.Members)
             {
-                if (m.IsAway || m.Leadership <= lead) continue;
-                var w = Living(m.Name);
+                if (m.IsAway || (recorded && (m.JoinedAfterRaid || string.IsNullOrWhiteSpace(m.WarriorId))))
+                    continue;
+                bool kargan = m.Name == Kargan;
+                if (!kargan && m.Leadership <= lead) continue;
+                var w = Living(bodies, scene, m.Name, recorded ? m.WarriorId : null);
                 if (w == null) continue;
+                if (kargan) return w;
 
                 best = w;
                 lead = m.Leadership;

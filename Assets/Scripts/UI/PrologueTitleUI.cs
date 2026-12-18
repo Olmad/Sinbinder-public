@@ -47,7 +47,7 @@ namespace Sinbinder.UI
             // «Лагерь знали не только свои», и лагерной поверх неё не место.
             if (Gameplay.RaidEvent.Running) return;
 
-            StartCoroutine(Show(Loc.T(_text)));
+            StartCoroutine(Show(Loc.T(_text), sceneOpening: true));
         }
 
         /// <summary>
@@ -96,7 +96,7 @@ namespace Sinbinder.UI
             if (_holding) Showing = false;
         }
 
-        private IEnumerator Show(string text)
+        private IEnumerator Show(string text, bool sceneOpening = false)
         {
             if (_panel == null || _group == null) yield break;
 
@@ -108,7 +108,15 @@ namespace Sinbinder.UI
 
             Showing = true;
 
-            if (_line != null) _line.text = text;
+            if (_line != null)
+            {
+                // Only this scene's actual opening title, not a raid title
+                // replay or a Crypt entered via a saved game.
+                if (sceneOpening && gameObject.scene.name == Crypt.CryptMap.SceneName &&
+                    Gameplay.SquadRoster.TakeForestBypassNotice(gameObject.scene.handle))
+                    text += "\n\n" + Loc.T("Тестовый лес недоступен. В склеп — напрямую.");
+                _line.text = text;
+            }
             _panel.SetActive(true);
             _group.alpha = 1f;
 

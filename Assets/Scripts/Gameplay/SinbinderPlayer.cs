@@ -73,6 +73,9 @@ namespace Sinbinder.Gameplay
         /// </summary>
         void Update()
         {
+            // A Single load may leave the outgoing body alive for several frames.
+            // It must not consume the saved health or end the newly loaded run.
+            if (Core.SaveSystem.Arriving) return;
             // Загрузка со сменой сцены: здоровье из записи — когда тело уже собрано (кадр после
             // появления), иначе сборка тела перезаписала бы его полным (проверка сохранений 23.11).
             if (Core.SaveSystem.HeroHealthOnArrival > 0f && ++_aliveFrames > 1) Core.SaveSystem.ApplyHeroHealth();

@@ -85,6 +85,7 @@ namespace Sinbinder.Audio
         private const float OwlRing = 55f;
 
         private const string CampScene = "Prologue_Camp";
+        private const string ForestScene = "Prologue_ForestTransition";
 
         private static Sfx _instance;
         private static readonly Dictionary<string, AudioClip[]> Clips = new();
@@ -449,27 +450,33 @@ namespace Sinbinder.Audio
         /// <summary>
         /// Ночь лагеря слоями (автор, 26.10: «атмосфера, музыка»): сверчки и ветер
         /// в соснах — постель без пространства; поверх неё бор — скрип стволов,
-        /// филин вдали, ворон Каргана (<see cref="NightCalls"/>). Только в лагере:
-        /// в склепе своя музыка звучит всё время, а гул подземелья спорил бы
+        /// филин вдали, ворон Каргана (<see cref="NightCalls"/>). В пробном лесу только
+        /// ветер из того же ресурса. В склепе своя музыка звучит всё время, а гул подземелья спорил бы
         /// с ней (docs/43-SOUND.md §3).
         /// </summary>
         private void Night(string scene)
         {
-            if (scene != CampScene)
+            bool camp = scene == CampScene;
+            bool forest = scene == ForestScene && PrologueForestRoute<object>.IsOptedIn(
+                Application.isEditor || Debug.isDebugBuild, System.Environment.GetCommandLineArgs());
+            if (!camp)
             {
                 if (_nightFade != null) StopCoroutine(_nightFade);
+                _nightFade = null;
                 StopCalls();
                 _nightLevel = 0f;
                 if (_night != null) _night.Stop();
                 if (_wind != null) _wind.Stop();
-                return;
+                if (!forest) return;
             }
 
-            var night = Load("Night");
+            // Только ветер в техническом лесу: звуки лагеря и ворона Каргана
+            // не переносятся. Погоня вправе отдельно озвучить свои предупреждения.
+            var night = camp ? Load("Night") : System.Array.Empty<AudioClip>();
             var wind = Load("Forest/Wind");
             if (night.Length == 0 && wind.Length == 0) return;
 
-            if (_night == null) _night = Bed("Ночь");
+            if (camp && _night == null) _night = Bed("Ночь");
             if (_wind == null) _wind = Bed("Ветер");
 
             _nightLevel = 0f;
@@ -490,7 +497,7 @@ namespace Sinbinder.Audio
 
             FadeNight(1f, 3f);
             StopCalls();
-            _calls = StartCoroutine(NightCalls());
+            if (camp) _calls = StartCoroutine(NightCalls());
         }
 
         private AudioSource Bed(string name)

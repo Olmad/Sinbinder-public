@@ -38,6 +38,8 @@ namespace Sinbinder.UI
 
         void Update()
         {
+            if (StartPanel.OwnsSaveShortcuts) return;
+
             // Конец игры: гнёзда — через «Начать сначала» (QuickSave, там же почему).
             if (GamePauseController.Instance != null && GamePauseController.Instance.Halted)
             {
@@ -158,7 +160,7 @@ namespace Sinbinder.UI
 
             bool loaded = SaveSystem.ReturnTo(save);
             _status = loaded
-                ? Loc.F("Вернулись к «{0}».", Loc.T(slot))
+                ? (SaveSystem.Arriving ? Loc.T("Загрузка началась.") : Loc.F("Вернулись к «{0}».", Loc.T(slot)))
                 : Loc.T("Не удалось восстановить запись. Выберите другую запись или начните заново.");
             Say(_status);
             return loaded;

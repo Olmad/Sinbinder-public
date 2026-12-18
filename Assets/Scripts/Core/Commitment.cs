@@ -24,6 +24,7 @@ namespace Sinbinder.Core
     public static class Commitment
     {
         private static bool _on;
+        private static bool _hasRunChoice;
 
         /// <summary>Идёт ли ответственная игра.</summary>
         public static bool On => _on;
@@ -33,7 +34,18 @@ namespace Sinbinder.Core
         /// снять обязательство посреди игры — то же самое, что
         /// не брать его вовсе.
         /// </summary>
-        public static void Set(bool on) => _on = on;
+        public static void Set(bool on)
+        {
+            _on = on;
+            _hasRunChoice = true;
+        }
+
+        // До выбора игрока допустимы настройки сцены. После выбора или
+        // восстановления режим принадлежит партии, а не очередной сцене.
+        internal static void ApplySceneDefault(bool on)
+        {
+            if (!_hasRunChoice) _on = on;
+        }
 
         /// <summary>Можно ли сейчас грузить по своей воле.</summary>
         public static bool CanLoad => !_on;
@@ -56,6 +68,10 @@ namespace Sinbinder.Core
                 : Loc.T("Свободно: сохраняйтесь и грузитесь когда угодно");
         }
 
-        public static void Reset() => _on = false;
+        public static void Reset()
+        {
+            _on = false;
+            _hasRunChoice = false;
+        }
     }
 }

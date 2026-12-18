@@ -1109,7 +1109,7 @@ static class Bench
         Console.WriteLine(bad == 0 ? "  Род: чисто." : $"  Род: провалов {bad}.");
     }
 
-    static void CommitmentCheck()
+    static int CommitmentCheck()
     {
         Console.WriteLine("\n=== ОБЯЗАТЕЛЬСТВО: держится ли запрет ===");
 
@@ -1147,9 +1147,32 @@ static class Bench
         Commitment.Set(false);
         Check(Commitment.CanLoad, "обязательство не снимается");
 
+        foreach (bool saved in new[] { false, true })
+        {
+            // A direct scene launch has no active run. Its default may still change.
+            Commitment.Reset();
+            Commitment.ApplySceneDefault(saved);
+            Commitment.ApplySceneDefault(!saved);
+            Check(Commitment.On == !saved, "сцена до выбора не приняла свою настройку");
+
+            // Restore and Choose use Set; an ordinary later Awake is only a default.
+            Commitment.Set(saved);
+            Commitment.ApplySceneDefault(!saved);
+            Check(Commitment.On == saved && Commitment.CanLoad != saved,
+                "настройка новой сцены перезаписала режим загруженной партии");
+            Commitment.Set(!saved);
+            Commitment.ApplySceneDefault(saved);
+            Check(Commitment.On == !saved, "режим предыдущей партии перебил новый выбор");
+
+            Commitment.Reset();
+            Commitment.ApplySceneDefault(saved);
+            Check(Commitment.On == saved, "прежний выбор пережил новый запуск");
+        }
+
         Commitment.Reset();
         Console.WriteLine(bad == 0 ? "  Обязательство: чисто."
                                    : $"  Обязательство: провалов {bad}.");
+        return bad;
     }
 
     static void ClarityFlagsCheck()
@@ -6030,6 +6053,11 @@ static class Bench
     {
         Debug.Mute = true;
         if (args.Length > 0 && args[0] == "генератор") { GeneratorReport(); return; }
+        if (args.Length == 1 && args[0] == "--commitment")
+        {
+            Environment.ExitCode = CommitmentCheck() == 0 ? 0 : 1;
+            return;
+        }
         if (args.Length == 1 && args[0] == "--trait-spectra")
         {
             Environment.ExitCode = TraitSpectrumChecks() == 0 ? 0 : 1;

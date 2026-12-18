@@ -35,15 +35,20 @@ namespace Sinbinder.Core
         [Tooltip("Помнить выбор между запусками.")]
         [SerializeField] private bool _remember = true;
 
+        // С выключенной перезагрузкой домена статика переживает выход из Play Mode.
+        // Сбрасываем один раз при новом запуске, но не при переходе между сценами.
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetRun() => Commitment.Reset();
+
         void Awake()
         {
             bool wanted = _remember && Sinbinder.Core.Prefs.HasKey(Key)
                         ? Sinbinder.Core.Prefs.GetInt(Key) != 0
                         : _commitment;
 
-            Commitment.Set(wanted);
+            Commitment.ApplySceneDefault(wanted);
 
-            Debug.Log($"[РЕЖИМ] {Commitment.Describe(wanted)}.");
+            Debug.Log($"[РЕЖИМ] {Commitment.Describe(Commitment.On)}.");
         }
 
         /// <summary>

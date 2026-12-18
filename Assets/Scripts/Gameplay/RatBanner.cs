@@ -75,6 +75,38 @@ namespace Sinbinder.Gameplay
             _dropped = null;
         }
 
+        internal static SavedRatBanner CaptureCustody() =>
+            BySinbinder ? SavedRatBanner.WithHero :
+            !string.IsNullOrEmpty(Holder) ? SavedRatBanner.WithBearer :
+            _dropped != null ? SavedRatBanner.Planted : SavedRatBanner.Unclaimed;
+
+        internal static void RestoreCustody(SavedRatBanner saved, bool dressNow)
+        {
+            // There was no ownership record in old saves. Keep the original bearer rule;
+            // never infer a pickup merely because the bearer is absent from the roster.
+            var next = saved == SavedRatBanner.Legacy ? SavedRatBanner.WithBearer : saved;
+            // Do not reuse another slot's reachable prop for a flag left behind on a different map.
+            // An in-place reload of the same planted state leaves the scene's own prop interactable.
+            if (next != CaptureCustody())
+            {
+                RemoveVisual(ref _worn);
+                RemoveVisual(ref _dropped);
+                BySinbinder = next == SavedRatBanner.WithHero;
+                Holder = next == SavedRatBanner.WithBearer ? Bearer : null;
+            }
+            if (dressNow) Heal();
+        }
+
+        private static void RemoveVisual(ref GameObject visual)
+        {
+            if (visual != null)
+            {
+                visual.SetActive(false); // Destroy is deferred; do not show two flags this frame.
+                Destroy(visual);
+            }
+            visual = null;
+        }
+
         /// <summary>Носит ли знамя этот: Греховод — если поднял, воин — если он и есть носящий.</summary>
         public static bool Carries(Warrior w)
         {
@@ -117,6 +149,7 @@ namespace Sinbinder.Gameplay
         {
             if (!Carries(w)) return;
             if (_worn != null && _worn.transform.IsChildOf(w.transform)) return;
+            RemoveVisual(ref _worn);
             _worn = Wardrobe.Wear(w.gameObject, Item);
         }
 
