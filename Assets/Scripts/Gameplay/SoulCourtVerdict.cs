@@ -16,6 +16,13 @@ namespace Sinbinder.Gameplay
         public static string DeathReaction(SoulCourtVerdictKind verdict, bool hasCommand)
             => hasCommand && verdict == SoulCourtVerdictKind.Refused ? "Неповиновение." : null;
 
+        // An independent match advances the route but is not obedience or refusal.
+        public static bool SatisfiesOrder(SoulCourtVerdictKind verdict)
+            => verdict == SoulCourtVerdictKind.Obeyed || verdict == SoulCourtVerdictKind.IndependentMatch;
+
+        public static bool ShowsRefusalConsequences(SoulCourtVerdictKind? verdict)
+            => verdict == SoulCourtVerdictKind.Refused || verdict == SoulCourtVerdictKind.Hesitated;
+
         public static SoulCourtVerdictKind Classify(
             bool hasCommand, bool actionSatisfiesCommand,
             bool choseObedience, bool hesitated, bool reportedRefusal)

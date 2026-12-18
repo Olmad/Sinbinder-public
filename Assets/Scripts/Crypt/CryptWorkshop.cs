@@ -51,6 +51,19 @@ namespace Sinbinder.Crypt
         /// <summary>Устройство мастерской. Автопрогону: что нажимать.</summary>
         public static BindingDevice Device => _here != null ? _here._device : null;
 
+        // У этой мастерской стойки не расходуют запас. После эпилога в том же
+        // склепе стол остаётся тем же; склады Перетягивания живут по другим правилам.
+        internal static bool AllowsShellReturn(Transform part)
+        {
+            if (!Switch || Remains.Counted || part == null || _here == null ||
+                !_here.isActiveAndEnabled || _here._device == null || _here._zone == null ||
+                !_here._zone.activeInHierarchy) return false;
+
+            var scene = _here.gameObject.scene;
+            return scene.name == CryptMap.SceneName && scene == UnityEngine.SceneManagement.SceneManager.GetActiveScene()
+                && part.IsChildOf(_here._zone.transform);
+        }
+
         /// <summary>
         /// Эпилогу ждать: мастерская открыта, воин не поднят, а поднять есть
         /// из кого — душа в суме, в руках, в гнезде или на полке, и хоть одно

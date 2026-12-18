@@ -156,7 +156,10 @@ namespace Sinbinder.Crypt
         private static ExpeditionReplayData CopyTrace(ExpeditionReplayData source)
         {
             if (source==null) return null;
-            var copy=new ExpeditionReplayData(source.MissionName,source.Leader,source.Squad);
+            var copy=new ExpeditionReplayData(source.MissionName,source.Leader,source.Squad)
+            {
+                Combatants = RecordedExpeditionCombatant.Copy(source.Combatants)
+            };
             if (source.Frames!=null)
                 foreach (var frame in source.Frames)
                     if(frame!=null)
@@ -166,6 +169,19 @@ namespace Sinbinder.Crypt
                             frame.TargetKilled,frame.TargetHealthAfter,
                             frame.ActorId,frame.ActionCode);
             return copy;
+        }
+
+        private static List<RecordedExpeditionCombatant> ReplayCombatants(ExpeditionBattleCheckpoint state)
+        {
+            var combatants = new List<RecordedExpeditionCombatant>();
+            // Called only with a validated, completed snapshot, not with live
+            // Warrior objects or localized labels from the battle log.
+            foreach (var actor in state.Actors)
+                combatants.Add(new RecordedExpeditionCombatant
+                {
+                    Id = actor.Id, Name = actor.Name, OriginalParty = actor.OriginalParty
+                });
+            return combatants;
         }
 
         public static void RestoreJourneys(List<SavedAutoExpedition> saved)
@@ -484,6 +500,7 @@ namespace Sinbinder.Crypt
                 {
                     // This is the BEFORE-first-round world state.
                     var initial=combat.Snapshot();
+                    trace.Combatants=ReplayCombatants(initial);
                     journey.BattleCheckpoint=initial;
                     journey.EncounterTrace=trace;
                     journey.HasChosenAction=chosen.HasValue;
@@ -565,6 +582,10 @@ namespace Sinbinder.Crypt
                     // taken from the SAME live actors and their last HP.
                     var next=combat.Snapshot();
                     var nextTrace=CopyTrace(journey.EncounterTrace);
+                    // Old saves already in a battle still carry original
+                    // sides and IDs in the round checkpoint.
+                    if(nextTrace.Combatants.Count==0)
+                        nextTrace.Combatants=ReplayCombatants(next);
                     for(int i=oldCount;i<combat.Record.Events.Count;i++)
                     {
                         var ev=combat.Record.Events[i];
@@ -724,9 +745,6 @@ namespace Sinbinder.Crypt
             }
             ResolveReturned(found,journey.Commander,away,
                 new List<string>(journey.Party),journey,bodies,spawner,crew);
-            // Отряд принёс весть о месте боя: кто убил нашего и жив — ищет Греховода сам (69 §7 п.2).
-            var place=ExpeditionMapPlan.ForName(journey.MissionName);
-            if(place!=null) foreach(var rumour in Gameplay.PersonalExpedition.SendHunters(place.Id)) Hear(rumour);
         }
 
         private static List<RecordedExpeditionMember> ReportCrew(SavedAutoExpedition journey,
@@ -1085,6 +1103,11 @@ namespace Sinbinder.Crypt
                         SinType.Pride => ExpeditionGreed.Pride,
                         _ => ExpeditionGreed.Other
                     };
+                    // The dominant label names both a sin and its virtue.
+                    // A captured zero is not a legacy value: only absent spectra use Intensity.
+                    if (drive != ExpeditionGreed.Other &&
+                        !((m.SoulSpectra?[(int)m.Sin] ?? m.Intensity) > 0f))
+                        drive = ExpeditionGreed.Other;
                     witnesses.Add(new ExpeditionLootPerson(m.Name,drive,m.Loyalty));
                 }
                 var split = ExpeditionAutoLoot.Allocate(coin,witnesses);
@@ -1123,6 +1146,16 @@ namespace Sinbinder.Crypt
             LastReplay.Crew = crew;
             ExpeditionReplayArchive.Add(LastReplay);
 
+            // Только вернувшийся участник может принести весть. Отчёт, уход
+            // охотника и состав стражи входят в тот же автослот, что и реплей.
+            if (party.Exists(survivors.Contains))
+            {
+                var place = ExpeditionMapPlan.ForName(mission.Name);
+                if (place != null)
+                    foreach (var rumour in Gameplay.PersonalExpedition.SendHunters(place.Id))
+                        Hear(rumour);
+            }
+
             // Отряд вернулся — точка, к которой игрок захочет вернуться
             // сам, и единственная, которую он не выбирает. В режиме
             // обязательств она же и единственная возможная.
@@ -1142,7 +1175,10 @@ namespace Sinbinder.Crypt
             SavedAutoExpedition outcome, List<string> survivors,
             List<ExpeditionLootShare> shares, int coinsForLord, bool secured)
         {
-            var replay = new ExpeditionReplayData(Loc.Name(mission.Name),Loc.Name(leader),party);
+            var replay = new ExpeditionReplayData(Loc.Name(mission.Name),Loc.Name(leader),party)
+            {
+                Combatants = RecordedExpeditionCombatant.Copy(outcome.EncounterTrace?.Combatants)
+            };
             replay.Append(ExpeditionReplayKind.Departure,Loc.Name(leader),
                 Loc.T("Отряд вышел из склепа."));
             replay.Append(ExpeditionReplayKind.March,Loc.Name(leader),
@@ -1212,6 +1248,29 @@ namespace Sinbinder.Crypt
             foreach (var w in Object.FindObjectsByType<Warrior>(FindObjectsSortMode.InstanceID))
                 if (w != null && !w.IsDead && w.Team == Team.Player && !(w is SinbinderPlayer))
                     yield return w;
+        }
+
+        // A forecast belongs to the selected roster member, not the first actor with
+        // the same display name. Snapshot live friendly bodies once in PickCommander.
+        internal Warrior CommanderForecastBody(SquadRoster.Member member, IReadOnlyList<Warrior> present)
+        {
+            if (member.IsAway) return null;
+            bool hasBody = !string.IsNullOrWhiteSpace(member.WarriorId);
+            bool hasSoul = !string.IsNullOrWhiteSpace(member.SoulId);
+            bool hasPerson = !string.IsNullOrWhiteSpace(member.SoulPersonId);
+            if (!hasBody && !hasSoul && !hasPerson) return null;
+
+            Warrior match = null;
+            foreach (var w in present)
+            {
+                if (w == null || w.Soul == null || w.gameObject.scene != gameObject.scene) continue;
+                if (hasBody && w.Id != member.WarriorId) continue;
+                if (hasSoul && w.Soul.Id != member.SoulId) continue;
+                if (hasPerson && w.Soul.PersonId != member.SoulPersonId) continue;
+                if (match != null) return null;
+                match = w;
+            }
+            return match;
         }
 
         // Snapshot bodies while the roster still contains the entire party.

@@ -217,6 +217,11 @@ static class RealBoardShimTests
         Check(trip.Phase==3 && trip.BattleCheckpoint!=null &&
               trip.BattleCheckpoint.CompletedRounds==0,
             "real AOS encounter begins without precalculated rounds");
+        var originalSides=trip.BattleCheckpoint.Actors.ToDictionary(row=>row.Id,row=>row.OriginalParty);
+        Check(trip.EncounterTrace.Combatants.Count==originalSides.Count &&
+              trip.EncounterTrace.Combatants.All(row=>originalSides.TryGetValue(row.Id,out var partySide) &&
+                                                    partySide==row.OriginalParty),
+            "new trace captures real checkpoint IDs and original sides before the first action");
         int initialSceneVotes=Sinbinder.AOS.PerkResolver.LiveSceneVoteChecks;
         int initialOffscreenVotes=Sinbinder.AOS.PerkResolver.OffscreenVoteChecks;
         board.AdvanceJourneys(ExpeditionJourneyTiming.BattleRoundSeconds,false);
@@ -234,6 +239,9 @@ static class RealBoardShimTests
 
         var saved=CopyDisk();
         int alreadyRecorded=saved[0].EncounterTrace.Frames.Count;
+        Check(saved[0].EncounterTrace.Combatants.Count==originalSides.Count,
+            "combatant identities survive the saved journey round trip");
+        if (saved[0].BattleCheckpoint!=null) saved[0].EncounterTrace.Combatants=null;
         MissionBoard.RestoreJourneys(saved);
         var afterLoadProjection=Expedition.Summon(historyHolder,
             commanderWithHistory,new RelationshipSystem(null));
@@ -272,6 +280,14 @@ static class RealBoardShimTests
         Check(MissionBoard.Journeys.Count==0 &&
               ExpeditionReplayArchive.History.Count==1,
             "real AOS return commits once from saved outcome");
+        var archived=ExpeditionReplayArchive.History.Single();
+        Check(archived.Combatants.Count==originalSides.Count &&
+              archived.Combatants.All(row=>originalSides.TryGetValue(row.Id,out var partySide) &&
+                                           partySide==row.OriginalParty) &&
+              archived.Frames.Where(row=>row.Kind==ExpeditionReplayKind.CombatAction).All(row=>
+                  originalSides.ContainsKey(row.ActorId) &&
+                  (string.IsNullOrEmpty(row.Target) || originalSides.ContainsKey(row.Target))),
+            "legacy mid-battle load rebuilds the real ID roster and final archived actions still reference it");
         int money=PlayerInventory.Instance.Gold;
         board.AdvanceJourneys(999f,true);
         Check(PlayerInventory.Instance.Gold==money &&

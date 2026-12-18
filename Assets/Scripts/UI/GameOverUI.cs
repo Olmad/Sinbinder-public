@@ -108,14 +108,14 @@ namespace Sinbinder.UI
             UiStyle.Dress(panel.gameObject.AddComponent<Image>(), UiStyle.PlateWeight.Screen);
 
             Line("Заголовок", panel, font, title, 40, new Vector2(0f, -36f), 60f);
-            Line("Слова", panel, font, body, 24, new Vector2(0f, -116f), 190f);
+            var details = Line("Слова", panel, font, body, 24, new Vector2(0f, -116f), 190f);
 
             // «С начала доли» — первой: для демо, где игрок пробует пять игр
             // за вечер, перезапуск всего пролога — закрытое окно (решение
             // автора, 24 сентября). В игре с обязательством кнопки нет.
             if (Core.SaveSystem.CanRestartPart)
             {
-                Choice(Loc.T("С начала доли"), panel, font, new Vector2(-290f, 70f), AgainPart, 260f);
+                Choice(Loc.T("С начала доли"), panel, font, new Vector2(-290f, 70f), () => AgainPart(details, body), 260f);
                 Choice(Loc.T("Начать сначала"), panel, font, new Vector2(0f, 70f), NewGame, 260f);
                 Choice(Loc.T("Выйти из игры"), panel, font, new Vector2(290f, 70f), Application.Quit, 260f);
             }
@@ -127,9 +127,10 @@ namespace Sinbinder.UI
         }
 
         /// <summary>Вернуться к началу нынешней доли (<see cref="Core.SaveSystem.RestartPart"/>).</summary>
-        private static void AgainPart()
+        private static void AgainPart(Text details, string body)
         {
-            if (!Core.SaveSystem.RestartPart()) NewGame();
+            if (!Core.SaveSystem.Arriving && !Core.SaveSystem.RestartPart())
+                details.text = body + "\n\n" + Loc.T("Загрузка не началась.");
         }
 
         /// <summary>
@@ -141,6 +142,7 @@ namespace Sinbinder.UI
         /// </summary>
         public static void NewGame()
         {
+            if (Core.SaveSystem.Arriving) return;
             Core.GamePauseController.Instance?.Unhalt();
 
             // Стартовый вопрос — заново: в свободной игре там «Продолжить»
@@ -170,7 +172,7 @@ namespace Sinbinder.UI
             return rt;
         }
 
-        private static void Line(string name, RectTransform panel, Font font,
+        private static Text Line(string name, RectTransform panel, Font font,
             string text, int size, Vector2 position, float height)
         {
             var go = new GameObject(name, typeof(RectTransform));
@@ -194,6 +196,7 @@ namespace Sinbinder.UI
             label.verticalOverflow = VerticalWrapMode.Overflow;
             label.raycastTarget = false;
             label.text = text;
+            return label;
         }
 
         private static void Choice(string title, RectTransform panel, Font font,

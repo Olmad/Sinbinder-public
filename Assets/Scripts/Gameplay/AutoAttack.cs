@@ -227,8 +227,7 @@ namespace Sinbinder.Gameplay
 
                 if (phase >= 2)
                 {
-                    hit = FirstOnPath(foes, p, next);
-                    if (hit == null) hit = FirstOnPath(ours, p, next);
+                    hit = FirstBodyOnPath(foes, ours, p, next);
                 }
                 p = next;
                 if (hit != null) break;
@@ -290,8 +289,7 @@ namespace Sinbinder.Gameplay
                 Vector3 vel = v0 + fall * t;
                 arrow.transform.SetPositionAndRotation(p, Quaternion.LookRotation(vel));
 
-                hit = FirstOnPath(foes, last, p);
-                if (hit == null) hit = FirstOnPath(ours, last, p);   // свой под стрелой — его и ранит
+                hit = FirstBodyOnPath(foes, ours, last, p);
                 last = p;
                 if (hit != null) break;
                 if (p.y <= Mathf.Lerp(groundFrom, groundTo, Mathf.Clamp01(t / T)) + 0.02f) break;   // в землю
@@ -346,18 +344,31 @@ namespace Sinbinder.Gameplay
             return false;
         }
 
+        private const int PathSamples = 3;
+
+        private Damageable FirstBodyOnPath(System.Collections.Generic.List<Damageable> foes,
+            System.Collections.Generic.List<Damageable> ours, Vector3 a, Vector3 b)
+        {
+            // Both sides share the earliest sample. A nearer ally is hit,
+            // but an indistinguishable contact keeps the old enemy priority.
+            float bestT = 2f;
+            var foe = FirstOnPath(foes, a, b, ref bestT);
+            if (bestT <= 1f / PathSamples) return foe;
+            var mate = FirstOnPath(ours, a, b, ref bestT);
+            return mate != null ? mate : foe;
+        }
+
         /// <summary>Первое тело, которое задевает отрезок полёта: стоячая капсула 0,42 м, от колен до макушки.</summary>
-        private Damageable FirstOnPath(System.Collections.Generic.List<Damageable> bodies, Vector3 a, Vector3 b)
+        private Damageable FirstOnPath(System.Collections.Generic.List<Damageable> bodies, Vector3 a, Vector3 b, ref float bestT)
         {
             Damageable best = null;
-            float bestT = 2f;
             foreach (var d in bodies)
             {
                 if (d == null || d.IsDead || d == _self) continue;
                 Vector3 feet = d.transform.position;
-                for (int k = 1; k <= 3; k++)
+                for (int k = 1; k <= PathSamples; k++)
                 {
-                    float s = k / 3f;
+                    float s = k / (float)PathSamples;
                     if (s >= bestT) break;
                     Vector3 q = Vector3.Lerp(a, b, s);
                     float dx = q.x - feet.x, dz = q.z - feet.z;

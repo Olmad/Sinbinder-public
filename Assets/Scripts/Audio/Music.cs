@@ -288,9 +288,19 @@ namespace Sinbinder.Audio
             Current = track;
             Switched?.Invoke(track);
 
-            // Звучащее — затихает.
+            var clip = track == Track.None ? null : Load(FileOf(track));
+
+            // Ищем нужную живую дорожку до того, как погасим цели.
+            // Она может быть ещё тише предыдущей темы в начале перехода.
+            int keep = -1;
+            if (clip != null)
+                for (int i = 0; i < _decks.Length; i++)
+                    if (_target[i] > 0f && _decks[i].isPlaying && _decks[i].clip == clip
+                        && (keep < 0 || _level[i] > _level[keep]))
+                        keep = i;
+
             for (int i = 0; i < _decks.Length; i++)
-                Aim(i, 0f, fade);
+                if (i != keep) Aim(i, 0f, fade);
 
             if (track == Track.None)
             {
@@ -298,16 +308,12 @@ namespace Sinbinder.Audio
                 return;
             }
 
-            var clip = Load(FileOf(track));
             if (clip == null) return;
 
-            // Та же запись уже звучит (склеп → конец демо → «Остаться в склепе»):
-            // не начинать её заново посреди круга — только сменить место.
-            int loud = _level[0] >= _level[1] ? 0 : 1;
-            if (_decks[loud].isPlaying && _decks[loud].clip == clip && _target[loud] > 0f)
+            // Та же запись: меняется место, не позиция и не ход её плавного входа.
+            if (keep >= 0)
             {
-                _on[loud] = track;
-                Aim(loud, 1f, fade);
+                _on[keep] = track;
                 Debug.Log($"[МУЗЫКА] {FileOf(track)} — звучит дальше.");
                 return;
             }

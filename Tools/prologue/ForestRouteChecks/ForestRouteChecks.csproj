@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <RestoreConfigFile>$(MSBuildThisFileDirectory)NuGet.Config</RestoreConfigFile>
+    <CandidateSource>../../../Assets/Scripts/Gameplay/PrologueForestRoute.cs</CandidateSource>
+  </PropertyGroup>
+  <PropertyGroup Condition="Exists('$(CandidateSource)')">
+    <DefineConstants>$(DefineConstants);CANDIDATE_ROUTE</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup Condition="Exists('$(CandidateSource)')">
+    <Compile Include="$(CandidateSource)" Link="PrologueForestRoute.cs" />
+  </ItemGroup>
+</Project>

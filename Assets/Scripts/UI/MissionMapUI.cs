@@ -115,6 +115,8 @@ namespace Sinbinder.UI
                 // побега.
                 if (ExpeditionReplayViewer.OwnsEscape) return;
                 if (Input.GetKeyDown(KeyCode.Escape)) Back();
+                // Observe the old release even when it does not hit a button.
+                else if (ExpeditionReplayViewer.BlocksMapClick) return;
                 return;
             }
 
@@ -475,7 +477,7 @@ namespace Sinbinder.UI
 
         /// <summary>
         /// Карточка экспедиции: слух, опасность и добыча словами, что известно о месте, —
-        /// и два выхода: «Выйти» (к карте) и «Продолжить» (выбрать, кто поведёт). О противниках —
+        /// и два выхода: «К карте походов» и «Продолжить» (выбрать, кто поведёт). О противниках —
         /// только встреченное (автор, 23.11: «знать о противниках экспедиции только после того,
         /// как узнали их»): что сделали мы и кого видели (PersonalExpedition.KnownAbout).
         /// </summary>
@@ -511,7 +513,7 @@ namespace Sinbinder.UI
                 : Loc.T("Здесь ещё никто из ваших не был. Кто там — узнаете на месте.")) + 8f;
 
             bool can = CanGo(m);
-            Buttons(y, (Loc.T("Выйти"), true, ShowMissions),
+            Buttons(y, (Loc.T("К карте походов"), true, ShowMissions),
                        (Loc.T("Продолжить"), can, () => PickCommander(m)));
             if (!can)
                 _spawned.Add(Row(y - 84f, false, Loc.T("Вести некому"),
@@ -543,6 +545,7 @@ namespace Sinbinder.UI
                 y -= 150f;
             }
 
+            var present = new List<Warrior>(MissionBoard.Squad());
             foreach (var member in SquadRoster.Members)
             {
                 string why = _board.WhyNot(member, mission);
@@ -552,7 +555,8 @@ namespace Sinbinder.UI
                 // Пророчество спрашиваем у настоящей души со сцены,
                 // а не у записи в составе: у души есть смещения оболочки,
                 // а у записи их нет.
-                string prophecy = Foretell(name);
+                var body = _board.CommanderForecastBody(member, present);
+                string prophecy = body != null ? TemperamentPredictor.Describe(body) : "";
 
                 // Имя — по старшинству, как в совете у стола (Core/Naming);
                 // до 16 октября здесь стояло голое имя, и без Loc.Name.
@@ -838,15 +842,6 @@ namespace Sinbinder.UI
             ShowParty(result);
         }
 
-        private static string Foretell(string name)
-        {
-            foreach (var w in Object.FindObjectsByType<Warrior>(FindObjectsSortMode.InstanceID))
-                if (w != null && !w.IsDead && w.DisplayName == name)
-                    return TemperamentPredictor.Describe(w);
-
-            return "";
-        }
-
         /// <summary>
         /// Old scenes contain a fixed-height list of mission buttons with
         /// no scroll component. Runtime installation preserves those scenes
@@ -935,7 +930,7 @@ namespace Sinbinder.UI
             {
                 var button = go.AddComponent<Button>();
                 button.targetGraphic = plate;
-                button.onClick.AddListener(() => { if (!ExpeditionReplayViewer.OwnsEscape) onClick(); });
+                button.onClick.AddListener(() => { if (!ExpeditionReplayViewer.BlocksMapClick) onClick(); });
             }
 
             // Узкая строка (сбор отряда) — имя и одна строка под ним.
@@ -1009,8 +1004,8 @@ namespace Sinbinder.UI
             float x = ball + 24f, w = Mathf.Max(200f, (_rows.rect.width > 10f ? _rows.rect.width : 952f) - x - 8f);
             TextAt(rt, x, -14f, w, 40f, Loc.T("Окрестности склепа"), 28, new Color(0.95f, 0.90f, 0.80f));
             TextAt(rt, x, -56f, w, 96f, FirstTime()
-                ? Loc.T("Места в шаре — куда можно идти. Нажмите на место — прочтёте слух и что о нём известно. "
-                      + "Повести можно старшего — отряд уйдёт сам, бой решат души; а можно повести самому.")
+                ? Loc.T("Нажмите на место в шаре, чтобы узнать о нём. Выберите старшего, чтобы отправить отряд, "
+                      + "или «Греховод — вести лично», если этот вариант доступен.")
                 : Loc.T("Нажмите на место в шаре, чтобы прочесть о нём."), 19, new Color(0.78f, 0.74f, 0.68f));
             _preview = TextAt(rt, x, -164f, w, 260f, Loc.T("Наведите на место — здесь будет, что о нём говорят."),
                               20, new Color(0.86f, 0.83f, 0.78f));
@@ -1072,7 +1067,7 @@ namespace Sinbinder.UI
             plate.color = new Color(0.14f, 0.12f, 0.10f, 0.95f);
             var button = go.AddComponent<Button>();
             button.targetGraphic = plate;
-            button.onClick.AddListener(() => { if (!ExpeditionReplayViewer.OwnsEscape) onClick(); });
+            button.onClick.AddListener(() => { if (!ExpeditionReplayViewer.BlocksMapClick) onClick(); });
             var label = Caption(rt, text, 26, -16f, true);
             label.alignment = TextAnchor.UpperCenter;
         }
@@ -1161,7 +1156,7 @@ namespace Sinbinder.UI
                     var button = b.AddComponent<Button>();
                     button.targetGraphic = plate;
                     var act = onClick;
-                    button.onClick.AddListener(() => { if (!ExpeditionReplayViewer.OwnsEscape) act(); });
+                    button.onClick.AddListener(() => { if (!ExpeditionReplayViewer.BlocksMapClick) act(); });
                 }
                 var text = Caption(bt, label, 28, -20f, enabled);
                 text.alignment = TextAnchor.UpperCenter;

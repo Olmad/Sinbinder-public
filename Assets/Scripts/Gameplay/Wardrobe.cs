@@ -230,10 +230,17 @@ namespace Sinbinder.Gameplay
         /// (`23-PROMPTS.md` §2).
         /// </summary>
         public static GameObject Wear(GameObject model, string item, Color? tint = null)
+            => Wear(model, item, tint, includeInactive: false);
+
+        // Build a disposable visual atomically before enabling its whole root.
+        internal static GameObject WearStaged(GameObject model, string item)
+            => Wear(model, item, tint: null, includeInactive: true);
+
+        private static GameObject Wear(GameObject model, string item, Color? tint, bool includeInactive)
         {
             if (model == null) return null;
 
-            var skin = model.GetComponentInChildren<SkinnedMeshRenderer>();
+            var skin = model.GetComponentInChildren<SkinnedMeshRenderer>(includeInactive);
             if (skin == null || skin.sharedMesh == null) return null;
 
             var bones = skin.bones;

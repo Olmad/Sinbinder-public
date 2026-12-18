@@ -16,9 +16,8 @@ namespace Sinbinder.UI
     /// не знающий, что камера ходит, заперт в первой же сцене навсегда:
     /// вокруг него лагерь, в котором всё работает и ничего не происходит.
     ///
-    /// Показывается один раз за пролог. Научившемуся ходить незачем
-    /// напоминать об этом в каждой сцене — это раздражает ровно тех,
-    /// кому подсказка уже не нужна.
+    /// Подсказки ходьбы и камеры независимы. Каждое управление нужно
+    /// освоить один раз за пролог, даже если игрок сначала сменил вид.
     ///
     /// Буквы, а не цифры: правило «игрок не видит цифр» касается и
     /// подсказок, поэтому здесь «десять секунд» нигде не написано.
@@ -45,21 +44,22 @@ namespace Sinbinder.UI
 
         /// <summary>Сверху: W, A, S, D ведут камеру, Греховода — правая кнопка (§5, п. 2).</summary>
         private static readonly string FromAbove =
-            Loc.N("Щёлкните по Греховоду, затем правой кнопкой по земле — он пойдёт туда.");
+            Loc.N("Камера. ПКМ по земле — приказ выбранному Греховоду.");
 
-        /// <summary>
-        /// Показывали ли уже. Статично и переживает смену сцен: подсказка
-        /// одна на пролог, а не одна на сцену.
-        /// </summary>
-        public static bool Shown { get; private set; }
+        // Помним освоенное управление между сценами, независимо для каждого вида.
+        private static bool _walkingLearned;
+        private static bool _tacticalLearned;
 
-        /// <summary>Забыть подсказку. Начало пролога.</summary>
-        public static void Forget() => Shown = false;
+        public static bool Shown => _walkingLearned || _tacticalLearned;
+
+        /// <summary>Забыть обе подсказки. Начало пролога.</summary>
+        public static void Forget() => (_walkingLearned, _tacticalLearned) = (false, false);
 
         private Transform _eye;
         private Vector3 _wasAt;
         private float _still;
         private bool _showing;
+        private bool _trackingTactical;
 
         void Start()
         {
@@ -100,9 +100,43 @@ namespace Sinbinder.UI
 
         void Update()
         {
-            if (Shown && !_showing) { enabled = false; return; }
             // Камеру сменили (поле «Перетягивания» ставит свою): следить не за чем.
             if (_eye == null) { enabled = false; return; }
+
+            bool tactical = TacticalView();
+            var cam = Camera.main;
+            Transform target = tactical && cam != null ? cam.transform
+                : Gameplay.SinbinderPlayer.Exists ? Gameplay.SinbinderPlayer.Instance.transform : _eye;
+            if (target != _eye || tactical != _trackingTactical)
+            {
+                if (tactical != _trackingTactical && _showing) Hide();
+                _eye = target;
+                _trackingTactical = tactical;
+                _wasAt = _eye.position;
+                _still = 0f;
+            }
+
+            // Не выключаем компонент после освоения одного вида: Tab может
+            // переключить на другой, у которого своя подсказка и свой таймер.
+            if (tactical ? _tacticalLearned : _walkingLearned) return;
+
+            // Tab мог занять эту же плашку. После него можно показать WASD снова,
+            // но нельзя вернуть подсказку силой поверх чужой.
+            if (_showing && !ReferenceEquals(Gameplay.Lesson.HintOwner, this)) _showing = false;
+
+            // Сдвиг камеры от края экрана или катсцены не доказывает знание WASD.
+            // Владение плашкой не означает показ: её может закрыть урок или суд.
+            if (tactical && _showing && Gameplay.Lesson.HintPresented(this) &&
+                (Controls.Held(Act.Forward) || Controls.Held(Act.Back) ||
+                 Controls.Held(Act.Left) || Controls.Held(Act.Right)) &&
+                !Gameplay.OpeningReveal.Busy && !Gameplay.DreamTutorialDirector.InputLocked &&
+                (Core.GamePauseController.Instance == null || !Core.GamePauseController.Instance.IsPaused) &&
+                !Modal.Any)
+            {
+                _tacticalLearned = true;
+                Hide();
+                return;
+            }
 
             float went = Vector3.Distance(_eye.position, _wasAt);
 
@@ -112,8 +146,15 @@ namespace Sinbinder.UI
                 _still = 0f;
 
                 // Пошёл — значит понял. Больше не напоминаем.
-                if (_showing) { Hide(); Shown = true; enabled = false; }
-                return;
+                if (!tactical)
+                {
+                    if (_showing)
+                    {
+                        _walkingLearned = true;
+                        Hide();
+                    }
+                    return;
+                }
             }
 
             if (_showing)
@@ -132,7 +173,8 @@ namespace Sinbinder.UI
                 && Core.GamePauseController.Instance.IsPaused) return;
 
             _still += Time.unscaledDeltaTime;
-            if (_still < _afterSeconds) return;
+            if (Gameplay.OpeningReveal.Busy || Gameplay.DreamTutorialDirector.InputLocked) return;
+            if (!tactical && _still < _afterSeconds) return;
 
             Show();
         }
@@ -146,9 +188,14 @@ namespace Sinbinder.UI
         /// </summary>
         private (string key, string words) Line()
         {
-            var view = Object.FindFirstObjectByType<Gameplay.RTS_Camera>();
-            bool fromAbove = Gameplay.SinbinderPlayer.Exists && view != null && !view.FirstPersonNow;
-            return fromAbove ? (Loc.T("ПКМ"), Loc.T(FromAbove)) : ("WASD", Loc.T(Eyes));
+            return ("WASD", Loc.T(TacticalView() ? FromAbove : Eyes));
+        }
+
+        private static bool TacticalView()
+        {
+            var cam = Camera.main;
+            return cam != null && cam.TryGetComponent<Gameplay.RTS_Camera>(out var view)
+                   && !view.FirstPersonNow;
         }
 
         /// <summary>
@@ -157,9 +204,10 @@ namespace Sinbinder.UI
         /// </summary>
         private void Show()
         {
-            _showing = true;
+            if (Gameplay.Lesson.HintOwner != null) return;
             var (key, words) = Line();
             Gameplay.Lesson.Hint(this, key, words);
+            _showing = ReferenceEquals(Gameplay.Lesson.HintOwner, this);
         }
 
         private void Hide()
@@ -169,6 +217,10 @@ namespace Sinbinder.UI
             Gameplay.Lesson.Unhint(this);
         }
 
-        void OnDisable() => Gameplay.Lesson.Unhint(this);
+        void OnDisable()
+        {
+            _showing = false;
+            Gameplay.Lesson.Unhint(this);
+        }
     }
 }

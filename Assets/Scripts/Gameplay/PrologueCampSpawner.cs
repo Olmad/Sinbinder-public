@@ -22,6 +22,7 @@ namespace Sinbinder.Gameplay
     {
         [SerializeField] private float _circleRadius = 3.5f;
         [SerializeField] private bool _spawnOnStart = true;
+        private bool _escapeHandoffStaged;
 
         /// <summary>
         /// На сколько Греховод отходит от полога палатки в сторону лагеря.
@@ -255,7 +256,7 @@ namespace Sinbinder.Gameplay
         /// </summary>
         void OnDestroy()
         {
-            if (!_carryOver) return;
+            if (!_carryOver || _escapeHandoffStaged) return;
 
             // Сцену закрывает загрузка или «С начала доли»: состав уже
             // возвращён из записи (SaveSystem.ReturnTo — сперва состояние,
@@ -264,30 +265,19 @@ namespace Sinbinder.Gameplay
             // мёртвыми, ушедшие — выброшенными (14-HANDOFF §105.7).
             if (Core.SaveSystem.Arriving) return;
 
-            var squad = GetComponentsInChildren<Warrior>();
+            SquadRoster.Remember(GetComponentsInChildren<Warrior>());
+        }
 
-            // Если на сцене был край карты — дальше идут только те, кого
-            // игрок успел до него довести. Побег это отбор, а не переход
-            // (docs/09-PROLOGUE.md §4, сцена 5).
-            //
-            // Спрашиваем итог отбора, а не саму зону: порядок уничтожения
-            // объектов не гарантирован, и живой ссылки здесь может уже
-            // не быть.
-            if (EscapeZone.SelectionMade)
-            {
-                var escaped = new List<Warrior>();
-                foreach (var w in squad)
-                {
-                    if (w == null || w.IsDead) continue;
-                    foreach (var name in EscapeZone.EscapedNames)
-                        if (w.DisplayName == name) { escaped.Add(w); break; }
-                }
-
-                SquadRoster.Remember(escaped);
-                return;
-            }
-
-            SquadRoster.Remember(squad);
+        internal void StageEscape(IReadOnlyList<Warrior> selected)
+        {
+            // Preserve the camp's roster order and include exactly the living
+            // bodies selected at the gate, not same-name warriors further away.
+            var wanted = new HashSet<Warrior>(selected);
+            var escaped = new List<Warrior>();
+            foreach (var warrior in GetComponentsInChildren<Warrior>())
+                if (wanted.Contains(warrior)) escaped.Add(warrior);
+            SquadRoster.StagePrologueEscape(escaped);
+            _escapeHandoffStaged = true;
         }
 
         [ContextMenu("Собрать лагерь")]
@@ -301,7 +291,7 @@ namespace Sinbinder.Gameplay
             // от отряда осталось: выбор командира на доле 3 и потери в бою
             // обязаны дожить до последней сцены (00-GDD.md §8).
             bool sandbox = Crypt.CryptMap.IsOpenIn(gameObject.scene);
-            if (!SquadRoster.HasSquad && !sandbox)
+            if (SquadRoster.NeedsCanonicalParty(sandbox, gameObject.scene.name == Crypt.CryptMap.SceneName))
             {
                 SquadRoster.Set(Canon());
                 RatBanner.Reset();
@@ -327,9 +317,19 @@ namespace Sinbinder.Gameplay
             foreach (var m in SquadRoster.Members)
                 if (!m.IsAway) squad.Add(m);
 
+            bool keepEscapeWounds = !sandbox && SquadRoster.PrologueEscapeRecorded
+                && gameObject.scene.name == Crypt.CryptMap.SceneName;
             for (int i = 0; i < squad.Count; i++)
-                SpawnMember(squad[i], PlaceInCircle(i, squad.Count), transform.position,
+            {
+                var member = squad[i];
+                var warrior = SpawnMember(member, PlaceInCircle(i, squad.Count), transform.position,
                     restoreHealth: sandbox);
+                // A real escape already captured these survivors. Apply HP
+                // after the rig installs the body, without changing story
+                // loyalty, purse or commander initialization.
+                if (keepEscapeWounds)
+                    warrior.SetHealthFraction(ExpeditionHealthRules.RestoreFraction(member.HealthFraction));
+            }
 
             SpawnPlayer();
 

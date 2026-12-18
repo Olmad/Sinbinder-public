@@ -1,5 +1,6 @@
 // Перевод: текст через Loc
 using System.Collections;
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 
@@ -81,6 +82,7 @@ namespace Sinbinder.Gameplay
         private Transform _altar;
         private bool _entered;
         private float _sinceNudge;
+        private static readonly string AltarDirection = Loc.N("Подойдите к алтарю в глубине зала.");
 
         /// <summary>
         /// Состав отряда статичен и переживает не только смену сцены,
@@ -196,10 +198,50 @@ namespace Sinbinder.Gameplay
         {
             if (_entered || _altar == null || !SinbinderPlayer.Exists) return true;
 
-            _entered = CampFocus.GroundDistance(SinbinderPlayer.Where, _altar.position)
-                    <= _altarReach;
+            _entered = AtAltar();
             return _entered;
         }
+
+        private bool AtAltar() => CampFocus.GroundDistance(SinbinderPlayer.Where, _altar.position) <= _altarReach;
+
+        void LateUpdate()
+        {
+            if (_endsAfterSeconds <= 0f) return;
+
+            if (!CanGuideToAltar())
+            {
+                // Update may have opened a panel or completed the approach after Lesson painted.
+                Lesson.UnhintNow(this);
+                return;
+            }
+
+            var owner = Lesson.HintOwner;
+            if (owner == null) Lesson.HintTextOnly(this, Loc.T(AltarDirection));
+            else if (ReferenceEquals(owner, this)) Lesson.RefreshHint(this, "", Loc.T(AltarDirection));
+            else Lesson.UnhintNow(this); // A newcomer owns the next paint, not the old painted words.
+        }
+
+        private bool CanGuideToAltar()
+        {
+            var scene = gameObject.scene;
+            if (_leaving || _entered || _waitForBattle || _waitForEscape || !string.IsNullOrEmpty(_nextScene) ||
+                _altar == null || _altar.name != "Altar" || _altar.gameObject.scene != scene ||
+                !_altar.gameObject.activeInHierarchy || !UI.SalaryPanelUI.Answered || UI.SalaryPanelUI.Payday ||
+                !CryptArrival.CanShowStoryGuidance(scene) || SoulCourt.Sitting ||
+                SinbinderPlayer.Instance.gameObject.scene != scene ||
+                Dialogue.DialogueCameraController.Instance?.InDialogue == true) return false;
+
+            var device = Crypt.CryptWorkshop.Device;
+            if (device == null || device.gameObject.scene != scene || device.Raised <= 0 || AtAltar() ||
+                !SquadRoster.PrologueEscapeRecorded) return false;
+
+            // A restored recruit can speak at Meet, but did not walk out of the raid.
+            foreach (var member in SquadRoster.Members)
+                if (!member.IsAway && !member.JoinedAfterRaid) return false;
+            return true;
+        }
+
+        void OnDisable() => Lesson.UnhintNow(this);
 
         void OnDestroy()
         {
@@ -225,6 +267,9 @@ namespace Sinbinder.Gameplay
         /// вышел: кто в круге — тот идёт дальше.
         /// </summary>
         public void LeaveNow(string line) => Leave(line);
+
+        internal void LeaveAfterEscape(string line, IReadOnlyList<Warrior> escaped)
+            => Leave(line, escaped: escaped);
 
         void Update()
         {
@@ -252,9 +297,9 @@ namespace Sinbinder.Gameplay
                 if (Crypt.CryptWorkshop.Waiting)
                 {
                     _sinceCommander = 0f;
-                    Nudge(Loc.T("Чтобы поднять воина, возьмите душу из сумы, положите её "
-                              + "в устройство у левой стены, добавьте тело со стола "
-                              + "и потяните рычаг."));
+                    Nudge(Loc.T("Чтобы поднять воина, нужны душа и тело со стола. "
+                              + "Когда оба будут в устройстве у левой стены, "
+                              + "потяните рычаг."));
                     return;
                 }
 
@@ -274,7 +319,7 @@ namespace Sinbinder.Gameplay
                     _sinceCommander = 0f;
                     Nudge(UI.SalaryPanelUI.Payday
                         ? Loc.T("Когда заплатите, кому решили, подойдите к алтарю в глубине зала.")
-                        : Loc.T("Подойдите к алтарю в глубине зала."));
+                        : Loc.T(AltarDirection));
                     return;
                 }
 
@@ -328,7 +373,7 @@ namespace Sinbinder.Gameplay
             if (_waitForBattle) Leave(Loc.T("Поле осталось за отрядом."));
         }
 
-        private void Leave(string line, bool wiped = false)
+        private void Leave(string line, bool wiped = false, IReadOnlyList<Warrior> escaped = null)
         {
             if (_leaving) return;
             _leaving = true;
@@ -336,14 +381,17 @@ namespace Sinbinder.Gameplay
             var log = Object.FindFirstObjectByType<UI.BattleLogUI>();
             if (log != null && !string.IsNullOrEmpty(line)) log.Write(line);
 
-            // Музыка доли гаснет, пока длится задержка: следующая доля
-            // начнёт свою, а не оборвёт эту на полуфразе.
-            Audio.Music.Stop(_delaySeconds);
+            // Успешный эпилог склепа — экран в той же сцене и та же запись.
+            // Для смены сцены, гибели и отсутствующего экрана остаётся прежнее затухание.
+            bool keepCryptTheme = !wiped && _endsAfterSeconds > 0f && string.IsNullOrEmpty(_nextScene)
+                && Audio.Music.Current == Audio.Track.Crypt
+                && Object.FindFirstObjectByType<UI.DemoEndUI>()?.CanShow == true;
+            if (!keepCryptTheme) Audio.Music.Stop(_delaySeconds);
 
-            StartCoroutine(LeaveRoutine(wiped));
+            StartCoroutine(LeaveRoutine(wiped, escaped));
         }
 
-        private IEnumerator LeaveRoutine(bool wiped)
+        private IEnumerator LeaveRoutine(bool wiped, IReadOnlyList<Warrior> escaped)
         {
             // Реальное время: панель платы могла поставить игру на паузу.
             yield return new WaitForSecondsRealtime(_delaySeconds);
@@ -384,6 +432,25 @@ namespace Sinbinder.Gameplay
                 yield break;
             }
 
+            if (escaped != null && _nextScene == Crypt.CryptMap.SceneName)
+            {
+                if (SaveSystem.Arriving || (SinbinderPlayer.Exists && SinbinderPlayer.Instance.IsDead))
+                    yield break;
+                PrologueCampSpawner camp = null;
+                foreach (var spawner in Object.FindObjectsByType<PrologueCampSpawner>(FindObjectsSortMode.None))
+                    if (spawner.gameObject.scene == gameObject.scene) { camp = spawner; break; }
+
+                // Stage before teardown. Only the optional test adapter can
+                // keep this batch in flight across an intermediate scene.
+                if (camp != null) camp.StageEscape(escaped);
+                else SquadRoster.StagePrologueEscape(escaped);
+
+                if (SaveSystem.StagedScene == RaidEvent.SceneName && PrologueForestExit.TryDepart(gameObject.scene))
+                {
+                    Core.GamePauseController.Instance?.Resume();
+                    yield break;
+                }
+            }
             Core.GamePauseController.Instance?.Resume();
             SceneManager.LoadScene(_nextScene);
         }

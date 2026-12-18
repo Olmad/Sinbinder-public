@@ -52,19 +52,6 @@ namespace Sinbinder.Gameplay
         public static EscapeZone Active { get; private set; }
 
         /// <summary>
-        /// Итог отбора переживает уничтожение самой зоны.
-        ///
-        /// Спавнер снимает состав отряда в OnDestroy, и порядок уничтожения
-        /// объектов Unity не гарантирует: умри зона первой — спавнер увидел
-        /// бы пустоту и унёс дальше всех живых, молча отменив отбор. Ровно
-        /// тот отказ, которого в этом проекте боятся больше прочих: ничего
-        /// не падает, просто механика перестаёт существовать.
-        /// </summary>
-        public static bool SelectionMade { get; private set; }
-
-        public static IReadOnlyList<string> EscapedNames => _escapedNames;
-
-        /// <summary>
         /// Кто остался прикрывать отход — пусто, если никто (решение автора,
         /// 30 сентября: «сделать задумкой»; `docs/09-PROLOGUE.md` сцена 5:
         /// «Семеро уходят. Карган остаётся»).
@@ -89,9 +76,9 @@ namespace Sinbinder.Gameplay
 
         /// <summary>Сигнал по павшему уже прозвучал — второй раз не звучит.</summary>
         private bool _mourned;
-        private static readonly List<string> _escapedNames = new();
 
         public bool Departing { get; private set; }
+        internal bool DepartureUnavailable { get; private set; }
 
         /// <summary>Открыт ли край. Закрытый круг никого не считает.</summary>
         public bool Open { get; private set; }
@@ -115,10 +102,7 @@ namespace Sinbinder.Gameplay
         {
             if (Active == null) Active = this;
 
-            // Новая сцена — новый отбор. Иначе прошлый результат утёк бы
-            // в следующую долю и увёл не тех.
-            SelectionMade = false;
-            _escapedNames.Clear();
+            // Прикрытие и потеря относятся к этому набегу, не к прошлому.
             Rearguard = null;
             RearguardFell = false;
             _mourned = false;
@@ -183,9 +167,9 @@ namespace Sinbinder.Gameplay
         private void Refused(Warrior w, AOS.Decision decision, AOS.DecisionContext context)
         {
             if (!Open || Departing || !string.IsNullOrEmpty(Rearguard)) return;
-            if (w == null || w.IsDead || w.Team != Team.Player || w is SinbinderPlayer) return;
+            if (!LiveCampActor(w) || w is SinbinderPlayer) return;
             if (context == null || !(context.CommandIsFallBack || context.CommandType == "Move")) return;
-            if (!SquadRoster.TryGet(w.DisplayName, out var m) || string.IsNullOrEmpty(m.Unavailable)) return;
+            if (!SquadRoster.CanCoverRetreat(w)) return;
             if (Within(w.transform.position)) return;
 
             Rearguard = w.DisplayName;
@@ -234,7 +218,7 @@ namespace Sinbinder.Gameplay
                 Audio.Music.Play(Audio.Cue.Fallen);
             }
 
-            if (Departing) return;
+            if (Departing || DepartureUnavailable) return;
 
             if (!Open)
             {
@@ -269,8 +253,11 @@ namespace Sinbinder.Gameplay
             // таймер игрок не поймёт и решит, что отряд бросили просто так.
             if (_leftAt < 0f)
             {
+                if (BlockMissingCrypt()) return;
                 _leftAt = Time.time;
-                Log(Loc.T("Отряд уходит. Кто не успеет — останется."), warning: true);
+                Log(_inside.Count == 0
+                    ? Loc.T("Пора уходить. Кто не успеет — останется.")
+                    : Loc.T("Отряд уходит. Кто не успеет — останется."), warning: true);
                 return;
             }
 
@@ -284,7 +271,7 @@ namespace Sinbinder.Gameplay
 
             foreach (var w in Object.FindObjectsByType<Warrior>(FindObjectsSortMode.InstanceID))
             {
-                if (w == null || w.IsDead || w.Team != Team.Player) continue;
+                if (!LiveCampActor(w)) continue;
 
                 // Греховод — не отряд. Он тоже Warrior и тоже Team.Player,
                 // но «довести отряд до края карты» считается по тем, кого
@@ -302,6 +289,9 @@ namespace Sinbinder.Gameplay
             }
         }
 
+        private bool LiveCampActor(Warrior w) =>
+            w != null && !w.IsDead && w.Team == Team.Player && w.gameObject.scene == gameObject.scene;
+
         /// <summary>В круге ли точка. По плоскости: высота к побегу отношения не имеет.</summary>
         private bool Within(Vector3 there)
         {
@@ -311,25 +301,44 @@ namespace Sinbinder.Gameplay
             return dx * dx + dz * dz <= _radius * _radius;
         }
 
+        private bool BlockMissingCrypt()
+        {
+            if (DepartureUnavailable) return true;
+            // RaidEvent configures the crypt as the destination in either route.
+            // Give no departure cue if this build has nowhere to send the party.
+            if (SaveSystem.StagedScene != RaidEvent.SceneName ||
+                Application.CanStreamedLevelBeLoaded(Crypt.CryptMap.SceneName))
+                return false;
+
+            DepartureUnavailable = true;
+            UI.ExitMarker.Show(this);
+            Debug.LogWarning($"[ПОБЕГ] Сцены {Crypt.CryptMap.SceneName} нет в активном профиле сборки.");
+            return true;
+        }
+
         private void Depart()
         {
+            // Also check the commit edge before abandoning loot, awarding the
+            // escape deed or letting Farewell take the camera and pause.
+            if (BlockMissingCrypt()) return;
             Departing = true;
 
             int left = 0;
-            foreach (var w in Object.FindObjectsByType<Warrior>(FindObjectsSortMode.InstanceID))
-                if (w != null && !w.IsDead && w.Team == Team.Player
-                    && !(w is SinbinderPlayer) && !_inside.Contains(w)) left++;
-
-            // Оставшийся прикрывать — не «не дождались»: он сам остался,
-            // и журнал называет его, а не считает.
             bool covering = false;
-            if (!string.IsNullOrEmpty(Rearguard))
-                foreach (var w in Object.FindObjectsByType<Warrior>(FindObjectsSortMode.InstanceID))
-                    if (w != null && !w.IsDead && w.DisplayName == Rearguard && !_inside.Contains(w)) { covering = true; break; }
-            // Пал, пока прикрывал: это тоже ответ на «выиграю вам время», и он
-            // звучит. Оставшийся прикрывать, но вошедший в круг, — ушёл со всеми.
+            foreach (var w in Object.FindObjectsByType<Warrior>(FindObjectsSortMode.InstanceID))
+            {
+                if (!LiveCampActor(w) || w is SinbinderPlayer || _inside.Contains(w)) continue;
+                left++;
+                // Only the recorded actor can account for one of those left.
+                if (!string.IsNullOrEmpty(Rearguard) && ReferenceEquals(w, _rearguard)) covering = true;
+            }
+
+            // Living namesakes cannot replace the recorded actor or conceal
+            // his death. A destroyed Unity reference keeps the old loss rule.
             RearguardFell = !covering && !string.IsNullOrEmpty(Rearguard)
-                         && (_rearguard == null || _rearguard.IsDead);
+                         && !ReferenceEquals(_rearguard, null)
+                         && (_rearguard == null ||
+                             (_rearguard.gameObject.scene == gameObject.scene && _rearguard.IsDead));
             if (!covering && !RearguardFell) Rearguard = null;
             if (covering)
             {
@@ -346,12 +355,14 @@ namespace Sinbinder.Gameplay
             // Лагерь брошен: что осталось в сундуке, досталось охотникам.
             TrophyChest.Abandon();
 
-            _escapedNames.Clear();
+            // A real selection can be empty if only the player reached the
+            // gate. Pass the selected bodies, never their possibly equal names.
+            var escaped = new List<Warrior>();
             foreach (var w in _inside)
             {
-                if (w == null || w.IsDead) continue;
+                if (!LiveCampActor(w)) continue;
 
-                _escapedNames.Add(w.DisplayName);
+                escaped.Add(w);
 
                 // «Беглец» стоит на Escape, и писать его было некому.
                 // Уйти живым с поля — деяние: не доблесть, но и не ничто,
@@ -361,18 +372,26 @@ namespace Sinbinder.Gameplay
                 AOS.TitleManager.UpdateTitle(w);
             }
 
-            SelectionMade = true;
+            Debug.Log($"[ПОБЕГ] Ушли {escaped.Count}, остались {left}.");
 
-            Debug.Log($"[ПОБЕГ] Ушли {_escapedNames.Count}, остались {left}.");
-
-            StartCoroutine(Farewell(Object.FindFirstObjectByType<PrologueDirector>()));
+            StartCoroutine(Farewell(Object.FindFirstObjectByType<PrologueDirector>(), escaped));
         }
 
         /// <summary>Сколько камера отъезжает над кругом.</summary>
         private const float ShotSeconds = 3.5f;
 
-        /// <summary>Строка на чёрном между лагерем и склепом.</summary>
+        /// <summary>Строка на чёрном в штатном коротком переходе.</summary>
         private static readonly string Dawn = Loc.N("К рассвету они вышли к старому склепу.");
+        private static readonly string Night = Loc.N("Ночь ещё не кончилась.");
+
+        private static string GroupFarewell()
+        {
+            // The scene request comes later. A forest test may still fall back
+            // to the direct crypt, so announce neither destination here.
+            bool forestRequested = PrologueForestRoute<object>.IsOptedIn(
+                Application.isEditor || Debug.isDebugBuild, System.Environment.GetCommandLineArgs());
+            return Loc.T(forestRequested ? Night : Dawn);
+        }
 
         /// <summary>
         /// Уход с поля — роликом, как в Warcraft 3. Слово автора, 27 сентября:
@@ -385,7 +404,7 @@ namespace Sinbinder.Gameplay
         /// не для красоты: список ушедших уже снят, и смерть под роликом
         /// разошлась бы с ним.
         /// </summary>
-        private IEnumerator Farewell(PrologueDirector director)
+        private IEnumerator Farewell(PrologueDirector director, IReadOnlyList<Warrior> escaped)
         {
             // Греховод пал в тот же миг — конец игры главнее ухода. Иначе
             // экран «Греховод пал» остановил бы мир насовсем, а склеп
@@ -427,16 +446,19 @@ namespace Sinbinder.Gameplay
             }
 
             var title = Object.FindFirstObjectByType<UI.PrologueTitleUI>();
-            string dawn = Loc.T(Dawn);
+            bool alone = escaped.Count == 0;
+            string farewell = alone ? Loc.T("Вы уходите из лагеря один.") : GroupFarewell();
             if (!string.IsNullOrEmpty(Rearguard))
-                dawn += "\n" + (RearguardFell
+                farewell += "\n" + (RearguardFell
                     ? Loc.F("{0} пал, прикрывая отход.", Loc.Name(Rearguard))
                     : Loc.F("{0} остался у лагеря.", Loc.Name(Rearguard)));
-            if (title != null) yield return title.Darken(dawn, 0.9f);
+            if (title != null) yield return title.Darken(farewell, 0.9f);
 
             yield return new WaitForSecondsRealtime(2.2f);
 
-            if (director != null) director.LeaveNow(Loc.T("Отряд ушёл с поля."));
+            if (director != null)
+                director.LeaveAfterEscape(alone ? Loc.T("Вы ушли один.")
+                                                 : Loc.T("Отряд ушёл с поля."), escaped);
         }
 
         private static string Waited(int left)

@@ -36,6 +36,15 @@ assert 'string.IsNullOrEmpty(frame.ActionCode)' in viewer
 assert 'frame.ActionCode == "Flee"' in stage
 assert 'if (frame.TargetKilled)' in stage
 assert 'ApplyPast(_data.Frames[i])' in stage
+# A recorded escape hides a fighter in combat/loot, not at a separately
+# confirmed homecoming. Do not infer any homecoming from display names.
+home = stage.split("private void ApplyRecordedReturn()", 1)[1].split("private void RestoreFates()", 1)[0]
+assert "member.Outcome != RecordedExpeditionReturn.Returned" in home
+assert "_data.CrewMember(member.PersonId) != member" in home
+assert "Find(\"\", member.RosterName)" in home
+assert "figure.Friendly && figure.Escaped && !figure.Fallen" in home
+assert stage.index("ApplyPast(_data.Frames[i])") < stage.index("ApplyRecordedReturn();") < stage.index("RestoreFates();")
+assert "if (_data.Frames[index]?.Kind == ExpeditionReplayKind.Return)" in stage
 assert 'frame.ActorId,frame.ActionCode' in board
 assert 'ev.ActorId,ev.Action.ToString()' in board
 assert 'ActorId = frame.ActorId' in archive
@@ -149,7 +158,13 @@ assert "IsOpen || Time.frameCount == _closedFrame" in viewer
 assert close_viewer.index("_closedFrame = Time.frameCount;") < close_viewer.index("_open = null;")
 assert "ExpeditionReplayViewer.OwnsEscape) return;" in pause_menu
 assert ui.count("button.onClick.AddListener(") == ui.count(
-    "button.onClick.AddListener(() => { if (!ExpeditionReplayViewer.OwnsEscape)"), "all map controls must respect the replay"
+    "button.onClick.AddListener(() => { if (!ExpeditionReplayViewer.BlocksMapClick)"), "all map controls must respect the replay and its pointer-release fence"
+assert "_waitingForMapMouseUp = Input.GetMouseButton(0);" in close_viewer
+assert "if (OwnsEscape) return true;" in viewer
+assert "if (Input.GetMouseButtonUp(0)) _mapMouseUpFrame = Time.frameCount;" in viewer
+assert "return _waitingForMapMouseUp || Time.frameCount == _mapMouseUpFrame;" in viewer
+assert "if (Input.GetKeyDown(KeyCode.Escape)) Back();" in ui
+assert "else if (ExpeditionReplayViewer.BlocksMapClick) return;" in ui
 assert "pause.Stamp == _pauseStamp && !pause.Halted" in viewer
 print("PASS: replay owns its closing input without replacing or unpausing another modal")
 

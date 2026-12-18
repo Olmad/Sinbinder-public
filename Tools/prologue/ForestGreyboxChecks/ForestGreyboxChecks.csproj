@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType><TargetFramework>net8.0</TargetFramework>
+    <RestoreConfigFile>$(MSBuildThisFileDirectory)NuGet.Config</RestoreConfigFile>
+    <NoWarn>$(NoWarn);CS0169;CS0649</NoWarn>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(ProbeMode)' != 'Player'">
+    <DefineConstants>$(DefineConstants);UNITY_EDITOR</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../../Assets/Scripts/Editor/PrologueForestGreyboxBuilder.cs" Link="PrologueForestGreyboxBuilder.cs" />
+    <Compile Include="../../../Assets/Scripts/Gameplay/PrologueForestGreyboxLayout.cs" Link="PrologueForestGreyboxLayout.cs" />
+    <Compile Include="../../../Assets/Scripts/Editor/PrologueForestPocketDressing.cs" Link="PrologueForestPocketDressing.cs" />
+    <Compile Include="../../../Assets/Scripts/Gameplay/PrologueForestGreyboxProbe.cs" Link="PrologueForestGreyboxProbe.cs" />
+    <Compile Include="../../../Assets/Scripts/Gameplay/PrologueForestTrailDriver.cs" Link="PrologueForestTrailDriver.cs" />
+    <Compile Include="../../../Assets/Scripts/Gameplay/ForestTrailGround.cs" Link="ForestTrailGround.cs" />
+    <Compile Include="../../../Assets/Scripts/Gameplay/PrologueForestPursuitProbe.cs" Link="PrologueForestPursuitProbe.cs" />
+    <Compile Include="../../../Assets/Scripts/Gameplay/ForestPursuitPlacement.cs" Link="ForestPursuitPlacement.cs" />
+    <Compile Include="../../../Assets/Scripts/Gameplay/PrologueForestHeroWalking.cs" Link="PrologueForestHeroWalking.cs" />
+    <Compile Include="../../../Assets/Scripts/Gameplay/PrologueForestCompanionWalking.cs" Link="PrologueForestCompanionWalking.cs" />
+    <Compile Include="../../../Assets/Scripts/Gameplay/PrologueForestExit.cs" Link="PrologueForestExit.cs" />
+    <Compile Include="../../../Assets/Scripts/Gameplay/PrologueForestRoute.cs" Link="PrologueForestRoute.cs" />
+  </ItemGroup>
+</Project>

@@ -158,7 +158,7 @@ namespace Sinbinder.UI
         /// <summary>Пропустить сцену целиком: Esc или кнопка в углу полосы.</summary>
         public void SkipAll()
         {
-            if (!CanSkip) return;
+            if (!CanSkip || Skipping) return;
             Skipping = true;
             if (_typing != null)
             {
@@ -319,12 +319,20 @@ namespace Sinbinder.UI
         {
             if (!_shown) return;
             _shown = false;
+            bool skipped = Skipping;
             Skipping = false;   // пропуск — до конца этой сцены, не следующей
-
-            // Интерфейс возвращается, когда полосы ушли (Slide), а не в первый
-            // же кадр: иначе он встаёт поверх кино, которое ещё на экране.
             Clear();
-            Run(0f);
+
+            // По Esc не держим игрока ещё и уходящими полосами.
+            // При обычном конце интерфейс возвращается после анимации Slide.
+            if (skipped)
+            {
+                if (_running != null) StopCoroutine(_running);
+                _running = null;
+                Set(0f);
+                Others(true);
+            }
+            else Run(0f);
         }
 
         private struct Dimmed

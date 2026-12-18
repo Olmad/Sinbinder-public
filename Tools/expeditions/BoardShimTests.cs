@@ -67,6 +67,59 @@ static class BoardShimTests
         return warrior;
     }
 
+    static void CommanderForecastUsesSelectedIdentity()
+    {
+        Reset();
+        var board = new MissionBoard();
+        var selected = Make("Тёзка");
+        selected.SoulId = "bound-soul";
+        selected.SoulPersonId = "selected-person";
+        Warrior Body(Team team = Team.Player)
+        {
+            var w = PlaceWarrior(selected, true);
+            w.Team = team;
+            w.Soul.Id = selected.SoulId;
+            w.Soul.PersonId = selected.SoulPersonId;
+            return w;
+        }
+        Warrior Find() => board.CommanderForecastBody(selected, MissionBoard.Squad().ToArray());
+
+        // Place the wrong bodies BEFORE the real one, including a hostile namesake
+        // who would have supplied the old forecast even if no ally was present.
+        Body(Team.Enemy);
+        Body(Team.Neutral);
+        Body().gameObject.scene = board.gameObject.scene + 1;
+        Body().HP = 0f;
+        Body().gameObject.SetActive(false);
+        Body().Soul = null;
+        Body().Id = "different-shell";
+        Body().Soul.Id = "different-soul";
+        Body().Soul.PersonId = "different-person";
+        Check(Find() == null, "no forecast from the wrong body, soul, person, team or scene");
+        var right = Body();
+        Check(Find() == right, "the selected captain supplies the forecast after all namesakes");
+        right.DisplayName = "Другое имя";
+        Check(Find() == right, "display spelling is not identity");
+        var twin = Body();
+        Check(Find() == null, "ambiguous live copies do not fall back to the first one");
+        Check(board.CommanderForecastBody(selected, MissionBoard.Squad().Reverse().ToArray()) == null,
+            "ambiguous result is independent of object enumeration order");
+        twin.gameObject.SetActive(false);
+        selected.IsAway = true;
+        Check(Find() == null, "an away captain never gets another body's local forecast");
+        selected.IsAway = false;
+
+        // A legacy row with only its stable body id is still supported if unique.
+        SceneObjects.SceneWarriors.Clear();
+        SceneObjects.SceneWarriors.Add(right);
+        selected.SoulId = null;
+        selected.SoulPersonId = null;
+        Check(Find() == right, "one recorded body id is sufficient without old soul fields");
+        selected.WarriorId = null;
+        selected.Name = right.DisplayName;
+        Check(Find() == null, "a matching name without recorded identity is not evidence");
+    }
+
     static void AmbiguousPartyIsRejected(Mission mission)
     {
         Reset();
@@ -195,6 +248,71 @@ static class BoardShimTests
         return board.LastReport;
     }
 
+    static void ConvoyLootRespectsSpectrumSign()
+    {
+        var mission=Find("Соляной обоз");
+        int cargo=MissionCatalog.Coin(mission.Prize);
+        const int startingPocket=7;
+        foreach(var (sin,positiveShare) in new[]
+        {
+            (SinType.Greed,10), (SinType.Envy,4), (SinType.Pride,2)
+        })
+        foreach(bool captured in new[]{false,true})
+        foreach(float sign in new[]{-80f,0f,0.01f,80f})
+        foreach(float loyalty in new[]{40f,75f})
+        {
+            Reset();
+            var board=new MissionBoard();
+            var member=Make("Доставивший обоз");
+            member.IsAway=true;
+            member.Sin=sin;
+            member.Intensity=captured ? (sign>0f ? -80f : 80f) : sign;
+            if(captured)
+            {
+                member.SoulSpectra=new float[7];
+                member.SoulSpectra[(int)sin]=sign;
+            }
+            member.Loyalty=loyalty;
+            member.Pocket=startingPocket;
+            SquadRoster.Members.Add(member);
+
+            // This is the saved outcome of taking the goods without combat,
+            // not a substitute for the AOS choice or an invented victory.
+            MissionBoard.RestoreJourneys(JsonRoundtrip(new List<SavedAutoExpedition>
+            {
+                new SavedAutoExpedition
+                {
+                    MissionName=mission.Name,
+                    Commander=member.Name,
+                    Party=new List<string>{member.Name},
+                    Phase=2,
+                    EncounterResolved=true,
+                    HasChosenAction=true,
+                    ChosenAction=(int)MissionAction.TakeGoodsSparePeople,
+                    Survivors=new List<string>{member.Name},
+                    EncounterTrace=new ExpeditionReplayData()
+                }
+            }));
+            board.AdvanceJourneys(0.1f,true);
+
+            int kept=sign>0f && loyalty<75f ? positiveShare : 0;
+            var returned=MissionBoard.Squad().SingleOrDefault(w=>w.Id==member.WarriorId);
+            var label=$"{sin}: {sign}, captured={captured}, loyalty={loyalty}";
+            Check(returned!=null && returned.PocketGold==startingPocket+kept &&
+                  PlayerInventory.Instance.Gold==cargo-kept,
+                "autoloot credits pockets only for the positive pole: "+label);
+            Check(board.LastReplay!=null &&
+                  board.LastReplay.Frames.Count(f=>f.Kind==ExpeditionReplayKind.Loot &&
+                      f.Actor==member.Name)==(kept>0 ? 1 : 0),
+                "replay reports only a physical personal coin share: "+label);
+            board.AdvanceJourneys(1f,true);
+            Check(MissionBoard.Journeys.Count==0 && ExpeditionReplayArchive.History.Count==1 &&
+                  returned.PocketGold==startingPocket+kept &&
+                  PlayerInventory.Instance.Gold==cargo-kept,
+                "another world tick cannot pay the same caravan again: "+label);
+        }
+    }
+
     static void ConvoyReportsDescribeTheOutcome()
     {
         var scout=Make("Разведчица");
@@ -310,6 +428,7 @@ static class BoardShimTests
         Reset();
         var missing=Make("Раненый командир");
         missing.Sin=SinType.Greed;
+        missing.Intensity=60f;
         missing.Loyalty=50f;
         var inactive=Make("Боец в резерве");
         var active=Make("Боец на ногах");
@@ -651,11 +770,13 @@ static class BoardShimTests
         RecallWithAndWithoutBody(board,mission);
         ArchivedCrewUsesStableDepartureIdentity(mission);
         BlockedEncountersStayBlocked();
+        CommanderForecastUsesSelectedIdentity();
         AmbiguousPartyIsRejected(mission);
         DepartureHidesSelectedIdentities(mission);
         MissionRecordsRequireSecuredObjective(mission);
         ConvoyReportsDescribeTheOutcome();
         ConvoyReplaySeparatesDecisionAndOutcome();
+        ConvoyLootRespectsSpectrumSign();
 
         Console.WriteLine("PASS: "+assertions+
             " real MissionBoard Unity API shim scenarios, JSON roundtrips and single payout");

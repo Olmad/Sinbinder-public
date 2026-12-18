@@ -6,6 +6,7 @@ using System;
 using System.Collections.Generic;
 using UnityEngine;
 using Sinbinder.Gameplay;
+using Sinbinder.Core;
 
 namespace Sinbinder.UI
 {
@@ -14,7 +15,6 @@ namespace Sinbinder.UI
         private const int ReplayLayer = 29; // unused by game layers (TagManager.asset)
         private sealed class Figure
         {
-            public string Key;
             public GameObject Root;
             public Transform Body;
             public Vector3 Home;
@@ -24,7 +24,8 @@ namespace Sinbinder.UI
         }
 
         private readonly ExpeditionReplayData _data;
-        private readonly Dictionary<string, Figure> _figures = new Dictionary<string, Figure>();
+        private readonly ExpeditionReplayCast _cast;
+        private readonly Dictionary<ExpeditionReplayCast.Participant, Figure> _figures = new();
         private readonly List<Figure> _all = new List<Figure>();
         private GameObject _root;
         private Camera _camera;
@@ -38,6 +39,8 @@ namespace Sinbinder.UI
             if (data == null || data.Frames == null || data.Frames.Count == 0)
                 throw new ArgumentException("Empty expedition replay", nameof(data));
             _data = data;
+            _cast = new ExpeditionReplayCast(data,
+                data.Combatants == null || data.Combatants.Count == 0 ? LegacyEnglishNames() : null);
             _root = new GameObject("Expedition replay: isolated display only");
             _root.transform.position = new Vector3(12000f, 5000f, 12000f);
             _root.layer = ReplayLayer;
@@ -86,36 +89,44 @@ namespace Sinbinder.UI
             CollectActors();
         }
 
-        private static string Key(string id, string name)
-            => !string.IsNullOrEmpty(id) ? "id:" + id : "name:" + (name ?? "");
-
-        private Figure Find(string id, string name)
+        private static Func<string, string> LegacyEnglishNames()
         {
-            if (string.IsNullOrEmpty(id) && string.IsNullOrEmpty(name)) return null;
-            _figures.TryGetValue(Key(id, name), out var figure);
-            return figure;
+            // Existing English archives can be opened in Russian. Do not
+            // change the current locale to recover the old label's alias.
+            var catalog = Resources.Load<TextAsset>("Lang/en");
+            if (catalog == null) return Loc.Latin;
+            var table = new Dictionary<string, string>(StringComparer.Ordinal);
+            Loc.Parse(catalog.text, table);
+            return name => Loc.NameFromCatalog(name, table);
         }
 
-        private Figure Ensure(string id, string name, bool friendly)
+        // Homecoming receives a verified crew record and its canonical name.
+        // Combat instead uses its own (possibly ambiguous) legacy alias map.
+        private Figure Find(string id, string name)
         {
-            if (string.IsNullOrEmpty(id) && string.IsNullOrEmpty(name)) return null;
-            string key = Key(id, name);
-            if (_figures.TryGetValue(key, out var old)) return old;
-            // Roster starts with a name but AOS events carry stable runtime
-            // actor IDs. Join them instead of drawing a duplicate fighter.
-            if (!string.IsNullOrEmpty(id) && !string.IsNullOrEmpty(name) &&
-                _figures.TryGetValue(Key("", name), out var named))
-            {
-                _figures[key] = named;
-                return named;
-            }
-            var figure = new Figure { Key = key, Friendly = friendly };
-            var pawn = new GameObject("AOS record · " + (name ?? id));
+            var person = string.IsNullOrEmpty(id) ? _cast.Crew(name) : _cast.Find(id, name);
+            return person != null && _figures.TryGetValue(person, out var figure) ? figure : null;
+        }
+
+        private Figure FindCombatant(string id, string name)
+        {
+            var person = _cast.Find(id, name);
+            return person != null && _figures.TryGetValue(person, out var figure) ? figure : null;
+        }
+
+        private void MakeFigure(ExpeditionReplayCast.Participant person)
+        {
+            bool friendly = person.Origin == ExpeditionReplayCast.Side.Friendly;
+            var figure = new Figure { Friendly = friendly };
+            string name = Loc.Name(person.Name);
+            var pawn = new GameObject("AOS record · " + name);
             pawn.layer = ReplayLayer;
             pawn.transform.SetParent(_root.transform, false);
             var body = MakePrimitive("Replay fighter", PrimitiveType.Capsule,
                 Vector3.zero, new Vector3(0.85f, 1f, 0.85f),
-                friendly ? new Color(0.30f, 0.75f, 0.80f) : new Color(0.83f, 0.36f, 0.30f),
+                friendly ? new Color(0.30f, 0.75f, 0.80f)
+                         : person.Origin == ExpeditionReplayCast.Side.Enemy
+                             ? new Color(0.83f, 0.36f, 0.30f) : new Color(0.61f, 0.62f, 0.63f),
                 pawn.transform);
             body.transform.localPosition = Vector3.up;
             figure.Root = pawn;
@@ -134,30 +145,15 @@ namespace Sinbinder.UI
             text.color = Color.white;
             var r = label.GetComponent<MeshRenderer>();
             if (r != null) r.sortingOrder = 4;
-            _figures.Add(key, figure);
+            _figures.Add(person, figure);
             _all.Add(figure);
-            return figure;
         }
 
         private void CollectActors()
         {
             // First, the recorded roster. This is an illustrative formation,
             // never a claim that the physical expedition had these positions.
-            if (_data.Squad != null)
-                foreach (var name in _data.Squad)
-                    if (!string.IsNullOrEmpty(name))
-                        Ensure("", name, true);
-
-            foreach (var frame in _data.Frames)
-            {
-                if (frame == null || frame.Kind != ExpeditionReplayKind.CombatAction)
-                    continue;
-                bool friendly = _data.Squad != null && _data.Squad.Contains(frame.Actor);
-                Ensure(frame.ActorId, frame.Actor, friendly);
-                bool targetFriendly = _data.Squad != null && _data.Squad.Contains(frame.TargetName);
-                if (!string.IsNullOrEmpty(frame.TargetName))
-                    Ensure(frame.Target, frame.TargetName, targetFriendly);
-            }
+            foreach (var person in _cast.All) MakeFigure(person);
 
             int ally = 0, enemy = 0;
             foreach (var figure in _all)
@@ -209,13 +205,29 @@ namespace Sinbinder.UI
         private void ApplyPast(ExpeditionReplayFrame frame)
         {
             if (frame == null || frame.Kind != ExpeditionReplayKind.CombatAction) return;
-            var actor = Find(frame.ActorId, frame.Actor);
+            var actor = FindCombatant(frame.ActorId, frame.Actor);
             if (frame.ActionCode == "Flee" && frame.Resolved && actor != null)
                 actor.Escaped = true;
             if (frame.TargetKilled)
             {
-                var target = Find(frame.Target, frame.TargetName);
+                var target = FindCombatant(frame.Target, frame.TargetName);
                 if (target != null) target.Fallen = true;
+            }
+        }
+
+        private void ApplyRecordedReturn()
+        {
+            if (_data.Crew == null) return;
+            foreach (var member in _data.Crew)
+            {
+                if (member == null || member.Outcome != RecordedExpeditionReturn.Returned ||
+                    _data.CrewMember(member.PersonId) != member ||
+                    string.IsNullOrWhiteSpace(member.RosterName)) continue;
+                // Flee ends participation in this encounter, not the person's
+                // life. Only the verified returned crew reappears at home.
+                var figure = Find("", member.RosterName);
+                if (figure != null && figure.Friendly && figure.Escaped && !figure.Fallen)
+                    figure.Escaped = false;
             }
         }
 
@@ -243,6 +255,8 @@ namespace Sinbinder.UI
             {
                 ResetFigures();
                 for (int i = 0; i < index; i++) ApplyPast(_data.Frames[i]);
+                if (_data.Frames[index]?.Kind == ExpeditionReplayKind.Return)
+                    ApplyRecordedReturn();
                 RestoreFates();
                 _shown = index;
             }
@@ -277,8 +291,8 @@ namespace Sinbinder.UI
                             new Vector3(0f, 0f, travel);
                 return;
             }
-            var actor = Find(frame.ActorId, frame.Actor);
-            var target = Find(frame.Target, frame.TargetName);
+            var actor = FindCombatant(frame.ActorId, frame.Actor);
+            var target = FindCombatant(frame.Target, frame.TargetName);
             if (actor == null || actor.Escaped || actor.Fallen) return;
             if (target != null && !target.Escaped && frame.ActionCode != "Idle")
             {

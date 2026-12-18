@@ -72,16 +72,14 @@ namespace Sinbinder.Gameplay
             Debug.Log($"[AOS-5M] +{Mathf.Max(0f, Time.realtimeSinceStartup - _firstFiveStartedAt):F1}s {milestone}");
         }
 
-        /// <summary>
-        /// Послушался — как решил сам движок (<see cref="AOS.DecisionContext.SatisfiedBy"/>): голос «исполнить»
-        /// или действие, которое и есть приказ — нападение по «догнать», бегство по «отойти». Без приказа
-        /// в контексте послушаться нечему — тогда только ObeyCommand.
-        /// До 20.11 сон считал послушанием лишь ObeyCommand (ветка ботов, 16.11). Бросился на убийцу
-        /// по «догнать» — движок и суд: «исполнил», а сон: «не погнался и по приказу» (аудит 84, п. 3).
-        /// </summary>
-        private static bool ActuallyObeyed(AOS.Decision d, AOS.DecisionContext c)
-            => !d.RefusedCommand && !d.Hesitated &&
-               (d.Action == AOS.ActionType.ObeyCommand || (c != null && c.SatisfiedBy(d.Action)));
+        // Journals describe the choice; route progression uses command satisfaction separately.
+        private static string LessonVerdictLabel(SoulCourtVerdictKind verdict) => verdict switch
+        {
+            SoulCourtVerdictKind.Refused => "отказал",
+            SoulCourtVerdictKind.Hesitated => "колебался",
+            SoulCourtVerdictKind.IndependentMatch => "решение совпало с приказом",
+            _ => "послушался"
+        };
 
         /// <summary>Голоса, записанные в миг решения: суд показывает их, а не пересчитывает (ветка ботов, 17.11).</summary>
         private static List<AOS.Vote> Ballot(AOS.AOSWarriorWrapper mind)
@@ -105,6 +103,7 @@ namespace Sinbinder.Gameplay
 
         /// <summary>Как кончился миг приказа при убийцах — для прогона: «отказал», «колебался», «послушался».</summary>
         public static string RefusalResult;
+        private SoulCourtVerdictKind? _lessonVerdict;
 
         /// <summary>Как кончилась проверка тем же приказом без убийц: «послушался», «снова нет».</summary>
         public static string RetestResult;
@@ -1263,6 +1262,7 @@ namespace Sinbinder.Gameplay
                 _autoOrdered = false;
                 _bridgeFallbackRevision = null;
                 RefusalResult = null; // Do not reuse the chase verdict as a bridge verdict.
+                _lessonVerdict = null;
                 MarkCommand();
                 // В кадре — оба берега: Греховод у настила, воин у рычага (кадр 19.11: вид остался у стоянки,
                 // и поднятого, которого урок просит выделить, на экране не было).
@@ -1274,6 +1274,7 @@ namespace Sinbinder.Gameplay
                 return;
             }
             // Не погнался — тоже его решение: суда нет, мост поднят, к засаде — лесом.
+            _lessonVerdict = null;
             RefusalResult = alive ? "не погнался" : null;
             Mark("не погнался");
             _battleStarted = true;
@@ -1424,8 +1425,9 @@ namespace Sinbinder.Gameplay
         /// </summary>
         private IEnumerator Judge(AOS.Decision d, AOS.DecisionContext c, List<AOS.Vote> originalVotes)
         {
-            RefusalResult = d.RefusedCommand ? "отказал" : d.Hesitated ? "колебался"
-                : ActuallyObeyed(d, c) ? "послушался" : "выбрал своё";
+            var verdict = SoulCourt.Verdict(d, c);
+            _lessonVerdict = verdict;
+            RefusalResult = LessonVerdictLabel(verdict);
             TraceFirstFive("first_verdict action=" + d.Action + " outcome=" + RefusalResult);
             _courtVoice = Voice(d, c);
             Mark($"T3 решение при убийцах: {RefusalResult} ({d.Action}, голос {_courtVoice})");
@@ -1481,13 +1483,15 @@ namespace Sinbinder.Gameplay
                 _chaseCourt = false;
                 _chaseDecided = true;
                 _chaseDecidedAt = Time.time;
-                _chaseRefused = !ActuallyObeyed(d, c);
+                _chaseRefused = !SoulCourtVerdict.SatisfiesOrder(verdict);
                 Set(Stage.Chase, _chaseRefused
                     ? Grammar.Pick(g, Loc.N("Не погнался и по приказу. Убийцы уходят за мост."), Loc.N("Не погналась и по приказу. Убийцы уходят за мост."))
-                    : Grammar.Pick(g, Loc.N("Гонится — по вашему приказу. Идите за ним к мосту."), Loc.N("Гонится — по вашему приказу. Идите за ней к мосту.")));
+                    : verdict == SoulCourtVerdictKind.IndependentMatch
+                        ? Loc.N("Душа сама выбрала погоню. Решение совпало с приказом. Идите к мосту.")
+                        : Grammar.Pick(g, Loc.N("Гонится — по вашему приказу. Идите за ним к мосту."), Loc.N("Гонится — по вашему приказу. Идите за ней к мосту.")));
                 yield break;
             }
-            if (!ActuallyObeyed(d, c))
+            if (!SoulCourtVerdict.SatisfiesOrder(verdict))
                 StartBattle(Grammar.Pick(g,
                     Loc.N("Он решил сам — гонится за убийцами к засаде. Мост поднят: идите в обход, лесом."),
                     Loc.N("Она решила сама — гонится за убийцами к засаде. Мост поднят: идите в обход, лесом.")));
@@ -1516,7 +1520,7 @@ namespace Sinbinder.Gameplay
         private float _lateSince;
         private bool _lordCame, _remembered;
 
-        private static bool Refused => RefusalResult == "отказал" || RefusalResult == "колебался" || RefusalResult == "выбрал своё";
+        private bool Refused => SoulCourtVerdict.ShowsRefusalConsequences(_lessonVerdict);
 
         /// <summary>Греховод рядом с поднятым, пока тот бьётся у засады, — пришёл.</summary>
         private void WatchLord()
@@ -1609,8 +1613,9 @@ namespace Sinbinder.Gameplay
         /// </summary>
         private IEnumerator Contrast(AOS.Decision d, AOS.DecisionContext c)
         {
-            bool obeyed = ActuallyObeyed(d, c);
-            RetestResult = obeyed ? "послушался" : "снова нет";
+            var verdict = SoulCourt.Verdict(d, c);
+            bool orderSatisfied = SoulCourtVerdict.SatisfiesOrder(verdict);
+            RetestResult = orderSatisfied ? LessonVerdictLabel(verdict) : "снова нет";
             TraceFirstFive("second_verdict action=" + d.Action + " outcome=" + RetestResult);
             string voice = Voice(d, c);
             Debug.Log($"[СОН] Тот же приказ без убийц: {RetestResult} ({d.Action}, голос {voice})");
@@ -1622,7 +1627,7 @@ namespace Sinbinder.Gameplay
             var g = _zombie != null ? _zombie.Gender : Gender.Male;
             string named = _zombie != null && !string.IsNullOrEmpty(voice)
                 ? UI.SelectedUnitPanelUI.VoiceName(voice, _zombie.Soul) : null;
-            string line = obeyed
+            string line = orderSatisfied
                 ? Grammar.Pick(g,
                     Loc.T("Тот же приказ — и теперь его решение совпало с вашим. Убийц рядом больше нет."),
                     Loc.T("Тот же приказ — и теперь её решение совпало с вашим. Убийц рядом больше нет."))
@@ -1646,7 +1651,7 @@ namespace Sinbinder.Gameplay
             _contrastRunning = false;
             // «Снова нет» — приказ можно не повторять, а искусить (вариант «Шёпот», docs/68): Z рядом с отказавшим.
             // Шёпот — общая механика игры, на любой грех; у моста через реку он не достаёт (слышен вблизи), здесь — рядом.
-            if (!obeyed && _zombie != null && !_zombie.IsDead && (Whisper.Can(_zombie) || Whisper.CanIfCloser(_zombie)))
+            if (!orderSatisfied && _zombie != null && !_zombie.IsDead && (Whisper.Can(_zombie) || Whisper.CanIfCloser(_zombie)))
             {
                 Whisper.LastResult = null;
                 _whisperSince = Time.unscaledTime;
@@ -1658,34 +1663,32 @@ namespace Sinbinder.Gameplay
         }
 
         /// <summary>
-        /// Шёпот после «снова нет». Поддался — исполняет тот же приказ: идёт к рычагу, мост опускается (рычаг
-        /// принимает и уговорённого — DreamRoad.LeverCalls). Не поддался или не шептали — дорога к колоннам и так открыта.
+        /// Шёпот после «снова нет»: только ответ этого воина на повторный приказ завершает урок.
+        /// Даже состоявшийся уговор не доказывает, что приказ ещё действует или уже выполнен.
         /// </summary>
         private void WhisperStep()
         {
             if (_zombie == null || _zombie.IsDead) { Set(Stage.Jars, JarsLine); return; }
-            if (Whisper.LastResult == null || Whisper.Busy)
+            if (Whisper.Busy) return;
+            if (!Whisper.TryGetLastOutcome(_zombie, _decisionOrderRevision, out bool yielded))
             {
-                if (Whisper.LastResult == null && !Whisper.Busy && Time.unscaledTime - _whisperSince > (Lesson.Holding ? 60f : 30f))
+                if (Time.unscaledTime - _whisperSince > (Lesson.Holding ? 60f : 30f))
                 {
                     Log(Loc.T("Шептать не обязательно: дорога к колоннам открыта."));
                     Set(Stage.Jars, JarsLine);
                 }
                 return;
             }
-            bool yielded = Whisper.Persuaded(_zombie);
             WhisperResult = yielded ? "поддался" : "не поддался";
             Mark("шёпот: " + WhisperResult);
-            var g = _zombie.Gender;
             if (yielded)
             {
-                // Исполнять — сразу, не ждать такта решения: уговор держится недолго.
-                _zombie.GetComponent<AOS.AOSWarriorWrapper>()?.Decide();
-                Log(Grammar.Pick(g, Loc.T("Поддался. Приказ тот же — другим стало то, что вы пообещали его греху. Он идёт к рычагу."),
-                                    Loc.T("Поддалась. Приказ тот же — другим стало то, что вы пообещали её греху. Она идёт к рычагу.")));
+                // Не ждать такта решения, только если уговор всё ещё действует для этого приказа.
+                if (_zombie.CommandRevision == _decisionOrderRevision && Whisper.Persuaded(_zombie))
+                    _zombie.GetComponent<AOS.AOSWarriorWrapper>()?.Decide();
+                Log(Loc.T("Шёпот сработал: воин принял уговор на этот приказ."));
             }
-            else Log(Grammar.Pick(g, Loc.T("Не поддался: не всякую душу купишь шёпотом."),
-                                     Loc.T("Не поддалась: не всякую душу купишь шёпотом.")));
+            else Log(Loc.T("Шёпот не привёл к уговору."));
             Set(Stage.Jars, JarsLine);
         }
 

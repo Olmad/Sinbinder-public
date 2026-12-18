@@ -23,9 +23,9 @@ namespace Sinbinder.UI
     public class ViewHintUI : MonoBehaviour
     {
         private static readonly string Line =
-            Loc.N("Вид сверху. Tab — снова глазами Греховода. Осмотрите лагерь: в нём есть что найти.");
+            Loc.N("Вид сверху. {0} — снова глазами Греховода. Осмотрите лагерь: в нём есть что найти.");
 
-        private const float FadeIn = 0.8f, Hold = 6.5f, FadeOut = 1.4f;
+        private const float VisibleSeconds = 7.3f;  // прежние FadeIn + Hold
 
         public static bool Shown { get; private set; }
 
@@ -50,8 +50,21 @@ namespace Sinbinder.UI
                 new GameObject("Подсказка вида").AddComponent<ViewHintUI>();
         }
 
-        private bool _wasEyes;
-        private float _since = -1f;
+        private bool _wasEyes, _pending;
+        private float _visible;
+
+        void OnEnable()
+        {
+            Controls.Changed += Refresh;
+            Loc.Changed += Refresh;
+            Refresh();
+        }
+
+        void OnDisable()
+        {
+            Controls.Changed -= Refresh;
+            Loc.Changed -= Refresh;
+        }
 
         void Update()
         {
@@ -59,57 +72,79 @@ namespace Sinbinder.UI
             if (UnityEngine.SceneManagement.SceneManager.GetActiveScene().name != "Prologue_Camp"
                 || DreamTutorialDirector.Instance != null)
             {
-                _wasEyes = false;
-                _pending = false;
-                if (_since >= 0f) { Lesson.Unhint(this); Destroy(gameObject); }
+                _wasEyes = _pending = false;
+                _visible = 0f;
+                Lesson.Unhint(this);
                 return;
             }
 
+            if (Shown) { Lesson.Unhint(this); Destroy(gameObject); return; }
             var cam = Camera.main != null ? Camera.main.GetComponent<RTS_Camera>() : null;
-            if (_since >= 0f)
+            if (cam == null)
             {
-                if (cam == null || cam.FirstPersonNow)
-                {
-                    Lesson.Unhint(this);
-                    Destroy(gameObject);
-                    return;
-                }
-                Fade();
+                _wasEyes = false;
+                Lesson.Unhint(this);
                 return;
             }
-            if (Shown) { Destroy(gameObject); return; }
-            if (cam == null) { _wasEyes = false; _pending = false; return; }
+            if (cam.FirstPersonNow)
+            {
+                _wasEyes = true;
+                // Уже прочёл строку и сам переключился — повторять не нужно.
+                if (_visible > 0f) Finish();
+                else Lesson.Unhint(this);
+                return;
+            }
 
-            bool eyes = cam.FirstPersonNow;
-            bool busy = OpeningReveal.Busy || Lesson.Holding
-                     || (Letterbox.Instance != null && Letterbox.Instance.Covering);
+            // Переход часто бывает под открытием. Помним его до свободной плашки.
+            if (_wasEyes) _pending = true;
+            _wasEyes = false;
+            if (!_pending || OpeningReveal.Busy || Lesson.Holding || GamePauseController.Stopped
+                || Modal.Any || SoulCourt.Sitting
+                || (Letterbox.Instance != null && Letterbox.Instance.Covering)) return;
 
-            // Из глаз — наверх: запомнить всегда (выход из шатра идёт под сценой
-            // открытия), сказать — когда сцена кончилась и ничего не мешает.
-            if (_wasEyes && !eyes) _pending = true;
-            _wasEyes = eyes;
-            if (_pending && !eyes && !busy) Show();
+            if (!ReferenceEquals(Lesson.HintOwner, this))
+            {
+                Show();
+                return;
+            }
+
+            // Запрос не значит показ: пауза, другой урок или порядок Update
+            // могут убрать строку прежде, чем Lesson успеет её нарисовать.
+            if (!Lesson.HintPresented(this)) return;
+            if (_visible == 0f) Debug.Log("[ПОДСКАЗКА] вид сверху: строка о Tab и секретах лагеря.");
+            _visible += Time.unscaledDeltaTime;
+            if (_visible >= VisibleSeconds) Finish();
         }
 
-        private bool _pending;
-
-        /// <summary>
-        /// На плашке урока — Tab в рамке, как подсказки сна (автор, 17.11: «в лагере и в сне
-        /// обучение и плашки с заданиями отличаются»). До того — курсивная строка вверху.
-        /// </summary>
         private void Show()
         {
+            var owner = Lesson.HintOwner;
+            // Только для пары Tab/WASD: Tab получает краткий показ, а WASD
+            // вернётся сразу после. Другие подсказки не перебиваем.
+            if (owner != null && !(owner is MovementHintUI)) return;
+            var (key, words) = Prompt();
+            Lesson.Hint(this, key, words);
+        }
+
+        // Рамку Lesson сам переназначит из исходного токена; в середине фразы
+        // общей эвристике Controls не на что опираться, поэтому берём клавишу явно.
+        private static (string key, string words) Prompt()
+            => (Controls.Name(Controls.Default(Act.View)), Loc.F(Line, Controls.Name(Act.View)));
+
+        private void Refresh()
+        {
+            if (!ReferenceEquals(Lesson.HintOwner, this)) return;
+            var (key, words) = Prompt();
+            Lesson.RefreshHint(this, key, words);
+        }
+
+        private void Finish()
+        {
             Shown = true;
-            _since = Time.unscaledTime;
-            Lesson.Hint(this, "Tab", Loc.T(Line));
-            Debug.Log("[ПОДСКАЗКА] вид сверху: строка о Tab и секретах лагеря.");
+            Lesson.Unhint(this);
+            Destroy(gameObject);
         }
 
         void OnDestroy() => Lesson.Unhint(this);
-
-        private void Fade()
-        {
-            if (Time.unscaledTime - _since > FadeIn + Hold) Destroy(gameObject);
-        }
     }
 }

@@ -10,6 +10,24 @@ def read(path):
 
 
 class FirstPlaytestContract(unittest.TestCase):
+    def test_opening_choice_owns_save_inputs_before_the_first_key_poll(self):
+        # These components stay enabled even when the startup choice pauses the camp.
+        for component in ("QuickSave", "SaveSlotsPanel"):
+            with self.subTest(component=component):
+                src = read(f"Assets/Scripts/UI/{component}.cs")
+                code = re.sub(r"//[^\n]*", "", src)
+                self.assertRegex(code, r"void\s+Update\(\)\s*\{\s*if\s*\(StartPanel\.OwnsSaveShortcuts\)\s*return;")
+        start = read("Assets/Scripts/UI/StartPanel.cs")
+        self.assertRegex(start, r"OwnsSaveShortcuts\s*=>\s*Waiting\s*\|\|\s*Time\.frameCount\s*==\s*_lastChoiceFrame\s*;")
+        self.assertRegex(start, r"if\s*\(Waiting\)\s*_lastChoiceFrame\s*=\s*Time\.frameCount;\s*Waiting\s*=\s*false;")
+        self.assertRegex(start, r"private static int _lastChoiceFrame\s*=\s*-1;")
+
+    def test_failed_continue_leaves_opening_choice_in_control(self):
+        start = read("Assets/Scripts/UI/StartPanel.cs")
+        body = start.split("private void Continue(string slot)", 1)[1].split("private void Draw()", 1)[0]
+        self.assertRegex(body, r"if\s*\(!SaveSystem\.ReturnTo\(save\)\)\s*\{[^{}]*?return;\s*\}\s*Hide\(\);")
+        self.assertIn("if (_asked) { Hide(); return; }", start)  # non-choice scene startup must not claim a frame
+
     def test_camp_hint_teaches_the_input_not_a_promised_outcome(self):
         source = read("Assets/Scripts/UI/CommandHintUI.cs")
         locale = read("Assets/Resources/Lang/en.txt")

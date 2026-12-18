@@ -25,6 +25,8 @@ namespace Sinbinder.UI
 
         void Update()
         {
+            if (StartPanel.OwnsSaveShortcuts) return;
+
             // Конец игры: записывать нечего, грузить — только через
             // «Начать сначала». Запись после смерти в игре с обязательством
             // воскресила бы стёртую партию, а загрузка звала бы Resume,
@@ -62,9 +64,13 @@ namespace Sinbinder.UI
 
             // Прочитать половину хуже, чем не прочитать ничего: половина
             // выглядит целой, и игрок узнает о потере через час.
-            Say(SaveSystem.ReturnTo(save)
-                ? Loc.T("Вернулись к записанному.")
-                : Loc.T("Эта запись не от нынешней игры."));
+            if (!SaveSystem.ReturnTo(save))
+            {
+                Say(Loc.T("Загрузка не началась."));
+                return;
+            }
+
+            Say(SaveSystem.Arriving ? Loc.T("Загрузка началась.") : Loc.T("Вернулись к записанному."));
         }
 
         private static void Say(string line)

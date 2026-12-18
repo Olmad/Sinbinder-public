@@ -53,6 +53,37 @@ namespace Sinbinder.EditorTools
             }
         }
 
+        /// <summary>Проверить отрисованный текст в Play Mode; ничего не переназначает.
+        /// Пока видна плашка первой (или следующей) души: call Sinbinder.EditorTools.ControlsCheck.Harvest B.</summary>
+        public static string Harvest(string expected)
+        {
+            if (!Application.isPlaying || Controls.Name(Act.Harvest) != expected)
+                return "ОШИБКА: нужен Play Mode и назначенный сбор " + expected;
+            const BindingFlags fields = BindingFlags.Instance | BindingFlags.NonPublic;
+            UnityEngine.UI.Text words = null;
+            string stage;
+            if (Gameplay.Lesson.Now == Gameplay.LessonKind.Harvest)
+            {
+                stage = "урок";
+                var lesson = UnityEngine.Object.FindFirstObjectByType<Gameplay.Lesson>();
+                if (lesson == null) return "ОШИБКА: урока нет";
+                var key = typeof(Gameplay.Lesson).GetField("_key", fields)?.GetValue(lesson) as UnityEngine.UI.Text;
+                if (key == null || !key.isActiveAndEnabled || key.text != expected)
+                    return "ОШИБКА: крупная клавиша на плашке не " + expected;
+                words = typeof(Gameplay.Lesson).GetField("_words", fields)?.GetValue(lesson) as UnityEngine.UI.Text;
+            }
+            else
+            {
+                stage = "подсказка";
+                var hint = UnityEngine.Object.FindFirstObjectByType<HarvestHintUI>();
+                if (hint != null) words = typeof(HarvestHintUI).GetField("_text", fields)?.GetValue(hint) as UnityEngine.UI.Text;
+            }
+            if (words == null || !words.isActiveAndEnabled) return "ОШИБКА: текст жатвы не показан";
+            string token = @"(?<![\p{L}\p{N}_])" + System.Text.RegularExpressions.Regex.Escape(expected) + @"(?![\p{L}\p{N}_])";
+            bool ok = System.Text.RegularExpressions.Regex.IsMatch(words.text, token);
+            return (ok ? "OK" : "ОШИБКА") + ": " + stage + ", " + expected + " | " + words.text;
+        }
+
         public static string State
         {
             get

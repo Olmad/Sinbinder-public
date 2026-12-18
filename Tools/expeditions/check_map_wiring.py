@@ -73,6 +73,17 @@ assert "PersonalExpedition.OfferInteractions(Offer);" in gear
 assert "public static void OfferInteractions(" in p
 assert "FallenBag.Near()" not in p
 assert "Input.GetKeyDown(KeyCode.F)" not in p
+# At the exit no second key reader or misleading proximity-only HUD is allowed.
+# Aiming at a reachable thing still wins; a fallback to the sign keeps the
+# existing sit/put-down actions and the one authoritative F selector.
+best = gear.split("private static bool Best", 1)[1].split("private const float PromptFloor", 1)[0]
+at_gate = p.split("internal static bool TryGetNearbyReturn", 1)[1].split("public static void OfferInteractions", 1)[0]
+assert "private bool NearGate => Dist(SinbinderPlayer.Where,Gate)<4f;" in p
+assert "!expedition.NearGate" in at_gate and "action = expedition.Exit;" in at_gate
+assert "TryGetNearbyReturn(out var returnPrompt, out var leave)" in p
+fallback = best.split("if (Targets.Count == 0)", 1)[1].split("best = Targets[0];", 1)[0]
+assert fallback.index("LogSeat.Rise") < fallback.index("RecordHands.PutDown") < fallback.index("TryGetNearbyReturn")
+assert "target.Act();" in gear and "string prompt=NearGate ? \"\"" in p
 availability = ui.split("private bool CanGo(Mission m)", 1)[1].split("private void ShowCard", 1)[0]
 assert (
     "bool personalPossible = ExpeditionMapPlan.ForName(m.Name) != null && "
@@ -93,6 +104,14 @@ assert "Gameplay.PersonalExpedition.RestoreProgress(save.PersonalExpeditions)" i
 assert "public List<Sinbinder.Gameplay.SavedPersonalExpedition> PersonalExpeditions" in s
 assert "public void RecordPersonal(Mission mission" in board
 assert 'GameObject.CreatePrimitive(type)' in m
+# Commander advice must start from live friendly bodies, count the correct identity
+# only, and never substitute a same-name actor. CPU scenarios live in BoardShimTests.
+chooser = ui.split("private void PickCommander(Mission mission)", 1)[1].split("private void LeadPersonal", 1)[0]
+assert "new List<Warrior>(MissionBoard.Squad())" in chooser
+assert "_board.CommanderForecastBody(member, present)" in chooser
+assert 'body != null ? TemperamentPredictor.Describe(body) : ""' in chooser
+assert "Foretell(name)" not in chooser
+
 # Map copy and click routing must agree, even for an old phase-1 save
 # whose mission has no junction. A new chapel journey never enters phase 1.
 journey_rows = ui.split("foreach (var journey in MissionBoard.Journeys)", 1)[1].split("// Wounds", 1)[0]

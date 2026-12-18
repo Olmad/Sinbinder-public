@@ -23,6 +23,7 @@ namespace Sinbinder.UI
     public class ExitMarker : MonoBehaviour
     {
         private static readonly string Word = Loc.N("Выход");
+        private static readonly string Unavailable = Loc.N("Нельзя продолжить: в этой сборке нет сцены склепа.");
 
         /// <summary>Отступ метки от края экрана, в точках.</summary>
         public const float Margin = 70f;
@@ -32,6 +33,7 @@ namespace Sinbinder.UI
 
         private Gameplay.EscapeZone _zone;
         private Text _label;
+        private bool _unavailableLayout;
 
         /// <summary>
         /// Метка на сцене одна, как и край. Уничтоженная сравнивается
@@ -114,14 +116,19 @@ namespace Sinbinder.UI
             if (_zone == null || _zone.Departing) { Destroy(gameObject); return; }
             if (_label == null) return;
 
-            var cam = Camera.main;
             var pause = Core.GamePauseController.Instance;
             var frame = Dialogue.DialogueCameraController.Instance;
+            bool hidden = !_zone.Open || (pause != null && pause.IsPaused)
+                         || (frame != null && frame.InDialogue);
 
-            bool hidden = cam == null || !_zone.Open
-                       || (pause != null && pause.IsPaused)
-                       || (frame != null && frame.InDialogue);
+            if (_zone.DepartureUnavailable)
+            {
+                DrawUnavailable(hidden || Modal.Any || PrologueTitleUI.Showing || GameOverUI.Shown);
+                return;
+            }
 
+            var cam = Camera.main;
+            hidden |= cam == null;
             _label.enabled = !hidden;
             if (hidden) return;
 
@@ -130,6 +137,30 @@ namespace Sinbinder.UI
 
             _label.text = text;
             Pin(_label.rectTransform, at);
+        }
+
+        private void DrawUnavailable(bool hidden)
+        {
+            // This is not a direction to the exit. Keep the message readable
+            // even with the exit off camera, without taking input or pausing.
+            bool visible = !hidden;
+            if (_label.enabled != visible) _label.enabled = visible;
+            if (hidden) return;
+
+            if (!_unavailableLayout)
+            {
+                var rect = _label.rectTransform;
+                rect.anchorMin = new Vector2(0.10f, 0.80f);
+                rect.anchorMax = new Vector2(0.90f, 0.80f);
+                rect.anchoredPosition = Vector2.zero;
+                rect.sizeDelta = new Vector2(0f, 88f);
+                _label.horizontalOverflow = HorizontalWrapMode.Wrap;
+                _label.color = new Color(1f, 0.92f, 0.78f);
+                _unavailableLayout = true;
+            }
+
+            string line = Loc.T(Unavailable);
+            if (_label.text != line) _label.text = line;
         }
 
         /// <summary>

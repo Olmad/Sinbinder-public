@@ -52,6 +52,11 @@ namespace Sinbinder.UI
         /// </summary>
         public static bool Waiting { get; private set; }
 
+        // Update order is not fixed: a slot shortcut from the frame that accepted
+        // New/Continue still belongs to the opening choice, not the arriving game.
+        private static int _lastChoiceFrame = -1;
+        internal static bool OwnsSaveShortcuts => Waiting || Time.frameCount == _lastChoiceFrame;
+
         /// <summary>
         /// Ответить «начать заново» — для прогона демо и дымовой проверки.
         ///
@@ -85,6 +90,7 @@ namespace Sinbinder.UI
             foreach (var go in _spawned) if (go != null) Destroy(go);
             _spawned.Clear();
 
+            if (Waiting) _lastChoiceFrame = Time.frameCount;
             Waiting = false;
             Modal.Close(_panel);
         }
@@ -101,6 +107,7 @@ namespace Sinbinder.UI
         /// </summary>
         private void Begin(bool commitment, bool dream)
         {
+            if (SaveSystem.Arriving) return;
             var mode = Object.FindFirstObjectByType<GameModeSettings>();
 
             // Через настройку, а не через правило напрямую: выбор обязан

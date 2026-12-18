@@ -57,6 +57,13 @@ namespace Sinbinder.Crypt
             return true;
         }
 
+        internal static bool ReturnShell(ShellType type)
+        {
+            if (!HasShell || Shell != type) return false;
+            HasShell = false;
+            return true;
+        }
+
         public static void Drop()
         {
             Soul = null;

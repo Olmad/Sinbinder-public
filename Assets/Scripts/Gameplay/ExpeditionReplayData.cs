@@ -73,6 +73,35 @@ namespace Sinbinder.Gameplay
         }
     }
 
+    // A battle ID, not a campaign PersonId or a translated display label.
+    [Serializable]
+    public sealed class RecordedExpeditionCombatant
+    {
+        public string Id;
+        public string Name;
+        public bool OriginalParty;
+
+        internal static List<RecordedExpeditionCombatant> Copy(IEnumerable<RecordedExpeditionCombatant> source)
+        {
+            var result = new List<RecordedExpeditionCombatant>();
+            if (source == null) return result;
+            var seen = new HashSet<string>(StringComparer.Ordinal);
+            var duplicates = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var item in source)
+                if (item != null && !string.IsNullOrEmpty(item.Id) && !seen.Add(item.Id))
+                    duplicates.Add(item.Id);
+            foreach (var item in source)
+                if (item != null && !string.IsNullOrEmpty(item.Id) && !duplicates.Contains(item.Id))
+                    result.Add(new RecordedExpeditionCombatant
+                    {
+                        Id = item.Id,
+                        Name = item.Name ?? "",
+                        OriginalParty = item.OriginalParty,
+                    });
+            return result;
+        }
+    }
+
     [Serializable]
     public sealed class ExpeditionReplayData
     {
@@ -80,6 +109,9 @@ namespace Sinbinder.Gameplay
         public string Leader;
         public List<string> Squad = new List<string>();
         public string MissionKey;
+        // Absent on old recordings. Temporary simulation IDs stay stable
+        // through each combat checkpoint and never replace Crew.PersonId.
+        public List<RecordedExpeditionCombatant> Combatants = new List<RecordedExpeditionCombatant>();
         // Old saves did not record a roster identity. Never infer one from Squad/Actor strings.
         public List<RecordedExpeditionMember> Crew = new List<RecordedExpeditionMember>();
 

@@ -1781,19 +1781,19 @@ msgstr "Free: save and load whenever you like"
 
 #: Core/Controls.cs
 msgid "Пробел"
-msgstr ""
+msgstr "Space"
 
 #: Core/Controls.cs
 msgid "Колесо"
-msgstr ""
+msgstr "Middle Mouse"
 
 #: Core/Controls.cs
 msgid "Мышь 4"
-msgstr ""
+msgstr "Mouse 4"
 
 #: Core/Controls.cs
 msgid "Мышь 5"
-msgstr ""
+msgstr "Mouse 5"
 
 #: Core/Controls.cs UI/ExpeditionReplayViewer.cs
 msgid "Вперёд"
@@ -4050,6 +4050,38 @@ msgstr "Nowhere to put it: no one looks after souls in this scene."
 #: Crypt/ShelfPlace.cs
 msgid "{0} — на полке."
 msgstr "{0} — on the shelf."
+
+#: Crypt/ShellStand.cs
+msgid "У этой стойки: вернуть тело — {0}."
+msgstr "At this stand: put the body back — {0}."
+
+#: Crypt/ShellStand.cs
+msgid "Подойдите ближе к этой стойке, чтобы вернуть тело."
+msgstr "Move closer to this stand to put the body back."
+
+#: Crypt/ShellStand.cs
+msgid "Тело возвращено на стойку."
+msgstr "Body returned to the stand."
+
+#: Crypt/ShellStand.cs
+msgid "Верните тело на стойку «{0}»."
+msgstr "Put the body back on the {0} stand."
+
+#: Gameplay/Lesson.cs
+msgid "Освободите руки: верните тело на стойку «{0}» ({1})."
+msgstr "Free your hands: return the body to the {0} stand ({1})."
+
+#: Gameplay/Lesson.cs
+msgid "Сначала положите душу из рук на полку ({0}), затем заберите тело из ложа."
+msgstr "First put the soul you're holding on the shelf ({0}), then take the body out of the cradle."
+
+#: Gameplay/Lesson.cs
+msgid "Заберите тело из ложа ({0}), затем верните его на стойку того же типа."
+msgstr "Take the body out of the cradle ({0}), then return it to the matching stand."
+
+#: Gameplay/Lesson.cs
+msgid "Верните тело на стойку «{0}» ({1}), затем возьмите другое."
+msgstr "Return the body to the {0} stand ({1}), then take a different one."
 
 #: Crypt/ShellStand.cs Gameplay/ShellData.cs
 msgid "Тело ничего не навязывает."
@@ -7440,8 +7472,12 @@ msgid "Заставка склепа не ушла — склеп встреча
 msgstr "The crypt title did not go away — the crypt greets the squad over it."
 
 #: Gameplay/CryptArrival.cs
-msgid "Устройство, которое вселяет душу в тело, стоит у левой стены. Души — в суме."
-msgstr "The device that puts a soul into a body stands by the left wall. The souls are in your satchel."
+msgid "Устройство связывания у левой стены."
+msgstr "The binding device is by the left wall."
+
+#: Gameplay/CryptArrival.cs
+msgid "Устройство связывания в левой части зала."
+msgstr "The binding device is on the left side of the hall."
 
 #: Gameplay/CryptArrival.cs
 msgid "{0}: «Карган пал у лагеря, владыка. Он держал их на себе, пока мы уходили»."
@@ -7464,8 +7500,8 @@ msgid "{0}: «Мы ушли, владыка, но нас осталось мал
 msgstr "{0}: “We got away, my lord, but there are few of us left. The hunters will come back, and next time they won't let us go.”"
 
 #: Gameplay/CryptArrival.cs
-msgid "{0}: «Души, что вы собрали в лагере, при вас. Вложите их в пустые тела — и они будут драться за нас»."
-msgstr "{0}: “You carry the souls you gathered at the camp. Put them into empty bodies, and they will fight for us.”"
+msgid "{0}: «Владыка, устройством можно вселить душу в пустое тело»."
+msgstr "{0}: “My lord, the device can bind a soul to an empty body.”"
 
 #: Gameplay/CryptDoor.cs
 msgid "F — закрыть дверь склепа"
@@ -7792,6 +7828,10 @@ msgid "Гонится — по вашему приказу. Идите за не
 msgstr "She gives chase — on your order. Follow her to the bridge."
 
 #: Gameplay/DreamTutorialDirector.cs
+msgid "Душа сама выбрала погоню. Решение совпало с приказом. Идите к мосту."
+msgstr "The soul chose to give chase. Its decision matched the order. Head to the bridge."
+
+#: Gameplay/DreamTutorialDirector.cs
 msgid "Он решил сам — гонится за убийцами к засаде. Мост поднят: идите в обход, лесом."
 msgstr "He decided for himself — he is chasing the killers to the ambush. The bridge is up: go the long way, through the forest."
 
@@ -7888,6 +7928,13 @@ msgid "Приказ можно и не повторять. Подойдите к
 msgstr "No need to repeat the order. Go up to her and press Z to whisper to her sin. What to whisper, her soul decides."
 
 #: Gameplay/DreamTutorialDirector.cs
+# Dream tutorial: report the bargain, not movement
+msgid "Шёпот сработал: воин принял уговор на этот приказ."
+msgstr "The whisper worked: the warrior accepted the bargain for that order."
+
+msgid "Шёпот не привёл к уговору."
+msgstr "The whisper did not lead to a bargain."
+
 msgid "Шептать не обязательно: дорога к колоннам открыта."
 msgstr "You need not whisper: the road to the columns is open."
 
@@ -8156,6 +8203,10 @@ msgid "Уходить рано: лагерь ещё держится."
 msgstr "Too early to leave: the camp is still holding."
 
 #: Gameplay/EscapeZone.cs
+msgid "Пора уходить. Кто не успеет — останется."
+msgstr "Time to leave. Whoever doesn't make it stays behind."
+
+#: Gameplay/EscapeZone.cs
 msgid "Отряд уходит. Кто не успеет — останется."
 msgstr "The squad is leaving. Whoever doesn't make it stays behind."
 
@@ -8168,16 +8219,80 @@ msgid "{0} пал, прикрывая отход."
 msgstr "{0} fell covering the retreat."
 
 #: Gameplay/EscapeZone.cs
+msgid "Вы уходите из лагеря один."
+msgstr "You leave the camp alone."
+
+#: Gameplay/EscapeZone.cs
 msgid "К рассвету они вышли к старому склепу."
 msgstr "By dawn they reached the old crypt."
+
+#: Gameplay/EscapeZone.cs
+msgid "Ночь ещё не кончилась."
+msgstr "The night isn't over yet."
 
 #: Gameplay/EscapeZone.cs
 msgid "Лагерь остаётся за спиной."
 msgstr "The camp is left behind."
 
+#: UI/ExitMarker.cs
+msgid "Нельзя продолжить: в этой сборке нет сцены склепа."
+msgstr "Can't continue: the crypt scene is missing from this build."
+
+#: Gameplay/PrologueForestGreyboxProbe.cs
+msgid "ЛЕС · ТЕХНИЧЕСКИЙ ТЕСТ"
+msgstr "FOREST · TECHNICAL TEST"
+
+#: Gameplay/PrologueForestGreyboxProbe.cs
+msgid "Идёт загрузка сцены."
+msgstr "Loading the scene."
+
+#: Gameplay/PrologueForestGreyboxProbe.cs
+msgid "WASD / стрелки: ходьба · Enter у ворот: выйти в склеп"
+msgstr "WASD / arrows: walk · Enter at the gate: exit to the crypt"
+
+#: Gameplay/PrologueForestGreyboxProbe.cs
+msgid "WASD / стрелки: ходьба"
+msgstr "WASD / arrows: walk"
+
+#: Gameplay/PrologueForestHeroWalking.cs
+msgid "{0}: ходьба · {1}: вид сверху"
+msgstr "{0}: walk · {1}: overhead view"
+
+#: Gameplay/PrologueForestHeroWalking.cs
+msgid "{0}: камера · {1}: от первого лица"
+msgstr "{0}: move the camera · {1}: first-person view"
+
+#: Gameplay/PrologueForestGreyboxProbe.cs
+msgid "В лесу нет сохранений."
+msgstr "Saving is disabled in the forest."
+
+#: Gameplay/PrologueForestGreyboxProbe.cs
+msgid "Технический запуск · сюжетный переход недоступен."
+msgstr "Technical launch · story exit unavailable."
+
+#: Gameplay/SquadRoster.cs
+msgid "Вы выбрались из лагеря в одиночку."
+msgstr "You escaped the camp alone."
+
+#: Gameplay/SquadRoster.cs
+msgid "С вами выбрались бойцы: {0}."
+msgstr "Fighters who escaped with you: {0}."
+
+#: Gameplay/SquadRoster.cs
+msgid "Из лагеря с вами выбрались: {0} и ещё {1}."
+msgstr "Escaped with you: {0} and {1} more."
+
+#: Gameplay/SquadRoster.cs
+msgid "Из лагеря с вами выбрались: {0}."
+msgstr "Escaped with you: {0}."
+
 #: Gameplay/EscapeZone.cs
 msgid "{0} остался у лагеря."
 msgstr "{0} stayed behind at the camp."
+
+#: Gameplay/EscapeZone.cs
+msgid "Вы ушли один."
+msgstr "You escaped alone."
 
 #: Gameplay/EscapeZone.cs
 msgid "Отряд ушёл с поля."
@@ -9528,8 +9643,8 @@ msgid "{0} заходит сзади и бьёт в спину — такой у
 msgstr "{0} comes in from behind and strikes the back — such a blow hits harder than usual."
 
 #: Gameplay/Lesson.cs
-msgid "Подойдите к душе и нажмите E — она ляжет в пустую банку."
-msgstr "Walk up to the soul and press E — it will go into an empty jar."
+msgid "Подойдите к душе и нажмите {0} — она ляжет в пустую банку."
+msgstr "Walk up to the soul and press {0} — it will go into an empty jar."
 
 #: Gameplay/Lesson.cs
 msgid "Эта душа подождёт. Другие гаснут, пока вы идёте: чем позже, тем меньше от них останется."
@@ -11128,8 +11243,8 @@ msgid "Брат по оружию"
 msgstr "Brother-in-arms"
 
 #: Gameplay/PrologueDirector.cs
-msgid "Чтобы поднять воина, возьмите душу из сумы, положите её в устройство у левой стены, добавьте тело со стола и потяните рычаг."
-msgstr "To raise a warrior, take a soul from your satchel, put it into the device by the left wall, add a body from the table and pull the lever."
+msgid "Чтобы поднять воина, нужны душа и тело со стола. Когда оба будут в устройстве у левой стены, потяните рычаг."
+msgstr "To raise a warrior, you need a soul and a body from the table. Once both are in the device by the left wall, pull the lever."
 
 #: Gameplay/PrologueDirector.cs
 msgid "Когда заплатите, кому решили, подойдите к алтарю в глубине зала."
@@ -13656,12 +13771,12 @@ msgid "Греховод, шёпотом"
 msgstr "Sinbinder, whispering"
 
 #: Gameplay/Whisper.cs
-msgid "{0} поддался — исполнит приказ."
-msgstr "{0} gave in and will carry out the order."
+msgid "{0} согласился исполнить приказ, о котором вы шепнули."
+msgstr "{0} agreed to carry out the order you whispered about."
 
 #: Gameplay/Whisper.cs
-msgid "{0} поддалась — исполнит приказ."
-msgstr "{0} gave in and will carry out the order."
+msgid "{0} согласилась исполнить приказ, о котором вы шепнули."
+msgstr "{0} agreed to carry out the order you whispered about."
 
 #: Gameplay/Whisper.cs
 msgid "{0} в нём теперь громче."
@@ -14036,8 +14151,8 @@ msgid "Ночь позади."
 msgstr "The night is over."
 
 #: UI/DemoEndUI.cs
-msgid "Здесь история демо кончается. Склеп остаётся вашим: можно остаться и посылать отряды на вылазки."
-msgstr "This is where the demo's story ends. The crypt remains yours: you can stay and send squads on sorties."
+msgid "История демо окончена. Если останетесь, подведите Греховода к шару у правой стены. Карта откроется сама. К соляному обозу можно пойти лично, даже одному."
+msgstr "The demo story ends here. If you stay, move the Sinbinder to the crystal ball by the right wall. The map will open automatically. You can visit the Salt Caravan yourself, even alone."
 
 #: UI/DemoEndUI.cs
 msgid "Демо окончено."
@@ -14444,8 +14559,8 @@ msgid "{0} отдаёт своё золото в кошель Греховода
 msgstr "{0} hands his gold over to the Sinbinder's purse."
 
 #: UI/HarvestHintUI.cs
-msgid "Подойдите и нажмите E, чтобы забрать душу в банку. Чем дольше она гаснет, тем меньше от неё останется."
-msgstr "Walk up and press E to take the soul into a jar. The longer it fades, the less of it will remain."
+msgid "Подойдите и нажмите {0}, чтобы забрать душу в банку. Чем дольше она гаснет, тем меньше от неё останется."
+msgstr "Walk up and press {0} to take the soul into a jar. The longer it fades, the less of it will remain."
 
 #: UI/HarvestHintUI.cs
 msgid "Душа"
@@ -14712,16 +14827,16 @@ msgid "Окрестности склепа"
 msgstr ""
 
 #: UI/MissionMapUI.cs
-msgid "Места в шаре — куда можно идти. Нажмите на место — прочтёте слух и что о нём известно. Повести можно старшего — отряд уйдёт сам, бой решат души; а можно повести самому."
-msgstr ""
+msgid "Нажмите на место в шаре, чтобы узнать о нём. Выберите старшего, чтобы отправить отряд, или «Греховод — вести лично», если этот вариант доступен."
+msgstr "Click a location in the orb to learn about it. Choose a commander to send a party, or choose “Sinbinder — lead in person” where available."
 
 #: UI/MissionMapUI.cs
 msgid "Нажмите на место в шаре, чтобы прочесть о нём."
-msgstr ""
+msgstr "Click a location in the orb to learn about it."
 
 #: UI/MissionMapUI.cs
 msgid "Наведите на место — здесь будет, что о нём говорят."
-msgstr ""
+msgstr "Hover over a location to see what people say about it."
 
 #: UI/MissionMapUI.cs
 msgid "Ищет Греховода: {0}. Куда пойдёте вы, туда придёт и он."
@@ -14740,8 +14855,8 @@ msgid "W, A, S, D — идти. Мышь — оглядеться."
 msgstr "W, A, S, D — walk. Mouse — look around."
 
 #: UI/MovementHintUI.cs
-msgid "Щёлкните по Греховоду, затем правой кнопкой по земле — он пойдёт туда."
-msgstr "Click the Sinbinder, then right-click the ground — he'll go there."
+msgid "Камера. ПКМ по земле — приказ выбранному Греховоду."
+msgstr "Pan camera. Right-click the ground to order the selected Sinbinder."
 
 #: UI/OverheadWord.cs
 msgid "Z — шепнуть"
@@ -15036,10 +15151,6 @@ msgid "Заставка склепа не ушла — о плате спраш�
 msgstr "The crypt title card is still up — asking about pay on top of it."
 
 #: UI/SalaryPanelUI.cs
-msgid "Отряд пережил эту ночь и ждёт платы."
-msgstr "The squad has survived this night and awaits payment."
-
-#: UI/SalaryPanelUI.cs
 msgid "Отряд пережил эту ночь и ждёт платы: ждут {0}, всего — {1}. В кошеле — {2}."
 msgstr "The party survived the night and awaits pay: {0} waiting, {1} in all. In the purse — {2}."
 
@@ -15116,6 +15227,12 @@ msgid "Вернулись к «{0}»."
 msgstr "Returned to “{0}”."
 
 #: UI/SaveSlotsPanel.cs
+msgid "Загрузка началась."
+msgstr "Loading started."
+
+msgid "Загрузка не началась."
+msgstr "Loading did not start."
+
 msgid "Не удалось восстановить запись. Выберите другую запись или начните заново."
 msgstr "Could not restore the save. Choose another save or start over."
 
@@ -15548,8 +15665,8 @@ msgid "Задачи"
 msgstr "Tasks"
 
 #: UI/ViewHintUI.cs
-msgid "Вид сверху. Tab — снова глазами Греховода. Осмотрите лагерь: в нём есть что найти."
-msgstr "View from above. Tab — back to the Sinbinder's eyes. Look around the camp: there is something to find."
+msgid "Вид сверху. {0} — снова глазами Греховода. Осмотрите лагерь: в нём есть что найти."
+msgstr "View from above. {0} — back to the Sinbinder's eyes. Look around the camp: there is something to find."
 
 #: UI/WarriorTooltipUI.cs
 msgid "Новый приказ отдан. Ожидаем решения воина."
@@ -17924,8 +18041,20 @@ msgstr "History"
 msgid "Подтверждённая история"
 msgstr "Confirmed history"
 
+msgid "На тропе остаются твои следы. Не задерживайся."
+msgstr "You are leaving tracks on the trail. Keep moving."
+
 msgid "Источник: архив походов."
 msgstr "Source: expedition archive."
 
 msgid "Последний отчёт"
 msgstr "Latest report"
+
+msgid "Тестовый лес недоступен. В склеп — напрямую."
+msgstr "Test forest unavailable. Taking the direct route to the crypt."
+
+msgid "F — осмотреть зарубки"
+msgstr "F — inspect the notches"
+
+msgid "Три зарубки. Нижняя обрывается у светлой жилки."
+msgstr "Three notches. The lowest stops at a pale vein in the stone."

@@ -1,6 +1,7 @@
 // Assets/Scripts/Gameplay/RaidEvent.cs
 // Перевод: текст через Loc
 using System.Collections;
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 
@@ -99,12 +100,36 @@ namespace Sinbinder.Gameplay
 
         private static bool _staged;
         private static Scene _stagedIn;
+        private static RaidEvent _currentRaid;
+        private HunterSquadSpawner _secondWave;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        private static void Rearm() => _staged = false;
+        private static void Rearm() => Forget();
 
         /// <summary>Новая игра: набег ещё не поставлен.</summary>
-        public static void Forget() => _staged = false;
+        public static void Forget()
+        {
+            _staged = false;
+            _currentRaid = null;
+        }
+
+        // No search by object name, trade, or enemy count. Authorization is
+        // the current raid instance and the precise spawner created by it.
+        internal static IReadOnlyList<ForestHunterDeparture> CaptureForestHunters(Scene scene)
+        {
+            var raid = _currentRaid;
+            if (!Running || raid == null || raid.gameObject.scene != scene
+                || scene != SceneManager.GetActiveScene() || SaveSystem.Arriving
+                || SaveSystem.StagedScene != SceneName || !SinbinderPlayer.Exists)
+                return null;
+
+            var hero = SinbinderPlayer.Instance;
+            if (hero == null || hero.IsDead || hero.gameObject.scene != scene || raid._secondWave == null
+                || raid._secondWave.gameObject.scene != scene)
+                return null;
+
+            return raid._secondWave.CaptureForestDeparture();
+        }
 
         /// <summary>
         /// Какую сцену открыть ради доли. Доля «набег» своей сцены не имеет —
@@ -146,7 +171,8 @@ namespace Sinbinder.Gameplay
 
             var go = new GameObject("Разгром");
             SceneManager.MoveGameObjectToScene(go, scene);
-            go.AddComponent<RaidEvent>().StartCoroutine(Unfold(go.transform));
+            _currentRaid = go.AddComponent<RaidEvent>();
+            _currentRaid.StartCoroutine(_currentRaid.Unfold(go.transform));
             return true;
         }
 
@@ -180,7 +206,7 @@ namespace Sinbinder.Gameplay
                            + "Пересоберите сцены демо.");
         }
 
-        private static IEnumerator Unfold(Transform root)
+        private IEnumerator Unfold(Transform root)
         {
             // Кадр на то, чтобы сцена устоялась. По записи разгром ставится
             // из sceneLoaded: старая сцена ещё может быть загружена, и её
@@ -223,14 +249,17 @@ namespace Sinbinder.Gameplay
             Wave(root, "Охотники", FirstWave, count: 3, width: 5f,
                  afterFieldClear: false, opensEscape: false, announce: "");
 
-            Wave(root, "Охотники: вторая волна", SecondWave, count: 6, width: 10f,
+            _secondWave = Wave(root, "Охотники: вторая волна", SecondWave, count: 6, width: 10f,
                  afterFieldClear: true, opensEscape: true, announce: Loc.T(SecondWaveLine),
                  music: SecondWaveMusic);
+            // Start of the scene's new components runs later, so the
+            // enrollment flag is set before a single hunter can spawn.
+            if (Application.isEditor || Debug.isDebugBuild) _secondWave.TrackForestDeparture();
 
             Debug.Log("[ПРОЛОГ] Разгром развёрнут в лагере.");
         }
 
-        private static void Wave(Transform root, string name, Vector3 at, int count,
+        private static HunterSquadSpawner Wave(Transform root, string name, Vector3 at, int count,
             float width, bool afterFieldClear, bool opensEscape, string announce,
             Audio.Track music = Audio.Track.None)
         {
@@ -239,8 +268,9 @@ namespace Sinbinder.Gameplay
             go.transform.position = at;
             go.transform.LookAt(new Vector3(0f, at.y, 0f));
 
-            go.AddComponent<HunterSquadSpawner>()
-              .Configure(count, width, afterFieldClear, opensEscape, announce, music);
+            var spawner = go.AddComponent<HunterSquadSpawner>();
+            spawner.Configure(count, width, afterFieldClear, opensEscape, announce, music);
+            return spawner;
         }
 
         /// <summary>

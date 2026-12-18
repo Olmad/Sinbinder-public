@@ -37,15 +37,51 @@ namespace Sinbinder.Crypt
             }
         }
 
+        private bool MatchesReturn => CryptHands.HasShell && CryptHands.Shell == _shell
+            && CryptWorkshop.AllowsShellReturn(transform);
+
+        protected override bool PreferOnExactTie => MatchesReturn && !TookShellThisFrame;
+
+        private int _previewFrame = -1;
+        private bool _previewClosest;
+
+        internal string ReturnPrompt
+        {
+            get
+            {
+                if (!MatchesReturn || TookShellThisFrame || !Near()) return null;
+                if (_previewFrame != Time.frameCount)
+                {
+                    _previewClosest = Closest();
+                    _previewFrame = Time.frameCount;
+                }
+                return _previewClosest
+                    ? Loc.F("У этой стойки: вернуть тело — {0}.", Controls.Name(Act.Interact))
+                    : Loc.T("Подойдите ближе к этой стойке, чтобы вернуть тело.");
+            }
+        }
+
         protected override string Hint
-            => CryptHands.Empty
-                ? Loc.F("{0} — взять на {1}.", Flat(Label), _key)
-                : Loc.F("{0}. В руках {1}.", Flat(Label), CryptHands.What);
+            => ReturnPrompt ?? (CryptHands.Empty
+                ? Loc.F("{0} — взять на {1}.", Flat(Label), Controls.Name(Act.Interact))
+                : Loc.F("{0}. В руках {1}.", Flat(Label), CryptHands.What));
 
         protected override void Use()
         {
             // «Перетягивание»: стол — склад. Ноша на плечах — положить; тело с подставки — из материала (Remains).
             if (Remains.Counted && Remains.Carrying) { Remains.Lay(); return; }
+
+            if (CryptHands.HasShell && CryptWorkshop.AllowsShellReturn(transform))
+            {
+                if (TookShellThisFrame) return;
+                if (CryptHands.ReturnShell(_shell))
+                {
+                    ClaimInteractFrame();
+                    Say(Loc.T("Тело возвращено на стойку."));
+                }
+                else Say(Loc.F("Верните тело на стойку «{0}».", Loc.T(CryptHands.ShellName(CryptHands.Shell))));
+                return;
+            }
 
             if (!CryptHands.Empty)
             {

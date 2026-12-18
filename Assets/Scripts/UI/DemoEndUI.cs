@@ -45,6 +45,8 @@ namespace Sinbinder.UI
         /// <summary>Кто вернулся с вылазки из лагеря: им входить в склеп, если игрок останется.</summary>
         private readonly List<string> _returned = new();
 
+        internal bool CanShow => _panel != null;
+
         void Start()
         {
             if (_panel != null) _panel.SetActive(false);
@@ -61,7 +63,7 @@ namespace Sinbinder.UI
 
         public void Show(bool wiped)
         {
-            if (_panel == null) return;
+            if (!CanShow) return;
 
             bool sandbox = !wiped && _stay != null && Crypt.CryptMap.Switch;
             if (_stay != null) _stay.gameObject.SetActive(sandbox);
@@ -84,8 +86,8 @@ namespace Sinbinder.UI
             if (_body != null)
                 _body.text = wiped ? Epitaph()
                     : Join(back, here, sandbox
-                        ? Loc.T("Здесь история демо кончается. Склеп остаётся вашим: "
-                              + "можно остаться и посылать отряды на вылазки.")
+                        ? Loc.T("История демо окончена. Если останетесь, подведите Греховода к шару у правой стены. "
+                              + "Карта откроется сама. К соляному обозу можно пойти лично, даже одному.")
                         : Loc.T("Демо окончено."));
 
             // Подписи кнопок вписал сборщик сцены — по-русски, на миг сборки.
@@ -151,16 +153,19 @@ namespace Sinbinder.UI
         {
             var sb = new StringBuilder();
 
-            foreach (var m in SquadRoster.Members)
+            // Долг мог измениться после снимка при входе. Читаем живую сцену,
+            // но не пересобираем реестр: исход ушедших обрабатывается отдельно.
+            foreach (var warrior in Crypt.MissionBoard.Squad())
             {
-                if (m.IsAway) continue;   // о них — в рассказе о вылазке
+                if (warrior.Soul == null || warrior.gameObject.scene != gameObject.scene ||
+                    SquadRoster.IsAwayForExpedition(warrior)) continue;
 
-                sb.Append(Loc.Name(m.ShownName));
+                sb.Append(Loc.Name(warrior.ShownName));
 
                 // Числа игрок не видит, только факт. «Ему» — по роду:
                 // женщине (основная игра) должны так же.
-                if (m.UnpaidMissions > 0)
-                    sb.Append(Grammar.Pick(m.Gender, Loc.T(" — ему всё ещё должны"), Loc.T(" — ей всё ещё должны")));
+                if (warrior.UnpaidMissions > 0)
+                    sb.Append(Grammar.Pick(warrior.Gender, Loc.T(" — ему всё ещё должны"), Loc.T(" — ей всё ещё должны")));
 
                 sb.AppendLine();
             }

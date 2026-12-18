@@ -75,6 +75,15 @@ namespace Sinbinder.Gameplay
             _lastChangeFrame = Time.frameCount;
         }
 
+        // Суд полностью вернул камеру и снял именно свою паузу. Не ждём
+        // пустого кадра, если руки уже свободны, но этот кадр ещё принадлежит Суду.
+        internal void ReturnMouseAfterCourt()
+        {
+            LatchMouse();
+            if (_hasFocus && !Input.GetMouseButton(0) && !Input.GetMouseButton(1))
+                _mouseLatched = false;
+        }
+
         public void SwitchRole()
         {
             if (!FirstPersonNow) return;
@@ -170,12 +179,16 @@ namespace Sinbinder.Gameplay
         /// не меняется, зато ЛКМ/ПКМ делают противоположные вещи.
         /// Журнал раньше сообщал это однажды, и подсказка тут же терялась.
         /// </summary>
+        // Scene-owned dev preview may replace the caption with its own help.
+        // Input, role switching and every regular camera keep their existing behavior.
+        internal bool ShowRoleGuide { get; set; } = true;
+
         private GUIStyle _roleGuideStyle;
         private float _fullRoleGuideUntil;
 
         void OnGUI()
         {
-            if (!isActiveAndEnabled || !FirstPersonNow || OpeningReveal.Busy || UI.Modal.Any) return;
+            if (!ShowRoleGuide || !isActiveAndEnabled || !FirstPersonNow || OpeningReveal.Busy || UI.Modal.Any) return;
             if (UI.Letterbox.Instance != null && UI.Letterbox.Instance.Shown) return;
             if (Core.GamePauseController.Instance != null && Core.GamePauseController.Instance.IsPaused) return;
             // Full explanation when changing mode; then a small persistent
@@ -622,6 +635,20 @@ namespace Sinbinder.Gameplay
             ground.y = 0f;
             if (_overlook != null) StopCoroutine(_overlook);
             _overlook = StartCoroutine(Glide(ground, 0.8f));
+        }
+
+        /// <summary>Переносит только тактическую камеру и использует её обычное сглаживание.</summary>
+        public void PanFromMiniMap(Vector3 ground)
+        {
+            if (!isActiveAndEnabled || !_hasFocus || FirstPersonNow || _craning ||
+                !MouseActionsReady || OpeningReveal.Busy || DreamTutorialDirector.InputLocked ||
+                Sinbinder.Dev.PhotoMode.Active) return;
+            var dialogue = Dialogue.DialogueCameraController.Instance;
+            if (dialogue != null && dialogue.InDialogue) return;
+
+            if (_overlook != null) { StopCoroutine(_overlook); _overlook = null; }
+            ground.y = 0f;
+            _targetPosition = Fence(Over(ground));
         }
 
         private Coroutine _overlook;

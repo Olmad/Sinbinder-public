@@ -475,6 +475,7 @@ namespace Sinbinder.UI
         /// <summary>Уйти на поле «Перетягивания»: игра снимается с паузы, сцена — поле.</summary>
         private static void Field(string scene)
         {
+            if (SaveSystem.Arriving) return;
             Core.GamePauseController.Instance?.Resume();
             UnityEngine.SceneManagement.SceneManager.LoadScene(scene);
         }
@@ -491,11 +492,11 @@ namespace Sinbinder.UI
 
             if (!SaveSystem.ReturnTo(save))
             {
-                Say(Loc.T("Эта запись не от нынешней игры."));
+                Say(Loc.T("Загрузка не началась."));
                 return;
             }
 
-            Say(Loc.T("Вернулись к записанному."));
+            Say(SaveSystem.Arriving ? Loc.T("Загрузка началась.") : Loc.T("Вернулись к записанному."));
             Close();
         }
 

@@ -76,7 +76,16 @@ namespace Sinbinder.Core
         // Снимок
         // ──────────────────────────────────
 
-        public static SaveGame Snapshot() => Snapshot(SceneManager.GetActiveScene(), captureLiveEquipment: true);
+        // Keep the test scene key in sync with PrologueForestRoute. A direct
+        // inspection has no transit ticket, but still cannot own a slot.
+        private const string TestForestScene = "Prologue_ForestTransition";
+
+        private static bool IsTestForestScene(string scene) =>
+            string.Equals(scene, TestForestScene, System.StringComparison.OrdinalIgnoreCase);
+
+        public static SaveGame Snapshot() => Arriving || SquadRoster.PrologueForestInTransit
+            || IsTestForestScene(SceneManager.GetActiveScene().name) || IsTestForestScene(StagedScene)
+            ? null : Snapshot(SceneManager.GetActiveScene(), captureLiveEquipment: true);
 
         private static SaveGame Snapshot(Scene scene, bool captureLiveEquipment)
         {
@@ -92,8 +101,12 @@ namespace Sinbinder.Core
                 Brought = CryptUpgrades.BroughtAll(destination),
                 UpgradeSockets = CryptUpgrades.SocketLayout(destination),
                 Commitment = Commitment.On,
+                RatBanner = Gameplay.RatBanner.CaptureCustody(),
                 CryptSandboxOpened = CryptMap.IsOpenIn(scene),
             };
+
+            if (destination == CryptMap.SceneName && !save.CryptSandboxOpened)
+                save.RaidPay = UI.SalaryPanelUI.CaptureRaidPay();
 
             save.FallenBags = Gameplay.FallenBag.Snapshot();
             save.PersonalExpeditions = Gameplay.PersonalExpedition.SnapshotProgress();
@@ -113,7 +126,8 @@ namespace Sinbinder.Core
 
             IEnumerable<SquadRoster.Member> squad = SquadRoster.Members;
             if (captureLiveEquipment)
-                squad = SquadRoster.SaveSnapshot(LivingSquadIn(scene), save.CryptSandboxOpened);
+                squad = SquadRoster.SaveSnapshot(LivingSquadIn(scene), save.CryptSandboxOpened,
+                    captureRaidPay: save.RaidPay != null);
             foreach (var m in squad)
             {
                 save.Squad.Add(new SavedMember
@@ -166,9 +180,17 @@ namespace Sinbinder.Core
             save.AosEmotions = Sinbinder.AOS.EmotionSystem.Snapshot(owners);
             save.HasAosEmotions = true;
 
-            var hero = Gameplay.SinbinderPlayer.Exists ? Gameplay.SinbinderPlayer.Instance : null;
-            if (hero != null && !hero.IsDead)
-                save.HeroHealth = Gameplay.ExpeditionHealthRules.Capture(hero.HP, hero.MaxHP);
+            // sceneLoaded records a checkpoint before the new body exists. Early F5
+            // can also see that body before its second Update applies the saved wound.
+            // Preserve the accepted fraction without consuming or applying it here.
+            if (HeroHealthOnArrival > 0f)
+                save.HeroHealth = Gameplay.ExpeditionHealthRules.RestoreFraction(HeroHealthOnArrival);
+            else
+            {
+                var hero = Gameplay.SinbinderPlayer.Exists ? Gameplay.SinbinderPlayer.Instance : null;
+                if (hero != null && !hero.IsDead)
+                    save.HeroHealth = Gameplay.ExpeditionHealthRules.Capture(hero.HP, hero.MaxHP);
+            }
 
             var souls = SoulManager.Instance;
             if (souls != null)
@@ -182,6 +204,7 @@ namespace Sinbinder.Core
             }
 
             save.SoulCustody = SoulCustody.Capture(scene);
+            save.PrologueEscapeRecorded = destination == CryptMap.SceneName && SquadRoster.PrologueEscapeRecorded;
             save.Label = Label(save);
             return save;
         }
@@ -244,6 +267,26 @@ namespace Sinbinder.Core
         private static void Arrived(UnityEngine.SceneManagement.Scene scene,
                                     UnityEngine.SceneManagement.LoadSceneMode mode)
         {
+            // Only the requested Single host can consume a pending save (the raid is hosted by the camp).
+            if (_saveOnArrival.HasValue &&
+                (mode != LoadSceneMode.Single ||
+                 !string.Equals(scene.name, RaidEvent.HostOf(_saveOnArrival.Value.Save.Scene),
+                                System.StringComparison.OrdinalIgnoreCase))) return;
+            var forestArrival = SquadRoster.OnForestSceneLoaded(
+                scene.name, scene.handle, mode == LoadSceneMode.Single, Arriving);
+            if (forestArrival == SquadRoster.ForestArrival.IgnoreAdditive) return;
+
+            // Both real arrivals are processed before any spawner Start. Only
+            // the authenticated intermediate leg leaves the snapshot detached.
+            if (forestArrival != SquadRoster.ForestArrival.KeepPending)
+            {
+                float escapedHeroHealth = SquadRoster.CompletePrologueEscapeArrival(
+                    !Arriving && scene.name == CryptMap.SceneName,
+                    mode == LoadSceneMode.Single ? scene.handle : (int?)null);
+                // Snapshot below can run before the arriving body exists.
+                // Use the same deferred body restore as a loaded save.
+                if (escapedHeroHealth > 0f) HeroHealthOnArrival = escapedHeroHealth;
+            }
             Arriving = false;
             StagedScene = null;
             Gameplay.FallenBag.OnMapLoaded(scene.name);
@@ -257,8 +300,14 @@ namespace Sinbinder.Core
                 var restored = arrival.Value.Save;
                 // Awake has reset the new map; restore before the arrival dialogue,
                 // salary prompt and prologue director start in the loaded scene.
-                if (scene.name == CryptMap.SceneName && restored.OpensCryptSandbox)
-                    CryptMap.Open();
+                if (scene.name == CryptMap.SceneName)
+                {
+                    if (restored.OpensCryptSandbox) CryptMap.Open();
+                    else UI.SalaryPanelUI.RestoreRaidPayOnArrival(restored.RaidPay);
+                }
+                // The outgoing scene could still report a death after the request was accepted.
+                // Apply to the admitted host, before its first checkpoint and spawner Start.
+                Gameplay.RatBanner.RestoreCustody(restored.RatBanner, dressNow: false);
                 RestoreSouls(restored, scene);
                 // Discard late callbacks from the outgoing scene before checkpointing.
                 RestoreMemories(restored, null, null, resetAll: true);
@@ -269,7 +318,7 @@ namespace Sinbinder.Core
             // Начало доли — её отметка: сюда вернёт «С начала доли».
             // Сцена — пришедшая, а не «открытая»: в sceneLoaded Unity могла
             // ещё не сделать её открытой.
-            MarkCheckpoint(scene.name, scene, captureLiveEquipment: false);
+            if (!SquadRoster.PrologueForestInTransit) MarkCheckpoint(scene.name, scene, captureLiveEquipment: false);
 
             // Запись посреди разгрома: лагерь открыт — разгром разворачивается
             // в нём сейчас же, до Start сцены. Шар, совет и открытие лагеря
@@ -303,6 +352,8 @@ namespace Sinbinder.Core
 
         private static void MarkCheckpoint(string part, Scene scene, bool captureLiveEquipment)
         {
+            if (Arriving || SquadRoster.PrologueForestInTransit || IsTestForestScene(scene.name)
+                || IsTestForestScene(part) || IsTestForestScene(StagedScene)) return;
             var save = Snapshot(scene, captureLiveEquipment);
             if (string.IsNullOrEmpty(StagedScene) && !string.IsNullOrEmpty(part) && save.Scene != part)
             {
@@ -313,7 +364,8 @@ namespace Sinbinder.Core
         }
 
         /// <summary>Можно ли сейчас вернуться к началу доли.</summary>
-        public static bool CanRestartPart => Checkpoint != null && !Commitment.On;
+        public static bool CanRestartPart =>
+            Checkpoint != null && !Commitment.On && !SquadRoster.PrologueForestLoadPending;
 
         /// <summary>
         /// Вернуться к началу доли: отметка — и сцена заново, даже если это
@@ -322,8 +374,7 @@ namespace Sinbinder.Core
         public static bool RestartPart()
         {
             if (!CanRestartPart) return false;
-            GamePauseController.Instance?.Unhalt();
-            return ReturnTo(Checkpoint, reload: true);
+            return ReturnTo(Checkpoint, reload: true, unhaltOnSuccess: true);
         }
 
         /// <summary>
@@ -335,10 +386,9 @@ namespace Sinbinder.Core
         /// худшим: запустил сборку, нажал «Продолжить» — и получил
         /// состояние склепа, стоя в лагере.
         ///
-        /// <b>Порядок — сперва состояние, потом сцена.</b> Всё, что
-        /// восстанавливается, смену сцены переживает (три одиночки
-        /// держатся через <c>DontDestroyOnLoad</c>, три статические),
-        /// и спавнеры новой сцены читают уже верный состав.
+        /// <b>Порядок — принять запрос, восстановить состояние, активировать сцену.</b>
+        /// Спавнеры читают восстановленный состав до своего Awake. Принятие
+        /// запроса ещё не означает, что сцена уже прибыла.
         ///
         /// <b>Ловушка, ради которой заведён <see cref="Arriving"/>.</b>
         /// Директор лагеря в своём <c>Awake</c> забывает отряд — это
@@ -349,14 +399,24 @@ namespace Sinbinder.Core
         /// склеп пересобирается, если состав на сцене расходится с записью.
         /// </summary>
         public static bool ReturnTo(SaveGame save, bool reload = false)
+            => ReturnTo(save, reload, unhaltOnSuccess: false);
+
+        private static bool ReturnTo(SaveGame save, bool reload, bool unhaltOnSuccess)
         {
             // Validate the destination before changing any live squad, soul or
             // inventory state. A save from a missing scene must fail atomically.
             // The raid part is hosted by the camp scene, not a standalone scene.
-            if (save == null || Arriving) return false;
+            if (save == null || Arriving || IsTestForestScene(save.Scene)) return false;
+            // Do not replace world state while an accepted forest/crypt
+            // scene request can still deliver its own sceneLoaded callback.
+            if (SquadRoster.PrologueForestLoadPending) return false;
             bool sandboxChanged = save.Scene == CryptMap.SceneName && save.OpensCryptSandbox != CryptMap.Opened;
+            // Rebuild the crypt if this snapshot changes who is still owed.
+            // Both the wage modal and its live warrior references belong to a scene.
+            bool raidPayChanged = save.Scene == CryptMap.SceneName && save.Scene == Here && !save.OpensCryptSandbox &&
+                save.RaidPay != null && !UI.SalaryPanelUI.RaidPayMatches(save.RaidPay);
             bool changeScene = !string.IsNullOrEmpty(save.Scene)
-                && (reload || save.Scene != Here || sandboxChanged || CryptSquadChanged(save) ||
+                && (reload || save.Scene != Here || sandboxChanged || raidPayChanged || CryptSquadChanged(save) ||
                     WorkshopRecruitsChanged(save) || !CapturedBodiesMatch(save, LivingSquadIn(SceneManager.GetActiveScene())));
             string scene = changeScene ? RaidEvent.HostOf(save.Scene) : null;
             if (changeScene && !Application.CanStreamedLevelBeLoaded(scene))
@@ -365,26 +425,51 @@ namespace Sinbinder.Core
                 return false;
             }
 
-            var previousEmotionOwners = changeScene ? EmotionOwners() : null;
-            if (!Restore(save, keepScene: !changeScene)) return false;
+            if (!changeScene)
+            {
+                if (!Restore(save)) return false;
+                if (unhaltOnSuccess) GamePauseController.Instance?.Unhalt();
+                return true;
+            }
 
-            // Сравниваем доли, а не сцены. Посреди разгрома открыт лагерь,
-            // и запись «лагерь до совета» по сцене совпала бы с ним: состав
-            // вернулся бы, а охотники остались бы на поле. «С начала доли»
-            // (reload) грузит сцену и в той же доле — начать её заново.
-            if (!changeScene) return true;
+            if (!ValidateRestore(save, keepScene: false)) return false;
+            var previousEmotionOwners = EmotionOwners();
 
-            // Доля «набег» своей сцены не имеет: её открывает лагерь,
-            // а разгром разворачивается в нём по приходу (Arrived).
+            AsyncOperation operation;
+            try
+            {
+                // Unlike the void overload, this tells us when no request was accepted.
+                operation = SceneManager.LoadSceneAsync(scene, LoadSceneMode.Single);
+            }
+            catch (System.Exception error) when (error is System.ArgumentException ||
+                                                  error is System.InvalidOperationException || error is UnityException)
+            {
+                Debug.LogWarning($"[SAVE] Scene request rejected: {scene}. {error.Message}");
+                return false;
+            }
+
+            if (operation == null)
+            {
+                Debug.LogWarning($"[SAVE] Scene request was not accepted: {scene}.");
+                return false;
+            }
+
+            // No yield between acceptance, state application and activation. Awake
+            // must see the restored state and Arriving, not a fresh game. An exception
+            // during application must not release a partially restored scene.
+            operation.allowSceneActivation = false;
             Arriving = true;
             _saveOnArrival = (save, previousEmotionOwners);
             _unfold = scene != save.Scene ? save.Scene : null;
-            GamePauseController.Instance?.Resume();
-            UnityEngine.SceneManagement.SceneManager.LoadScene(scene);
+            RestoreValidated(save, keepScene: false);
+            if (unhaltOnSuccess) GamePauseController.Instance?.Unhalt();
+            else GamePauseController.Instance?.Resume();
+            operation.allowSceneActivation = true;
             return true;
         }
 
-        private static bool CryptSquadChanged(SaveGame save) => save.OpensCryptSandbox &&
+        private static bool CryptSquadChanged(SaveGame save) =>
+            (save.OpensCryptSandbox || (save.Scene == CryptMap.SceneName && save.PrologueEscapeRecorded)) &&
             !CryptSquadMatches(save, LivingSquadIn(SceneManager.GetActiveScene()));
 
         internal static bool CryptSquadMatches(SaveGame save, IEnumerable<Warrior> livingWarriors)
@@ -449,15 +534,22 @@ namespace Sinbinder.Core
         /// не от этой игры: молча прочитать половину хуже, чем не
         /// прочитать ничего, — половина выглядит целой.
         /// </summary>
-        public static bool Restore(SaveGame save) => Restore(save, keepScene: true);
+        public static bool Restore(SaveGame save)
+        {
+            if (!ValidateRestore(save, keepScene: true)) return false;
+            RestoreValidated(save, keepScene: true);
+            return true;
+        }
 
-        private static bool Restore(SaveGame save, bool keepScene)
+        private static bool ValidateRestore(SaveGame save, bool keepScene)
         {
             if (save == null) return false;
 
             // Validate before touching the live game. A damaged or hand-edited
             // save must not leave half a squad, shelf, or wager restored.
             if (save.Squad == null || save.Shelf == null ||
+                (uint)save.RatBanner > (uint)SavedRatBanner.Planted ||
+                (save.RaidPay != null && (save.Scene != CryptMap.SceneName || !save.RaidPay.IsValid)) ||
                 save.Squad.Exists(m => m == null || (m.HasEquipmentLayout && InvalidEquipment(m.Equipment)) ||
                      (m.HasSoulSpectra && !SoulData.IsValidRosterSpectra(m.SoulSpectra))) ||
                 save.Shelf.Exists(s => !IsValidSoul(s)) ||
@@ -480,6 +572,11 @@ namespace Sinbinder.Core
                 return false;
             }
 
+            return true;
+        }
+
+        private static void RestoreValidated(SaveGame save, bool keepScene)
+        {
             Gameplay.CardTable.BeforeSaveOrLoad();
             var previousEmotionOwners = keepScene ? EmotionOwners() : null;
             if (!keepScene)
@@ -494,6 +591,9 @@ namespace Sinbinder.Core
             var scene = SceneManager.GetActiveScene();
             bool restoreCryptCondition = keepScene && save.OpensCryptSandbox && CryptMap.IsOpenIn(scene);
             var liveWarriors = keepScene ? LivingSquadIn(scene).ToArray() : System.Array.Empty<Warrior>();
+            bool restoreStoryCryptWounds = keepScene && !save.OpensCryptSandbox && !CryptMap.IsOpenIn(scene)
+                && save.Scene == CryptMap.SceneName && scene.name == CryptMap.SceneName
+                && save.PrologueEscapeRecorded && CryptSquadMatches(save, liveWarriors);
             var liveNames = liveWarriors.ToLookup(w => w.DisplayName);
             var savedNames = save.Squad.ToLookup(m => m.Name);
 
@@ -516,9 +616,11 @@ namespace Sinbinder.Core
             {
                 var living = !string.IsNullOrEmpty(m.WarriorId)
                     ? liveWarriors.FirstOrDefault(w => w.Id == m.WarriorId &&
-                        (!restoreCryptCondition || w.gameObject.activeInHierarchy == !m.IsAway)) : null;
+                        (!(restoreCryptCondition || restoreStoryCryptWounds) ||
+                            w.gameObject.activeInHierarchy == !m.IsAway)) : null;
                 var namesakes = liveNames[m.Name];
-                if (living == null && !m.HasSoulSpectra && (!restoreCryptCondition || string.IsNullOrEmpty(m.WarriorId)) &&
+                if (living == null && !restoreStoryCryptWounds && !m.HasSoulSpectra &&
+                    (!restoreCryptCondition || string.IsNullOrEmpty(m.WarriorId)) &&
                     namesakes.Count() == 1 && savedNames[m.Name].Count() == 1)
                     living = namesakes.First();
                 if (living != null && mappedBodies.ContainsKey(living)) living = null;
@@ -572,7 +674,9 @@ namespace Sinbinder.Core
             SquadRoster.Set(members);
             if (keepScene)
             {
-                RestoreWarriorsInScene(liveWarriors, mappedBodies, itemIds, restoreCryptCondition);
+                RestoreWarriorsInScene(liveWarriors, mappedBodies, itemIds, restoreCryptCondition,
+                    restoreRaidPay: save.RaidPay != null && scene.name == CryptMap.SceneName,
+                    restoreStoryCryptWounds: restoreStoryCryptWounds);
                 for (int i = 0; i < save.Squad.Count; i++)
                 {
                     string savedId = save.Squad[i].WarriorId;
@@ -596,14 +700,18 @@ namespace Sinbinder.Core
             MissionBoard.RestoreReport(save.AutoExpeditionReport);
             CryptUpgrades.Restore(save.Installed, save.Brought, save.UpgradeSockets, save.Scene);
             Commitment.Set(save.Commitment);
+            SquadRoster.RestorePrologueEscape(save.Scene == CryptMap.SceneName && save.PrologueEscapeRecorded);
 
             Inventory.PlayerInventory.Instance?.SetGold(save.Gold);
             Inventory.PlayerInventory.Instance?.ReplaceItems(bag);
             TrophyChest.Restore(save.ChestLooted, save.Chest);
             Lesson.Restore(save.Lessons);
 
-            if (keepScene) RestoreSouls(save, scene);
-            return true;
+            if (keepScene)
+            {
+                Gameplay.RatBanner.RestoreCustody(save.RatBanner, dressNow: true);
+                RestoreSouls(save, scene);
+            }
         }
 
         private static HashSet<string> EmotionOwners()
@@ -683,7 +791,8 @@ namespace Sinbinder.Core
 
         public static void ApplyHeroHealth()
         {
-            if (HeroHealthOnArrival <= 0f || !Gameplay.SinbinderPlayer.Exists) return;
+            if (SquadRoster.PrologueForestInTransit || HeroHealthOnArrival <= 0f ||
+                !Gameplay.SinbinderPlayer.Exists) return;
             var hero = Gameplay.SinbinderPlayer.Instance;
             if (hero == null || hero.IsDead) return;
             hero.SetHealthFraction(Gameplay.ExpeditionHealthRules.RestoreFraction(HeroHealthOnArrival));
@@ -707,7 +816,7 @@ namespace Sinbinder.Core
 
         private static void RestoreWarriorsInScene(IEnumerable<Warrior> liveWarriors,
             Dictionary<Warrior, SquadRoster.Member> mappedBodies, HashSet<string> itemIds,
-            bool restoreCryptCondition)
+            bool restoreCryptCondition, bool restoreRaidPay, bool restoreStoryCryptWounds)
         {
             foreach (var warrior in liveWarriors)
             {
@@ -726,6 +835,16 @@ namespace Sinbinder.Core
                     SquadRoster.ApplyDeeds(warrior, member);
                     if (restoreCryptCondition && !member.IsAway)
                         warrior.RestoreExpeditionCondition(member);
+                    else if (restoreRaidPay && !member.IsAway)
+                    {
+                        warrior.ChangeLoyalty(member.Loyalty - warrior.Loyalty);
+                        warrior.UnpaidMissions = member.UnpaidMissions;
+                    }
+                    // Restore only HP here; wages keep their existing path.
+                    // A legacy/unrecorded fraction must not heal a live body.
+                    if (restoreStoryCryptWounds && !member.IsAway && warrior.gameObject.activeInHierarchy
+                        && member.HealthFraction > 0f && !float.IsInfinity(member.HealthFraction))
+                        warrior.SetHealthFraction(ExpeditionHealthRules.RestoreFraction(member.HealthFraction));
                     continue;
                 }
 
@@ -888,7 +1007,8 @@ namespace Sinbinder.Core
 
         public static bool Write(SaveGame save, string path)
         {
-            if (save == null) return false;
+            if (save == null || Arriving || SquadRoster.PrologueForestInTransit
+                || IsTestForestScene(SceneManager.GetActiveScene().name) || IsTestForestScene(save.Scene)) return false;
 
             try
             {

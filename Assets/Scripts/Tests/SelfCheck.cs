@@ -113,6 +113,7 @@ namespace Sinbinder.Tests
                 OverheadNearLens();
                 DialoguePairFraming();
                 ExitMarkerPlace();
+                PlaceMarkerFit();
                 HeraldLines();
                 SatchelJars();
                 PunishmentNights();
@@ -405,6 +406,16 @@ namespace Sinbinder.Tests
             Check(SquadGear.PayDebt(paid, purse, out _) && !UI.SalaryPanelUI.Owes(paid)
                   && paid.UnpaidMissions == 0 && paid.Loyalty > was,
                   "заплачено лично — с платы снят, верность растёт");
+            var roundTrip = JsonUtility.FromJson<SavedRaidPay>(JsonUtility.ToJson(UI.SalaryPanelUI.CaptureRaidPay()));
+            var loadedPaid = SavedWarrior(paid.DisplayName, paid.Id, NewObject("Оплаченный после загрузки"));
+            var loadedLeft = SavedWarrior(left.DisplayName, left.Id, NewObject("Ожидающий после загрузки"));
+            var namesake = SavedWarrior(left.DisplayName, "wage-other-id", NewObject("Тёзка после загрузки"));
+            UI.SalaryPanelUI.BeginPayday(new[] { loadedPaid, loadedLeft, namesake }, roundTrip);
+            Check(roundTrip.IsValid && roundTrip.PaidCount == 1 && !UI.SalaryPanelUI.Owes(loadedPaid)
+                  && UI.SalaryPanelUI.Owes(loadedLeft) && !UI.SalaryPanelUI.Owes(namesake),
+                  "после загрузки плата осталась только за тем же неоплаченным воином");
+            UI.SalaryPanelUI.BeginPayday(new[] { paid, left }, roundTrip);
+
             Check(!SquadGear.PayDebt(left, purse, out _) && UI.SalaryPanelUI.Owes(left),
                   "на второго монет не хватило — он всё ещё ждёт");
 
@@ -414,6 +425,10 @@ namespace Sinbinder.Tests
                   && left.UnpaidMissions == before + 1,
                   "у алтаря плата кончена: кому не заплачено — запомнил");
             Check(!SquadGear.PayDebt(paid, purse, out _), "после платы платить нечего");
+            var finished = JsonUtility.FromJson<SavedRaidPay>(JsonUtility.ToJson(UI.SalaryPanelUI.CaptureRaidPay()));
+            UI.SalaryPanelUI.RestoreRaidPayOnArrival(finished);
+            Check(finished.IsValid && UI.SalaryPanelUI.Answered && !finished.InPerson
+                  && finished.OwedWarriorIds.Count == 0, "по завершённой плате склеп не спрашивает повторно");
         }
 
         /// <summary>
@@ -1369,6 +1384,31 @@ namespace Sinbinder.Tests
             Check(text == "↑ Шар", "место выше кадра — его имя у верхнего края, стрелка вверх");
             UI.ExitMarker.Place(new Vector3(800f, 450f, 10f), w, h, "Сундук Марги", out text);
             Check(text == "Сундук Марги", "место в кадре — одно имя, без стрелки");
+        }
+
+        private static void PlaceMarkerFit()
+        {
+            const float w = 1280f, h = 720f, line = 180f;
+            // На первом шаге сна «← Умирающий» шире двойного отступа ExitMarker.
+            var left = UI.ExitMarker.Place(new Vector3(-200f, 360f, 10f), w, h, "Умирающий", out var text);
+            Check(text.StartsWith("←"), "у первой цели слева есть указатель");
+            var (x, scale) = UI.PlaceMarker.FitHorizontal(left.x, w, line);
+            Near(scale, 1f, "метка у края читается в штатном размере");
+            Near(x - line * 0.5f, 12f, "у левого края целы и слово, и стрелка");
+
+            // За спиной справа проекция отражается. Подгонка не меняет сторону указателя.
+            var right = UI.ExitMarker.Place(new Vector3(-200f, 360f, -10f), w, h, "Умирающий", out text);
+            Check(text.EndsWith("→"), "указатель за спиной смотрит в сторону поворота");
+            (x, scale) = UI.PlaceMarker.FitHorizontal(right.x, w, line);
+            Near(w - (x + line * 0.5f), 12f, "справа строка тоже не обрезана");
+
+            (x, scale) = UI.PlaceMarker.FitHorizontal(w * 0.5f, w, line);
+            Near(x, w * 0.5f, "метка над видимой целью остаётся на месте");
+            Near(scale, 1f, "метка короткой строки не увеличивается");
+
+            (x, scale) = UI.PlaceMarker.FitHorizontal(70f, 320f, 960f);
+            Near(x, 160f, "сверхдлинная строка в узком окне центрируется");
+            Near(960f * scale, 296f, "сверхдлинная строка входит в окно с полями");
         }
 
         /// <summary>

@@ -165,6 +165,32 @@ namespace Sinbinder.Core
         public float RemainingAway = 60f;
     }
 
+    // The prologue wage is a one-time consequence of surviving the raid.
+    [System.Serializable]
+    public sealed class SavedRaidPay
+    {
+        public bool Answered;
+        public bool InPerson;
+        public int PaidCount;
+        public List<string> OwedWarriorIds = new();
+
+        internal bool IsValid
+        {
+            get
+            {
+                if (PaidCount < 0 || OwedWarriorIds == null || (Answered && InPerson) ||
+                    (!InPerson && OwedWarriorIds.Count != 0)) return false;
+                var ids = new HashSet<string>();
+                foreach (var id in OwedWarriorIds)
+                    if (string.IsNullOrEmpty(id) || !ids.Add(id)) return false;
+                return true;
+            }
+        }
+    }
+
+    // A zero in a legacy slot means unknown, not evidence that the player picked it up.
+    public enum SavedRatBanner { Legacy = 0, WithBearer = 1, WithHero = 2, Unclaimed = 3, Planted = 4 }
+
     [System.Serializable]
     public class SaveGame
     {
@@ -184,6 +210,8 @@ namespace Sinbinder.Core
         public SavedSoulCustody SoulCustody;
 
         public int Gold;
+        // Absent on legacy saves; no way to infer who was paid from the purse.
+        public SavedRaidPay RaidPay;
 
         /// <summary>
         /// Мешок Греховода (docs/34-GEAR.md §9.1). До 24 сентября не писался:
@@ -203,6 +231,9 @@ namespace Sinbinder.Core
         public List<Sinbinder.Gameplay.SavedPersonalExpedition> PersonalExpeditions =
             new List<Sinbinder.Gameplay.SavedPersonalExpedition>();
         public bool CryptSandboxOpened;
+        // Old saves have no authoritative raid handoff, not a confirmed zero.
+        public bool PrologueEscapeRecorded;
+        public SavedRatBanner RatBanner;
 
         // Выжившие стражи личных вылазок (Survivors, план 69 §7). В старых сохранениях нет — никто не помнит.
         public List<Sinbinder.Gameplay.SavedSurvivor> Survivors = new List<Sinbinder.Gameplay.SavedSurvivor>();

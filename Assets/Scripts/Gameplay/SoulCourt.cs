@@ -518,15 +518,15 @@ namespace Sinbinder.Gameplay
             spot.intensity = 6f;
             spot.color = new Color(1f, 0.86f, 0.62f);
             spot.shadows = LightShadows.None;
-            _seatSpot = spot;
+            Transform seatBeam = null;
             // Сам свет должно быть видно, как луч подсудимого: тёплый столб с высоты (кадр 19.11 —
             // без него место терялось во тьме на общем плане).
             var shader = Application.isPlaying ? Shader.Find("Universal Render Pipeline/Particles/Unlit") : null;
             if (shader != null)
             {
-                _seatBeam = BeamMesh(hall, seat + Vector3.up * 5.4f, seat + Vector3.up * Dais, "Луч над местом приказа",
-                                     shader, 0.2f, 0.52f, out _);
-                _seatBeam.SetColor("_BaseColor", new Color(1f, 0.80f, 0.52f, 0.11f));
+                var seatBeamMaterial = BeamMesh(hall, seat + Vector3.up * 5.4f, seat + Vector3.up * Dais, "Луч над местом приказа",
+                                                shader, 0.2f, 0.52f, out seatBeam);
+                seatBeamMaterial.SetColor("_BaseColor", new Color(1f, 0.80f, 0.52f, 0.11f));
             }
             var tag = host.AddTag(seat + Vector3.up * (Dais + 2.55f), Loc.T("Ваш приказ"), ForOrderTone, 0.024f, true);
             Show(tag);
@@ -623,6 +623,10 @@ namespace Sinbinder.Gameplay
             Destroy(me.gameObject);
             if (judgeBody != null) judgeBody.gameObject.SetActive(true);
             if (loyal.Fire != null) loyal.Fire.intensity = 1.0f;
+            // Указатель выполнил свою задачу: убрать и источник света, и видимый луч под затемнением.
+            // Свеча Верности и прочий свет Суда остаются.
+            spot.enabled = false;
+            if (seatBeam != null) seatBeam.gameObject.SetActive(false);
             Show(tag, false);
             follow = last;
             camera.Crane(Aim(follow), Eye(follow), WideFov, Aim(follow), Eye(follow), WideFov, 999f, 0.1f, 0f, 0f);
@@ -637,7 +641,6 @@ namespace Sinbinder.Gameplay
             Vector3 aimAt = eye != null ? eyeAt + eye.transform.forward * 4f : Aim(follow);
             camera.Crane(aimAt, eyeAt, WideFov, look, overview, WideFov, 0.2f, RiseSeconds * 0.8f, 20f, OverviewPush);
             host.StartCoroutine(SunbeamFade(0.6f, RiseSeconds * 0.7f));
-            spot.intensity = 4f;
             yield return Beat(0.2f + RiseSeconds * 0.8f);
         }
 
@@ -801,7 +804,7 @@ namespace Sinbinder.Gameplay
             Audio.Music.Play(Audio.Track.Court, 2.5f);
             Vector3 overview = Hall + OverviewFrom, look = Hall + OverviewLook;
             string court = Loc.T("Суд души");
-            _seatFire = null; _seatSpot = null; _seatFlame = null; _seatBeam = null;
+            _seatFire = null; _seatFlame = null;
             if (!shortly && Preferences.CourtWalk)
                 yield return TakeSeat(host, camera, box, fader, hall.transform, judges, c.CommandVolume, court, look, overview);
             else
@@ -986,10 +989,6 @@ namespace Sinbinder.Gameplay
             // Ваше место гаснет вместе со свечой приказа, когда этот голос не победил.
             if (_seatFire != null)
                 host.StartCoroutine(orderLost ? Die(_seatFire, _seatFlame) : Blaze(_seatFire));
-            if (orderLost && _seatSpot != null)
-                host.StartCoroutine(Die(_seatSpot, null));
-            if (orderLost && _seatBeam != null)
-                host.StartCoroutine(Fade(_seatBeam, 1.4f));
 
             // Слово Смерти — одно на суд (автор, 07.11: «Голос Смерти — прекрасен, но им нельзя
             // говорить много — каждое его слово должно быть редким, чтобы иметь больший вес.
@@ -1039,7 +1038,13 @@ namespace Sinbinder.Gameplay
             yield return fader.To(0f, 0.6f);
             fader.Drop();
 
-            if (pause != null && pause.IsPaused && pause.Stamp == mine) pause.Resume();
+            if (pause != null && pause.IsPaused && pause.Stamp == mine)
+            {
+                pause.Resume();
+                if (!pause.IsPaused && pause == GamePauseController.Instance && eye != null && eye == Camera.main &&
+                    eye.TryGetComponent<RTS_Camera>(out var view))
+                    view.ReturnMouseAfterCourt();
+            }
             Sitting = false;
             Step = "";
             // Count ONLY fully restored presentations. A missing camera or
@@ -1297,7 +1302,7 @@ namespace Sinbinder.Gameplay
         /// Court outcome reads the action against the ORIGINAL decision context.
         /// A later Warrior.Command cannot rewrite an earlier Soul Court.
         /// </summary>
-        private static SoulCourtVerdictKind Verdict(Decision d, DecisionContext c)
+        internal static SoulCourtVerdictKind Verdict(Decision d, DecisionContext c)
             => SoulCourtVerdict.Classify(
                 c != null && c.HasCommand,
                 c != null && c.SatisfiedBy(d.Action),
@@ -2510,10 +2515,9 @@ namespace Sinbinder.Gameplay
         // не надо. К общему плану гаснет (SunbeamFade): там он лёг бы поперёк весов.
         private static readonly List<(Material mat, Color full)> _sunbeam = new();
 
-        // Место приказа в зале (TakeSeat): его свет гаснет вместе со свечой приказа при отказе.
-        private static Light _seatFire, _seatSpot;
+        // Свеча приказа после голосования; указатель места из TakeSeat — отдельный свет.
+        private static Light _seatFire;
         private static Transform _seatFlame;
-        private static Material _seatBeam;
 
         private static void Sunbeam(Transform parent, Vector3 from, Vector3 to)
         {
@@ -2587,19 +2591,6 @@ namespace Sinbinder.Gameplay
             mr.receiveShadows = false;
             beam = go.transform;
             return mat;
-        }
-
-        private static IEnumerator Fade(Material mat, float seconds)
-        {
-            Color full = mat.GetColor("_BaseColor");
-            for (float t = 0f; t < seconds; t += Time.unscaledDeltaTime)
-            {
-                if (mat == null) yield break;
-                var c = full; c.a *= 1f - Mathf.SmoothStep(0f, 1f, t / seconds);
-                mat.SetColor("_BaseColor", c);
-                yield return null;
-            }
-            if (mat != null) { var c = full; c.a = 0f; mat.SetColor("_BaseColor", c); }
         }
 
         private static IEnumerator SunbeamFade(float hold, float seconds)

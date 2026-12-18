@@ -60,19 +60,19 @@ internal static class Program
               dreamTrace.Contains("TraceFirstFive(\"court_not_shown\")") &&
               dreamTrace.Contains("TraceFirstFive(\"second_verdict action=\""),
             "dream traces player action, real AOS verdict, court attempt and independent retry");
-        // 20.11: obedience is the engine's own rule (DecisionContext.SatisfiedBy) — Attack on
-        // "chase" IS the order; independent Flee/Attack that the order did not ask for is not.
-        // Before, the dream said "did not chase even when ordered" while the court said "obeyed".
+        // A choice that matches the order need not have been a vote to obey.
         var contextSource = System.IO.File.ReadAllText("Assets/Scripts/AOS Engine/DecisionContext.cs");
-        Check(dreamTrace.Contains("!d.RefusedCommand && !d.Hesitated &&") &&
-              dreamTrace.Contains("(d.Action == AOS.ActionType.ObeyCommand || (c != null && c.SatisfiedBy(d.Action)))") &&
-              dreamTrace.Contains("bool obeyed = ActuallyObeyed(d, c);") &&
-              dreamTrace.Contains("RefusalResult = d.RefusedCommand ?") &&
-              dreamTrace.Contains("ActuallyObeyed(d, c) ? \"послушался\" : \"выбрал своё\"") &&
-              !dreamTrace.Contains("ActuallyObeyed(d)") &&
+        Check(dreamTrace.Contains("var verdict = SoulCourt.Verdict(d, c);") &&
+              dreamTrace.Contains("RefusalResult = LessonVerdictLabel(verdict);") &&
+              dreamTrace.Contains("SoulCourtVerdictKind.IndependentMatch => \"решение совпало с приказом\"") &&
+              dreamTrace.Contains("_chaseRefused = !SoulCourtVerdict.SatisfiesOrder(verdict);") &&
+              dreamTrace.Contains("Refused => SoulCourtVerdict.ShowsRefusalConsequences(_lessonVerdict)") &&
+              dreamTrace.Split(new[] { "_lessonVerdict = null;" }, StringSplitOptions.None).Length == 3 &&
+              !dreamTrace.Contains("ActuallyObeyed(") &&
+              contextSource.Contains("case \"Attack\":   return action == ActionType.Attack;") &&
               contextSource.Contains("case \"FallBack\": return action == ActionType.Flee;") &&
               !contextSource.Contains("case \"Move\""),
-            "dream calls obedience only what the engine's order accepts, never a free Flee/Attack");
+            "dream and Court share the original-context verdict; route and refusal remain separate");
 
         // Exercise the exact pure rule used by both dream lesson paths.
         Check(DreamTutorialChecks.MatchesOrderedDecision(true, 42u, 42u),
@@ -89,11 +89,29 @@ internal static class Program
                   StringSplitOptions.None).Length == 4 &&
               !dreamTrace.Contains("_mindBefore"),
             "both first court paths and the retest capture the actual command revision");
-        Check(dreamTrace.Contains("!_decisionManualDecideTried") &&
-              dreamTrace.Contains("_decisionManualDecideTried = true;") &&
-              dreamTrace.Split(new[] { "_zombie.CommandRevision == _decisionOrderRevision" },
-                  StringSplitOptions.None).Length == 3,
-            "manual decision fallback runs once and never votes on a replacement order");
+        // Scope each guard to its own Update branch. Whisper has a third,
+        // independent revision guard which is verified in WhisperStep below.
+        int updateAt = dreamTrace.IndexOf("private void Update()", StringComparison.Ordinal);
+        string UpdateCase(string stage, string next)
+        {
+            if (updateAt < 0) return "";
+            int from = dreamTrace.IndexOf("case Stage." + stage + ":", updateAt, StringComparison.Ordinal);
+            if (from < 0) return "";
+            int to = dreamTrace.IndexOf("case Stage." + next + ":", from, StringComparison.Ordinal);
+            return to > from ? dreamTrace.Substring(from, to - from) : "";
+        }
+        static bool HasPinnedManualFallback(string branch, string ready, string tried)
+            => System.Text.RegularExpressions.Regex.IsMatch(branch,
+                @"if\s*\(\s*" + System.Text.RegularExpressions.Regex.Escape(ready) +
+                @"\s*&&\s*!" + tried + @"\s*&&\s*_zombie\.HasCommand\s*&&\s*" +
+                @"_zombie\.CommandRevision\s*==\s*_decisionOrderRevision\b[^{};]*\)\s*\{\s*" +
+                tried + @"\s*=\s*true;\s*mind\.Decide\(\);");
+        Check(HasPinnedManualFallback(UpdateCase("Deciding", "Battle"),
+                    "!HasLessonDecision(mind)", "_decisionManualDecideTried"),
+            "first Court manual fallback votes once and only on its original order");
+        Check(HasPinnedManualFallback(UpdateCase("Retest", "Whisper"),
+                    "mind != null", "_retestManualDecideTried"),
+            "retest manual fallback votes once and only on its original order");
 
         Check(DreamTutorialChecks.MayOperateLever(false, true, false, false, true),
             "lever accepts a current effective obey decision");
@@ -191,6 +209,23 @@ internal static class Program
               dreamTrace.Contains("RefusedSealOrder(_sealOrderedWarrior, _sealOrderRevision)"),
             "seal delay offers an alternative; 'his will' only after the soul's real refusal of that order");
 
+        string whisperSource = System.IO.File.ReadAllText("Assets/Scripts/Gameplay/Whisper.cs");
+        string whisperLesson = dreamTrace.Split("private void WhisperStep()", 2)[1]
+            .Split("private static void Hold", 2)[0];
+        Check(whisperSource.Contains("object.ReferenceEquals(recipient, _lastRecipient) && orderRevision == _lastOrderRevision") &&
+              whisperSource.Contains("_lastRecipient = w;") &&
+              whisperSource.Contains("_lastOrderRevision = agreedOrder;") &&
+              whisperSource.Contains("_lastBargainApplied = applied;") &&
+              whisperLesson.Contains("if (Whisper.Busy) return;") &&
+              whisperLesson.Contains("Whisper.TryGetLastOutcome(_zombie, _decisionOrderRevision, out bool yielded)") &&
+              !whisperLesson.Contains("Whisper.LastResult"),
+            "dream whisper observes only the intended warrior and retest order after the cinematic");
+        Check(whisperLesson.Contains("_zombie.CommandRevision == _decisionOrderRevision && Whisper.Persuaded(_zombie)") &&
+              whisperLesson.Contains("Шёпот сработал: воин принял уговор на этот приказ.") &&
+              !whisperLesson.Contains("идёт к рычагу") &&
+              whisperLesson.Contains("Lesson.Holding ? 60f : 30f"),
+            "dream whisper separates recorded acceptance from active consent and never promises movement");
+
         // Canonical UI uses Lesson.Hint rather than the old scene Text panel.
         string movementUI = System.IO.File.ReadAllText("Assets/Scripts/UI/MovementHintUI.cs");
         string lessonUI = System.IO.File.ReadAllText("Assets/Scripts/Gameplay/Lesson.cs");
@@ -283,7 +318,9 @@ internal static class Program
             : "";
         Check(dreamTrace.Contains("Убийц рядом больше нет. Что решит душа теперь?") &&
               !dreamTrace.Contains("Причины больше нет — что решит душа теперь?") &&
-              contrastText.Contains("bool obeyed = ActuallyObeyed(d, c);") &&
+              contrastText.Contains("var verdict = SoulCourt.Verdict(d, c);") &&
+              contrastText.Contains("bool orderSatisfied = SoulCourtVerdict.SatisfiesOrder(verdict);") &&
+              contrastText.Contains("string line = orderSatisfied") &&
               contrastText.Contains("voice == _courtVoice") &&
               contrastText.Contains("его решение совпало с вашим") &&
               contrastText.Contains("её решение совпало с вашим") &&
@@ -357,6 +394,16 @@ internal static class Program
               SoulCourtVerdict.Classify(true, true, false, false, true) ==
               SoulCourtVerdictKind.IndependentMatch,
             "Court recognizes an independently chosen action that matches the command");
+        Check(SoulCourtVerdict.SatisfiesOrder(SoulCourtVerdictKind.IndependentMatch) &&
+              SoulCourtVerdict.SatisfiesOrder(SoulCourtVerdictKind.Obeyed) &&
+              !SoulCourtVerdict.SatisfiesOrder(SoulCourtVerdictKind.Refused) &&
+              !SoulCourtVerdict.SatisfiesOrder(SoulCourtVerdictKind.Hesitated) &&
+              !SoulCourtVerdict.ShowsRefusalConsequences(null) &&
+              !SoulCourtVerdict.ShowsRefusalConsequences(SoulCourtVerdictKind.IndependentMatch) &&
+              !SoulCourtVerdict.ShowsRefusalConsequences(SoulCourtVerdictKind.Obeyed) &&
+              SoulCourtVerdict.ShowsRefusalConsequences(SoulCourtVerdictKind.Refused) &&
+              SoulCourtVerdict.ShowsRefusalConsequences(SoulCourtVerdictKind.Hesitated),
+            "matching an order advances the dream without entering the refusal lesson");
         Check(SoulCourtVerdict.Classify(true, true, true, true, false) ==
               SoulCourtVerdictKind.Hesitated &&
               SoulCourtVerdict.Classify(true, false, false, true, true) ==
@@ -389,6 +436,21 @@ internal static class Program
         // finished Court increments Completed and produces a Unity wall-clock
         // duration. Early yield breaks do neither. The dream's first Court
         // stays full until that concrete completion happens.
+        string takeSeat = courtSource.Split("private static IEnumerator TakeSeat(", 2)[1]
+            .Split("private static Vector3 InHall(", 2)[0];
+        int arrived = takeSeat.IndexOf("if (to.magnitude < 0.3f) break;", StringComparison.Ordinal);
+        int blackout = takeSeat.IndexOf("yield return fader.To(1f, 0.25f);", StringComparison.Ordinal);
+        int spotOff = takeSeat.IndexOf("spot.enabled = false;", StringComparison.Ordinal);
+        int beamOff = takeSeat.IndexOf("if (seatBeam != null) seatBeam.gameObject.SetActive(false);", StringComparison.Ordinal);
+        int tagOff = takeSeat.IndexOf("Show(tag, false);", StringComparison.Ordinal);
+        int reveal = takeSeat.IndexOf("yield return fader.To(0f, 0.35f);", StringComparison.Ordinal);
+        Check(arrived >= 0 && arrived < blackout && blackout < spotOff &&
+              spotOff < beamOff && beamOff < tagOff && tagOff < reveal &&
+              takeSeat.Contains("out seatBeam") &&
+              takeSeat.Contains("if (loyal.Fire != null) loyal.Fire.intensity = 1.0f;") &&
+              !courtSource.Contains("_seatSpot") && !courtSource.Contains("_seatBeam"),
+            "first Court hides only the arrival light, beam and tag before the seat reveal, preserving Loyalty candle");
+
         int completionPos = courtSource.IndexOf("Completed++;", StringComparison.Ordinal);
         int finishPos = courtSource.LastIndexOf("yield return fader.To(0f, 0.6f);", StringComparison.Ordinal);
         int lastExitPos = courtSource.LastIndexOf("Step = \"\";", StringComparison.Ordinal);
@@ -652,12 +714,29 @@ internal static class Program
         Check(saveSource.Contains("foreach (var m in save.Squad)") &&
               saveSource.Contains("foreach (var s in save.Shelf)"),
               "valid squad and soul restoration paths remain present");
-        int arrivedStart = saveSource.IndexOf("private static void Arrived(");
-        int arrivedSandbox = saveSource.IndexOf("if (scene.name == CryptMap.SceneName && restored.OpensCryptSandbox)", arrivedStart);
-        int arrivedSouls = saveSource.IndexOf("RestoreSouls(restored, scene);", arrivedStart);
-        int checkpoint = saveSource.IndexOf("MarkCheckpoint(scene.name, scene, captureLiveEquipment: false);", arrivedStart);
-        Check(arrivedSandbox > arrivedStart && arrivedSouls > arrivedSandbox && checkpoint > arrivedSouls,
+        int arrivedStart = saveSource.IndexOf("private static void Arrived(", StringComparison.Ordinal);
+        int arrivedEnd = saveSource.IndexOf("private static void MarkCheckpoint(", Math.Max(0, arrivedStart), StringComparison.Ordinal);
+        string arrivedBody = arrivedStart >= 0 && arrivedEnd > arrivedStart
+            ? saveSource.Substring(arrivedStart, arrivedEnd - arrivedStart) : "";
+        // Crypt arrival has mutually exclusive sandbox and story-wage paths.
+        // Read the two branch bodies, not the old spelling of a combined if.
+        var arrivalRoutes = System.Text.RegularExpressions.Regex.Match(arrivedBody,
+            @"if\s*\(\s*scene\.name\s*==\s*CryptMap\.SceneName\s*\)\s*\{\s*" +
+            @"if\s*\(\s*restored\.OpensCryptSandbox\s*\)\s*(?:\{(?<sandbox>[^{}]*)\}|(?<sandbox>[^{};]+;))\s*" +
+            @"else\s*(?:\{(?<story>[^{}]*)\}|(?<story>[^{};]+;))\s*\}");
+        int arrivedSouls = arrivedBody.IndexOf("RestoreSouls(restored, scene);", StringComparison.Ordinal);
+        int checkpoint = arrivedBody.IndexOf("MarkCheckpoint(scene.name, scene, captureLiveEquipment: false);", StringComparison.Ordinal);
+        bool branchesBeforeSouls = arrivalRoutes.Success && arrivalRoutes.Index + arrivalRoutes.Length <= arrivedSouls;
+        Check(branchesBeforeSouls &&
+              System.Text.RegularExpressions.Regex.IsMatch(arrivalRoutes.Groups["sandbox"].Value,
+                  @"^\s*CryptMap\.Open\s*\(\s*\)\s*;\s*$") &&
+              checkpoint > arrivedSouls,
               "the destination reopens the saved crypt sandbox and receives its souls before the arrival checkpoint");
+        Check(branchesBeforeSouls &&
+              System.Text.RegularExpressions.Regex.IsMatch(arrivalRoutes.Groups["story"].Value,
+                  @"^\s*UI\.SalaryPanelUI\.RestoreRaidPayOnArrival\s*\(\s*restored\.RaidPay\s*\)\s*;\s*$") &&
+              checkpoint > arrivedSouls,
+              "story crypt arrival restores the saved raid wage state before its checkpoint");
         var deviceSource = System.IO.File.ReadAllText("Assets/Scripts/Crypt/BindingDevice.cs");
         Check(deviceSource.Contains("if (!SaveSystem.Arriving)") &&
               deviceSource.Contains("SoulManager.Instance?.PutBack(new SoulManager.Kept(_soul, _quality));"),
@@ -686,11 +765,19 @@ internal static class Program
               "same-scene and valid hosted raid destination still follow original restore paths");
         Check(returnToBody.Contains("save.Scene == CryptMap.SceneName && save.OpensCryptSandbox != CryptMap.Opened"),
               "loading a different crypt story stage rebuilds the scene and restores the saved sandbox state");
-        int cryptSquadGuard = returnToBody.IndexOf("CryptSquadChanged(save)");
-        Check(cryptSquadGuard >= 0 && cryptSquadGuard < sceneGuard &&
-              returnToBody.Contains("CryptSquadChanged(SaveGame save) => save.OpensCryptSandbox") &&
-              returnToBody.Contains("warrior.gameObject.activeInHierarchy"),
+        int cryptSquadGuard = returnToBody.IndexOf("CryptSquadChanged(save)", StringComparison.Ordinal);
+        Check(cryptSquadGuard >= 0 && cryptSquadGuard < sceneGuard,
               "quickload checks the saved crypt squad before choosing whether to rebuild the scene");
+        // The sandbox and a confirmed story escape can both restore an exact
+        // squad, including a deliberate empty one. Unknown legacy story slots
+        // keep their prior fallback. EscapeHandoffChecks executes the rule.
+        var squadReload = System.Text.RegularExpressions.Regex.Match(returnToBody,
+            @"private\s+static\s+bool\s+CryptSquadChanged\s*\(\s*SaveGame\s+save\s*\)\s*=>\s*(?<condition>[^;]+);");
+        var reloadCondition = System.Text.RegularExpressions.Regex.Replace(squadReload.Groups["condition"].Value, @"\s+", "");
+        Check(squadReload.Success &&
+              reloadCondition == "(save.OpensCryptSandbox||(save.Scene==CryptMap.SceneName&&save.PrologueEscapeRecorded))" +
+                                 "&&!CryptSquadMatches(save,LivingSquadIn(SceneManager.GetActiveScene()))",
+              "crypt rebuild requires a roster mismatch in the sandbox or a confirmed story escape, not an unknown old slot");
         Check(saveSource.Contains("w.Id == m.WarriorId") &&
               saveSource.Contains("restoreCryptCondition && !member.IsAway") &&
               saveSource.Contains("warrior.RestoreExpeditionCondition(member);"),

@@ -15,6 +15,7 @@
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.AI;
+using UnityEngine.EventSystems;
 using UnityEngine.SceneManagement;
 using UnityEngine.UI;
 using Sinbinder.Core;
@@ -71,7 +72,7 @@ namespace Sinbinder.UI
         }
 
         private Canvas _canvas;
-        private RectTransform _sheet, _dots;
+        private RectTransform _tab, _window, _sheet, _dots;
         private RawImage _ground;
         private Text _title;
         private Texture2D _raster;
@@ -111,6 +112,7 @@ namespace Sinbinder.UI
 
             // Ярлык места — за него карта и выдвигается.
             var tab = Rect("Название места", transform, new Vector2(28f, -22f), new Vector2(Side, 44f));
+            _tab = tab;
             var tabImage = tab.gameObject.AddComponent<Image>();
             UiStyle.Dress(tabImage, UiStyle.PlateWeight.Strip);
             var button = tab.gameObject.AddComponent<Button>();
@@ -122,6 +124,7 @@ namespace Sinbinder.UI
 
             // Окно под ярлыком: всё, что выше его верха, обрезано — лист «выезжает из-под» названия.
             var window = Rect("Окно карты", transform, new Vector2(28f, -70f), new Vector2(Side, Side));
+            _window = window;
             window.gameObject.AddComponent<RectMask2D>();
 
             _sheet = Rect("Лист", window, Vector2.zero, new Vector2(Side, Side));
@@ -131,7 +134,10 @@ namespace Sinbinder.UI
 
             var groundRt = Rect("Земля", _sheet, new Vector2(Inset, -Inset), new Vector2(Side - Inset * 2f, Side - Inset * 2f));
             _ground = groundRt.gameObject.AddComponent<RawImage>();
-            _ground.raycastTarget = false;
+            _ground.raycastTarget = true;
+            var mapInput = groundRt.gameObject.AddComponent<EventTrigger>();
+            BindPan(mapInput, EventTriggerType.PointerDown);
+            BindPan(mapInput, EventTriggerType.Drag);
             _raster = new Texture2D(RasterPx, RasterPx, TextureFormat.RGBA32, false)
             { filterMode = FilterMode.Bilinear, wrapMode = TextureWrapMode.Clamp, name = "Мини-карта · земля" };
             _pixels = new Color32[RasterPx * RasterPx];
@@ -184,6 +190,47 @@ namespace Sinbinder.UI
             _ground.uvRect = new Rect(u, v, Span / RasterSpan, Span / RasterSpan);
 
             Draw(hero, at);
+        }
+
+        public static bool Covers(Vector2 screen)
+        {
+            var map = _instance;
+            if (map == null || map._canvas == null || !map._canvas.enabled || Hidden()) return false;
+            // Название видно даже при закрытой карте. У листа учитываем обрезку,
+            // включая видимую рамку: она не должна отдавать приказ в мир.
+            if (map._tab != null && RectTransformUtility.RectangleContainsScreenPoint(map._tab, screen))
+                return true;
+            return map._slide > 0f && map._window != null && map._sheet != null
+                   && RectTransformUtility.RectangleContainsScreenPoint(map._window, screen)
+                   && RectTransformUtility.RectangleContainsScreenPoint(map._sheet, screen);
+        }
+
+        private void BindPan(EventTrigger input, EventTriggerType type)
+        {
+            var entry = new EventTrigger.Entry { eventID = type };
+            entry.callback.AddListener(data =>
+            {
+                if (data is PointerEventData pointer) PanTo(pointer);
+            });
+            input.triggers.Add(entry);
+        }
+
+        private void PanTo(PointerEventData pointer)
+        {
+            if (pointer.button != PointerEventData.InputButton.Left || !_canvas.enabled ||
+                !_rasterValid || !Covers(pointer.position) || !SinbinderPlayer.Exists) return;
+
+            var screen = _ground.rectTransform;
+            if (!RectTransformUtility.ScreenPointToLocalPointInRectangle(
+                    screen, pointer.position, pointer.pressEventCamera, out var local) ||
+                !screen.rect.Contains(local)) return;
+
+            var uv = Rect.PointToNormalized(screen.rect, local);
+            var centre = SinbinderPlayer.Instance.transform.position;
+            var target = centre + new Vector3((uv.x - 0.5f) * Span, 0f, (uv.y - 0.5f) * Span);
+            var cam = Camera.main;
+            if (cam != null && cam.TryGetComponent<RTS_Camera>(out var view))
+                view.PanFromMiniMap(target);
         }
 
         private static float Smooth(float t) => t * t * (3f - 2f * t);

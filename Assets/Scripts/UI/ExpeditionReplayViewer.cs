@@ -15,6 +15,25 @@ namespace Sinbinder.UI
         private static int _closedFrame = -1;
         public static bool IsOpen => _open != null;
         public static bool OwnsEscape => IsOpen || Time.frameCount == _closedFrame;
+        private static bool _waitingForMapMouseUp;
+        private static int _mapMouseUpFrame = -1;
+
+        // uGUI can remember a press underneath the IMGUI overlay and turn
+        // its later release into a click. Keep blocking through that release,
+        // without making a second Escape wait for the mouse.
+        public static bool BlocksMapClick
+        {
+            get
+            {
+                if (OwnsEscape) return true;
+                if (_waitingForMapMouseUp && (!Input.GetMouseButton(0) || Input.GetMouseButtonDown(0)))
+                {
+                    _waitingForMapMouseUp = false;
+                    if (Input.GetMouseButtonUp(0)) _mapMouseUpFrame = Time.frameCount;
+                }
+                return _waitingForMapMouseUp || Time.frameCount == _mapMouseUpFrame;
+            }
+        }
 
         public static void Open(ExpeditionReplayData data)
         {
@@ -150,6 +169,7 @@ namespace Sinbinder.UI
         {
             if (_open != this) return;
             _closedFrame = Time.frameCount;
+            _waitingForMapMouseUp = Input.GetMouseButton(0);
             _open = null;
             Destroy(gameObject);
         }

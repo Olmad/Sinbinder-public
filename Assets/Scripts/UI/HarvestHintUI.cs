@@ -38,9 +38,8 @@ namespace Sinbinder.UI
         /// в мастерскую склепа, которой в демо нет. Жатва же кладёт душу
         /// прямо в пустую банку (<see cref="SoulHarvester"/>) — это и сказано.
         /// </summary>
-        public static readonly string Line =
-            Loc.N("Подойдите и нажмите E, чтобы забрать душу в банку. Чем дольше "
-          + "она гаснет, тем меньше от неё останется.");
+        public static string Line => Loc.F("Подойдите и нажмите {0}, чтобы забрать душу в банку. Чем дольше "
+            + "она гаснет, тем меньше от неё останется.", Controls.Name(Act.Harvest));
 
         [Tooltip("Сколько держать подсказку на экране.")]
         [SerializeField] private float _holdSeconds = 8f;
@@ -58,6 +57,23 @@ namespace Sinbinder.UI
         /// «если есть конкретное место — показывать стрелкой как выход из лагеря»).
         /// </summary>
         private PlaceMarker _marker;
+
+        void OnEnable()
+        {
+            Controls.Changed += RefreshLine;
+            Loc.Changed += RefreshLine;
+        }
+
+        void OnDisable()
+        {
+            Controls.Changed -= RefreshLine;
+            Loc.Changed -= RefreshLine;
+        }
+
+        private void RefreshLine()
+        {
+            if (_hideAt > 0f && _text != null) _text.text = Line;
+        }
 
         void Start()
         {
@@ -101,8 +117,8 @@ namespace Sinbinder.UI
             Shown = true;
             _hideAt = Time.unscaledTime + _holdSeconds;
 
-            // Строка — в миг показа: язык могли сменить в меню после начала сцены.
-            if (_text != null) _text.text = Loc.T(Line);
+            // Читаем язык и назначение при показе; открытая подсказка также следит за их сменой.
+            RefreshLine();
             if (_panel != null) _panel.SetActive(true);
 
             if (_marker == null)
