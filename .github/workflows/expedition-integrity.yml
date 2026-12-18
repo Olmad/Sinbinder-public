@@ -52,6 +52,12 @@ on:
       - "Assets/Scripts/Gameplay/ExpeditionJourneyTiming.cs"
       - "Assets/Scripts/Crypt/MissionCatalog.cs"
       - "Tools/expeditions/**"
+      - "Tools/gear/**"
+      - "Tools/crypt-upgrades/**"
+      - "Tools/play/build-game.ps1"
+      - "Assets/Scripts/Gameplay/SquadGear.cs"
+      - "Assets/Scripts/Inventory/PlayerInventory.cs"
+      - "Assets/Scripts/Crypt/CryptUpgrades.cs"
       - ".github/workflows/expedition-integrity.yml"
   pull_request:
     paths:
@@ -95,6 +101,12 @@ on:
       - "Assets/Scripts/Gameplay/ExpeditionJourneyTiming.cs"
       - "Assets/Scripts/Crypt/MissionCatalog.cs"
       - "Tools/expeditions/**"
+      - "Tools/gear/**"
+      - "Tools/crypt-upgrades/**"
+      - "Tools/play/build-game.ps1"
+      - "Assets/Scripts/Gameplay/SquadGear.cs"
+      - "Assets/Scripts/Inventory/PlayerInventory.cs"
+      - "Assets/Scripts/Crypt/CryptUpgrades.cs"
       - ".github/workflows/expedition-integrity.yml"
 permissions:
   contents: read
@@ -123,8 +135,7 @@ jobs:
         run: |
           dotnet run --project Tools/gear/ArmyCustodyChecks.csproj -c Release
           dotnet run --project Tools/crypt-upgrades/UpgradeChecks.csproj -c Release
-          python3 Tools/expeditions/check_map_wiring.py
-          python3 -m unittest Tools.logic.test_first_playtest_contract Tools.logic.test_text_causality_regressions
+          python3 -m unittest discover -s Tools/logic -p "test_*.py"
       - run: python3 Tools/expeditions/check_map_wiring.py
       - run: python3 Tools/expeditions/check_wiring.py
       - name: Compile syntax gate for all Unity gameplay code

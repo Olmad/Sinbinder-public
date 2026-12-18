@@ -75,6 +75,9 @@ assert "_state.CaravanPassed=true;" in p and "_state.CaravanAssaulted=true;" in 
 assert "expedition.OpenCaravanChoice" in p
 assert "(_state.CargoTaken && !_state.CaravanPassed)" in p
 assert "if(_state.CaravanPassed)" in p
+assert "if (!expedition.CaravanObjectiveGone && Dist(" in p
+assert "CaravanObjectiveGone ? Loc.T(\"Следуйте к бирюзовому огню" in p
+assert "После победы исследуйте отмеченную цель." in p
 assert "PersonalExpedition.Enter(_chosen" in ui
 assert "viewport.gameObject.AddComponent<RectMask2D>()" in ui
 assert "_missionScroll = viewport.gameObject.AddComponent<ScrollRect>()" in ui
