@@ -26,7 +26,7 @@ namespace Sinbinder.Gameplay
         private static readonly BanditOutfit[] Gang =
         {
             new(Loc.N("Коршун"), .54f, (46, 75, 73), "Sword",
-                "BanditHarness", "BanditSash", "BanditCap", "Cloak", "PauldronLeft"),
+                "BanditHarness", "BanditSash", "BanditCap", "Cloak", "ChiefPelt"),
             new(Loc.N("Клык"), .56f, (132, 77, 47), "Axe",
                 "BanditHarness", "BanditSash", "BanditKerchief", "PauldronRight"),
             new(Loc.N("Сыч"), .47f, (71, 73, 55), "Dagger", "Hood", "ForestCowl"),

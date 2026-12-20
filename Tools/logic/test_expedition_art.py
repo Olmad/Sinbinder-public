@@ -53,16 +53,18 @@ class ExpeditionArt(unittest.TestCase):
         outfits = (gameplay / "DemoOutfit.cs").read_text(encoding="utf-8")
         bandits = (gameplay / "BanditOutfit.cs").read_text(encoding="utf-8")
         bones = {}
-        for script in ("demo_outfits.py", "road_outfits.py"):
+        for script in ("demo_outfits.py", "road_outfits.py", "company_outfits.py"):
             generator = (ASSETS.parent / "Tools/art" / script).read_text(encoding="utf-8")
             bones.update(re.findall(r'Item\("(\w+)","(\w+)"', generator))
-        self.assertEqual(len(bones), 18)
+        self.assertEqual(len(bones), 38)
         guids = set()
         for item, bone in bones.items():
             with self.subTest(item=item):
                 self.assertEqual(slots[item], bone)
                 shell = "Skeleton" if item.startswith("Chapel") else "Living"
-                if item == "ForestCowl":
+                if item.startswith("Stone"):
+                    shell = "Golem"
+                if item in ("ForestCowl", "ChiefPelt"):
                     self.assertIn(f'"{item}"', bandits)
                 else:
                     self.assertRegex(outfits, rf'new\(ShellType\.{shell},[^;]*"{item}"')
@@ -72,6 +74,23 @@ class ExpeditionArt(unittest.TestCase):
                 self.assertIn("importAnimation: 0", metadata(model))
                 self.assertNotIn(guid(model), guids)
                 guids.add(guid(model))
+
+    def test_company_spawn_sites(self):
+        gameplay = ASSETS / "Scripts/Gameplay"
+        village = (gameplay / "Residents.cs").read_text(encoding="utf-8")
+        porches = village.split('if (_kind == "village" && i < 2)', 1)[1].split('Place(root, "Woodpile"', 1)[0]
+        for role in ("Weaver", "Innkeeper", "Smith"):
+            self.assertEqual(porches.count(f"DemoOutfit.{role}"), 1)
+        self.assertNotIn("_folk", porches)
+        self.assertNotIn("AddComponent", porches)
+        book = (gameplay / "ExpeditionBook.cs").read_text(encoding="utf-8")
+        self.assertRegex(book, r'Id = "quarry",[^}]*Guards = 2, GuardShell = ShellType.Golem')
+        waves = (gameplay / "HunterWaves.cs").read_text(encoding="utf-8")
+        self.assertIn("HuntMember.ForPost(eventId, shell, slot)", waves)
+        self.assertIn("HuntMember.ForWave(great, front, fronts.Count, i)", waves)
+        self.assertIn("outfit: warrior.HuntOutfit", waves)
+        look = (gameplay / "WarriorLook.cs").read_text(encoding="utf-8")
+        self.assertLess(look.index("outfit = dressAs.HuntOutfit"), look.index("outfit.Shell != shell"))
 
     def test_driver_is_ambient_and_leaves_on_both_outcomes(self):
         expedition = (ASSETS / "Scripts/Gameplay/PersonalExpedition.cs").read_text(encoding="utf-8")

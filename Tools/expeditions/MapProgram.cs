@@ -53,6 +53,45 @@ static class Program
         Check(DemoOutfit.Driver.Civilian && DemoOutfit.Villager.Civilian &&
               !new[] { captain, guard, patrol, dead, hunter }.Any(o => o.Civilian), "civilian appearances");
 
+        Check(gang[0].Pieces.Contains("ChiefPelt") && gang.Skip(1).All(b => !b.Pieces.Contains("ChiefPelt")),
+              "only the first camp post is the chief");
+        var trades = new[] { DemoOutfit.Weaver, DemoOutfit.Innkeeper, DemoOutfit.Smith };
+        Check(trades.All(o => o.Civilian && o.DefaultWeapon == null && o.Shell == ShellType.Living),
+              "village craftspeople have no combat equipment");
+        Check(trades[0].Pieces.Contains("WillowBasket") && trades[1].Pieces.Contains("Tankard") &&
+              trades[2].Pieces.Contains("ForgeHammer"), "work tools distinguish villagers");
+
+        var stone = HuntMember.ForPost("quarry", ShellType.Golem, 0);
+        Check(stone.Outfit == DemoOutfit.StoneHunter && stone.Outfit.Shell == ShellType.Golem &&
+              stone.Outfit.DefaultWeapon == null && !stone.Outfit.Civilian, "stone hunter keeps his own body");
+        Check(HuntMember.ForPost("quarry", ShellType.Golem, 1) == null &&
+              HuntMember.ForPost("quarry", ShellType.Living, 0) == null &&
+              HuntMember.ForPost("bandits", ShellType.Golem, 0) == null, "other guards unchanged");
+        Check(HuntMember.ForWave(true, 0, 0, 0) == null && HuntMember.ForWave(true, 1, 1, 0) == null &&
+              HuntMember.ForWave(true, 0, 1, -1) == null, "no imaginary fronts or posts");
+        var named = new[] { DemoOutfit.Son, DemoOutfit.Granddaughter, DemoOutfit.HalfElf };
+        Check(named.Select(o => o.DefaultWeapon).SequenceEqual(new[] { "Sword", "Dagger", "Axe" }),
+              "individual weapons for named hunters");
+        foreach (int fronts in new[] { 1, 2, 3, 4, 8 })
+        {
+            foreach (bool great in new[] { false, true })
+            {
+                var formation = (from slot in Enumerable.Range(0, great ? 9 : 3)
+                                 from front in Enumerable.Range(0, fronts)
+                                 let member = HuntMember.ForWave(great, front, fronts, slot)
+                                 where member != null select member).ToArray();
+                Check(formation.All(m => m.Outfit.Shell == ShellType.Living && !m.Outfit.Civilian),
+                      "no body or disposition changes");
+                Check(formation.Take(fronts).All(m => m.Name == null && m.Outfit == DemoOutfit.Standard) &&
+                      formation.Length == fronts + (great ? 3 : 0), "one standard per active crypt");
+                if (!great) continue;
+                Check(formation.Skip(fronts).Select(m => m.Outfit).SequenceEqual(named),
+                      "each named hunter appears once across all active crypts");
+                Check(formation.Skip(fronts).Append(stone).Select(m => m.Name)
+                      .Where(s => !string.IsNullOrEmpty(s)).Distinct().Count() == 4, "four distinct names");
+            }
+        }
+
         var first = ExpeditionMapPlan.ForName("Соляной обоз");
         var second = ExpeditionMapPlan.ForName("Придорожная часовня");
         Check(first != null && second != null, "two real supported maps");

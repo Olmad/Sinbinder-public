@@ -99,6 +99,17 @@ namespace Sinbinder.Gameplay
                     // Поленница — у правого бока, плетень — уголком от левого.
                     var right = face * Vector3.right;
                     var back = face * Vector3.back;
+                    // Вход посередине оставляем свободным. Даже в маленькой деревне две избы.
+                    if (_kind == "village" && i < 2)
+                    {
+                        var porch = at - back * 3.2f;
+                        if (i == 0)
+                        {
+                            Civilian(root, "VillageWeaver", porch - right * 2.15f, face, DemoOutfit.Weaver, 1.64f);
+                            Civilian(root, "VillageInnkeeper", porch + right * 1.65f, face, DemoOutfit.Innkeeper, 1.62f);
+                        }
+                        else Civilian(root, "VillageSmith", porch + right * 2f, face, DemoOutfit.Smith, 1.76f);
+                    }
                     Place(root, "Woodpile", at + right * 3.6f + back * 0.6f, face * Quaternion.Euler(0f, 90f, 0f), new Vector3(2.2f, 1.4f, 1f));
                     Place(root, "Wattle", at - right * 3.8f + back * 1.2f, face * Quaternion.Euler(0f, 90f, 0f), new Vector3(2f, 1.1f, 0.2f));
                     Place(root, "Wattle", at - right * 2.8f + back * 2.3f, face, new Vector3(2f, 1.1f, 0.2f));
@@ -176,15 +187,20 @@ namespace Sinbinder.Gameplay
         private static void AtWell(GameObject root, Vector3 well, Quaternion facing)
         {
             // У сруба со стороны ведра. По оси X стоит опора журавля.
-            var at = well + facing * Vector3.forward * 1.05f;
+            Civilian(root, "VillageLocal", well + facing * Vector3.forward * 1.05f,
+                     facing * Quaternion.Euler(0f, 166f, 0f), DemoOutfit.Villager, 1.59f);
+        }
+
+        private static void Civilian(GameObject root, string id, Vector3 at, Quaternion facing,
+                                     DemoOutfit outfit, float height)
+        {
             if (Lords.Active && MapLoader.Current != null)
                 at.y = MapTerrain.HeightAt(MapLoader.Current, at.x, at.z);
             if (NavMesh.SamplePosition(at, out var hit, 1f, NavMesh.AllAreas)) at.y = hit.position.y;
-            var owner = new GameObject("VillageLocal");
+            var owner = new GameObject(id);
             owner.transform.SetParent(root.transform, false);
-            owner.transform.SetPositionAndRotation(at, facing * Quaternion.Euler(0f, 166f, 0f));
-            var outfit = DemoOutfit.Villager;
-            if (WarriorLook.Build(owner, outfit.Shell, 1.59f, outfit.Girth, 0f, outfit: outfit) == null)
+            owner.transform.SetPositionAndRotation(at, facing);
+            if (WarriorLook.Build(owner, outfit.Shell, height, outfit.Girth, 0f, outfit: outfit) == null)
                 Destroy(owner);
         }
 

@@ -60,6 +60,7 @@ namespace Sinbinder.Gameplay
         {
             if (owner == null) return null;
 
+            if (outfit == null && dressAs != null) outfit = dressAs.HuntOutfit;
             if (outfit != null && outfit.Shell != shell) outfit = null;
             var prefab = Resources.Load<GameObject>(Folder + shell);
 

@@ -55,6 +55,26 @@ namespace Sinbinder.Gameplay
             { "TrailHat", "Head" },
             { "TrailPack", "Chest" },
             { "ForestCowl", "Chest" },
+            { "RushHat", "Head" },
+            { "WillowBasket", "Chest" },
+            { "InnCap", "Head" },
+            { "InnTowel", "Hips" },
+            { "InnApron", "Chest" },
+            { "Tankard", "RightHand" },
+            { "ForgeBeard", "Head" },
+            { "ForgeBelt", "Hips" },
+            { "ForgeApron", "Chest" },
+            { "ForgeHammer", "RightHand" },
+            { "ChiefPelt", "Chest" },
+            { "HighBanner", "Chest" },
+            { "HeirHelm", "Head" },
+            { "HeirPlate", "Chest" },
+            { "HuntBraid", "Head" },
+            { "HuntCape", "Chest" },
+            { "RuneBeard", "Head" },
+            { "RuneMail", "Chest" },
+            { "StoneSeal", "Spine" },
+            { "StoneDiadem", "Head" },
             { "SaltHelm", "Head" },
             { "SaltMantle", "Chest" },
             { "VillageKerchief", "Head" },
@@ -614,10 +634,11 @@ namespace Sinbinder.Gameplay
                 // Мирным не выдаём оружие. Скелету оставляем оберег, сколы
                 // и снаряжение обычной оболочки ниже.
                 if (outfit.Civilian) yield break;
+                if (outfit.Shell == ShellType.Golem) yield break;
                 if (outfit.Shell == ShellType.Living && warrior != null)
                 {
                     string weapon = WeaponOf(warrior.Worn(Inventory.GearSlot.Weapon)?.Name)
-                        ?? (outfit == DemoOutfit.Pursuer ? "Axe" : "Sword");
+                        ?? outfit.DefaultWeapon;
                     foreach (var part in Carried(weapon)) yield return part;
                     yield break;
                 }

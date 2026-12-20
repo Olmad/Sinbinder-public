@@ -91,9 +91,12 @@ namespace Sinbinder.Gameplay
             if (_setup == null) _setup = FindFirstObjectByType<AOS.AOSSceneSetup>();
 
             int sent = 0;
+            var fronts = new List<int>();
             for (int side = 0; side < match.Crypts.Count; side++)
+                if (!match.Out(side) && match.Crypts[side] != null) fronts.Add(side);
+            for (int front = 0; front < fronts.Count; front++)
             {
-                if (match.Out(side) || match.Crypts[side] == null) continue;
+                int side = fronts[front];
                 var crypt = match.Crypts[side];
                 var trail = _trails[0];
                 foreach (var t in _trails)
@@ -108,7 +111,8 @@ namespace Sinbinder.Gameplay
                 for (int i = 0; i < count; i++)
                 {
                     var warrior = Hunter(trail + across * ((i % 12 - (Mathf.Min(count, 12) - 1) * 0.5f) * 1.6f)
-                                                - (gate - trail).normalized * (i / 12) * 1.8f, gate, side);
+                                                - (gate - trail).normalized * (i / 12) * 1.8f, gate, side,
+                                         member: HuntMember.ForWave(great, front, fronts.Count, i));
                     if (warrior == null) continue;
                     sent++;
                     spawned?.Add(warrior);
@@ -131,7 +135,8 @@ namespace Sinbinder.Gameplay
             Wave = Mathf.Max(1, Wave);
             try
             {
-                return Hunter(at, post, -1, shell, BanditOutfit.ForPost(eventId, shell, slot));
+                return Hunter(at, post, -1, shell, BanditOutfit.ForPost(eventId, shell, slot),
+                              HuntMember.ForPost(eventId, shell, slot));
             }
             finally { Wave = keep; }
         }
@@ -140,11 +145,11 @@ namespace Sinbinder.Gameplay
         public void Delay(float seconds) => Next += Mathf.Max(0f, seconds);
 
         private Warrior Hunter(Vector3 at, Vector3 gate, int side, ShellType shell = ShellType.Living,
-                               BanditOutfit bandit = null)
+                               BanditOutfit bandit = null, HuntMember member = null)
         {
             if (UnityEngine.AI.NavMesh.SamplePosition(at, out var hit, 6f, UnityEngine.AI.NavMesh.AllAreas)) at = hit.position;
             int n = _born++;
-            string name = bandit?.Name ?? HunterSquadSpawner.HunterName(n);
+            string name = bandit?.Name ?? member?.Name ?? HunterSquadSpawner.HunterName(n);
             var go = new GameObject(name);
             // На карте с совпадающими тропой и целью LookRotation(0) даёт ошибку.
             var towards = gate - at;
@@ -163,7 +168,9 @@ namespace Sinbinder.Gameplay
                 guard.Post = gate;
                 guard.Bandit = bandit;
             }
-            WarriorLook.Build(go, shell, 1.7f + n % 5 * 0.03f, bandit?.Girth ?? 1f, 1.05f);
+            warrior.HuntOutfit = member?.Outfit;
+            WarriorLook.Build(go, shell, member?.Height ?? 1.7f + n % 5 * 0.03f,
+                              bandit?.Girth ?? member?.Outfit.Girth ?? 1f, 1.05f, outfit: warrior.HuntOutfit);
 
             // Каждая волна крепче прежней: запас тела — на четверть больше за волну.
             var body = go.GetComponent<Damageable>();
