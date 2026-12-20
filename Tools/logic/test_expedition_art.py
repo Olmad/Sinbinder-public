@@ -88,7 +88,7 @@ class ExpeditionArt(unittest.TestCase):
         waves = (gameplay / "HunterWaves.cs").read_text(encoding="utf-8")
         self.assertIn("HuntMember.ForPost(eventId, shell, slot)", waves)
         self.assertIn("HuntMember.ForWave(great, front, fronts.Count, i)", waves)
-        self.assertIn("gender: member?.Female == true ? Gender.Female : Gender.Male", waves)
+        self.assertIn("gender: member?.Sex ?? Gender.Male", waves)
         self.assertIn("outfit: warrior.HuntOutfit", waves)
         look = (gameplay / "WarriorLook.cs").read_text(encoding="utf-8")
         self.assertLess(look.index("outfit = dressAs.HuntOutfit"), look.index("outfit.Shell != shell"))

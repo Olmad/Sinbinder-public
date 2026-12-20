@@ -7,7 +7,14 @@ using Sinbinder.Core;
 namespace Sinbinder.Core
 {
     // Same identity marker as Loc.N. The offline checks do not load a language.
-    static class Loc { public static string N(string text) => text; }
+    static class Loc
+    {
+        public static string Language => "ru";
+        public static bool IsSource => true;
+        public static string N(string text) => text;
+        public static string Name(string name) => name;
+        public static string F(string text, int n) => string.Format(text, n);
+    }
 }
 
 static class Program
@@ -87,8 +94,11 @@ static class Program
                 if (!great) continue;
                 Check(formation.Skip(fronts).Select(m => m.Outfit).SequenceEqual(named),
                       "each named hunter appears once across all active crypts");
-                Check(formation.Append(stone).Where(m => m.Female).Select(m => m.Outfit)
+                Check(formation.Append(stone).Where(m => m.Sex == Gender.Female).Select(m => m.Outfit)
                       .SequenceEqual(new[] { DemoOutfit.Granddaughter }), "the granddaughter uses feminine grammar");
+                var granddaughter = formation.Single(m => m.Outfit == DemoOutfit.Granddaughter);
+                Check(Grammar.Pick(granddaughter.Sex, "ушёл", "ушла") == "ушла" &&
+                      Grammar.Dative(granddaughter.Name, granddaughter.Sex) == "Адели", "journal agreement");
                 Check(formation.Skip(fronts).Append(stone).Select(m => m.Name)
                       .Where(s => !string.IsNullOrEmpty(s)).Distinct().Count() == 4, "four distinct names");
             }

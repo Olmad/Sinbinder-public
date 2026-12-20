@@ -68,37 +68,30 @@ namespace Sinbinder.Gameplay
         public readonly string Name;
         public readonly DemoOutfit Outfit;
         public readonly float Height;
-        public readonly bool Female;
+        public readonly Gender Sex;
 
-        private HuntMember(string name, DemoOutfit outfit, float height, bool female = false)
+        internal HuntMember(string name, DemoOutfit outfit, float height, Gender sex = Gender.Male)
         {
             Name = name;
             Outfit = outfit;
             Height = height;
-            Female = female;
+            Sex = sex;
         }
 
         private static readonly HuntMember Standard = new(null, DemoOutfit.Standard, 1.72f);
-        private static readonly HuntMember Stone = new(Loc.N("Кремень Ордена"), DemoOutfit.StoneHunter, 1.82f);
-        private static readonly HuntMember[] Hunters =
-        {
-            new(Loc.N("Райнер"), DemoOutfit.Son, 1.80f),
-            new(Loc.N("Адель"), DemoOutfit.Granddaughter, 1.69f, female: true),
-            new(Loc.N("Рунар"), DemoOutfit.HalfElf, 1.50f),
-        };
 
         // Голем уже служит Ордену в каменоломне. Оставляем ему его каменное тело.
         public static HuntMember ForPost(string eventId, ShellType shell, int slot)
-            => eventId == "quarry" && shell == ShellType.Golem && slot == 0 ? Stone : null;
+            => eventId == "quarry" && shell == ShellType.Golem && slot == 0 ? HuntRoster.Stone : null;
 
         // Каждому отряду — знамя, именных делим по одному между действующими склепами.
         public static HuntMember ForWave(bool great, int front, int fronts, int slot)
         {
             if (front < 0 || front >= fronts || slot < 0) return null;
             if (slot == 0) return Standard;
-            if (!great || slot > Hunters.Length) return null;
+            if (!great || slot > HuntRoster.Hunters.Count) return null;
             int index = (slot - 1) * fronts + front;
-            return index < Hunters.Length ? Hunters[index] : null;
+            return index < HuntRoster.Hunters.Count ? HuntRoster.Hunters[index] : null;
         }
     }
 }

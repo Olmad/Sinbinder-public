@@ -158,7 +158,7 @@ namespace Sinbinder.Gameplay
 
             var warrior = go.AddComponent<Warrior>();
             var soul = new SoulData(name, (SinType)(n % 7), MoralType.Pious, 1 + Wave / 2, 40f + Wave * 8f,
-                                    gender: member?.Female == true ? Gender.Female : Gender.Male);
+                                    gender: member?.Sex ?? Gender.Male);
             warrior.Initialize(soul, shell, _relations, n % 6 == 0, Team.Enemy);
             var data = ShellLibrary.Get(shell);
             WarriorRig.Attach(go, data != null ? data.movementSpeed : 3.5f);
