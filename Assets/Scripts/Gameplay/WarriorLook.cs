@@ -56,10 +56,11 @@ namespace Sinbinder.Gameplay
         /// </summary>
         public static Transform Build(GameObject owner, ShellType shell,
                                       float height, float girth, float lift,
-                                      Warrior dressAs = null)
+                                      Warrior dressAs = null, DemoOutfit outfit = null)
         {
             if (owner == null) return null;
 
+            if (outfit != null && outfit.Shell != shell) outfit = null;
             var prefab = Resources.Load<GameObject>(Folder + shell);
 
             if (prefab != null)
@@ -97,7 +98,7 @@ namespace Sinbinder.Gameplay
                 // Грех горит в воине: цвет берётся из его же души.
                 // Вешаем здесь, а не в спавнере, потому что гореть
                 // должно на модели — там и материал, и голова.
-                model.AddComponent<SinEyes>();
+                if (outfit != DemoOutfit.Villager) model.AddComponent<SinEyes>();
 
                 // И одеваем: капюшон, колчан, наплечник, плащ из вороньих
                 // перьев — по тому, кем воин является (22-LOOK.md).
@@ -105,12 +106,13 @@ namespace Sinbinder.Gameplay
                 // в трёх из них — значит однажды забыть в четвёртом.
                 // dressAs — поднятый из свежего тела носит одежду того,
                 // кем был (Raising.Rise, corpse): одежда — по нему, не по оболочке.
-                Wardrobe.Dress(model, dressAs != null ? dressAs : owner.GetComponent<Warrior>());
+                Wardrobe.Dress(model, dressAs != null ? dressAs : owner.GetComponent<Warrior>(), outfit);
 
                 return model.transform;
             }
 
             Missing(shell);
+            if (outfit == DemoOutfit.Villager) return null;
 
             var body = GameObject.CreatePrimitive(PrimitiveType.Cube);
             body.name = "Тело";

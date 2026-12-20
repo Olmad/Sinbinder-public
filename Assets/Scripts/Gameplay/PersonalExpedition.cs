@@ -475,10 +475,6 @@ namespace Sinbinder.Gameplay
             {
                 Vector3 at=ExpeditionMapBuilder.Point(_plan,(i%2==0?-1f:1f)*(5f+i*2f),
                     _plan.GoalZ-13f-(i/2)*5f);
-                // Старший нетронутого обоза встречает на дороге перед повозками: по общей сетке
-                // он стоял за ближней повозкой, и подходивший видел над ней одну голову (27.11).
-                if(i==0 && _plan.Kind==ExpeditionMapKind.SaltRoad && !_state.CaravanAssaulted && !_state.CaravanPassed)
-                    at=ExpeditionMapBuilder.Point(_plan,-1.5f,_plan.GoalZ-25f);
                 var was=i<known.Count ? known[i] : null;
                 // Охотник пришёл издалека и живым (п.2): место не делает его покойником, а обоз,
                 // который ещё не тронули, не делает мирным — он пришёл за Греховодом.
@@ -506,10 +502,16 @@ namespace Sinbinder.Gameplay
                 // Прежняя личность — прежний номер: память AOS наших о нём снова находит адресата.
                 w.Initialize(soul,shell,relations,false,disposition,
                     was!=null && !string.IsNullOrEmpty(was.Id) ? was.Id : null);
-                WarriorRig.Attach(go);
-                WarriorLook.Build(go,shell,1.65f,1f,1f);
-                sceneSetup?.SetupWarrior(go);
                 _guards.Add(w);
+                // Первый выживший может быть враждебным охотником. И одежда,
+                // и место на дороге должны достаться тому, кого выберет разговор.
+                bool captain=Captain()==w;
+                if(captain)
+                    go.transform.position=ExpeditionMapBuilder.Point(_plan,-1.5f,_plan.GoalZ-25f);
+                var outfit=captain ? DemoOutfit.Captain : bones ? DemoOutfit.ChapelDead : null;
+                WarriorRig.Attach(go);
+                WarriorLook.Build(go,shell,1.65f,outfit?.Girth ?? 1f,1f,outfit:outfit);
+                sceneSetup?.SetupWarrior(go);
                 var record=was ?? new SavedSurvivor{Name=name,Sin=(int)sin,Undead=bones};
                 record.Undead=bones;
                 record.Trade=(int)rank;

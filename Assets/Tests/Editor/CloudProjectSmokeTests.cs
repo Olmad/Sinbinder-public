@@ -19,20 +19,29 @@ namespace Sinbinder.CloudSmoke
             "Assets/Scenes/Tug/Multiplayer_Test.unity"
         };
 
-        [TestCase("BanditCap", "Head")]
-        [TestCase("BanditKerchief", "Head")]
-        [TestCase("BanditMask", "Head")]
-        [TestCase("BanditHarness", "Chest")]
-        [TestCase("BanditSash", "Hips")]
-        public void BanditGearFitsTheLivingRig(string item, string bone)
+        [TestCase("Living", "BanditCap", "Head")]
+        [TestCase("Living", "BanditKerchief", "Head")]
+        [TestCase("Living", "BanditMask", "Head")]
+        [TestCase("Living", "BanditHarness", "Chest")]
+        [TestCase("Living", "BanditSash", "Hips")]
+        [TestCase("Living", "SaltHelm", "Head")]
+        [TestCase("Living", "SaltMantle", "Chest")]
+        [TestCase("Living", "VillageKerchief", "Head")]
+        [TestCase("Living", "VillageBib", "Chest")]
+        [TestCase("Living", "VillageApron", "Hips")]
+        [TestCase("Skeleton", "ChapelShroud", "Chest")]
+        [TestCase("Skeleton", "ChapelRags", "Hips")]
+        [TestCase("Skeleton", "ChapelLeft", "LeftUpperLeg")]
+        [TestCase("Skeleton", "ChapelRight", "RightUpperLeg")]
+        public void WardrobeItemFitsItsRig(string shell, string item, string bone)
         {
-            var body = Resources.Load<GameObject>("Bodies/Living");
+            var body = Resources.Load<GameObject>("Bodies/" + shell);
             Assert.IsNotNull(body);
             var skin = body.GetComponentInChildren<SkinnedMeshRenderer>();
             Assert.IsNotNull(skin);
-            Assert.AreEqual("LivingMesh", skin.sharedMesh.name);
+            Assert.AreEqual(shell + "Mesh", skin.sharedMesh.name);
             Assert.IsTrue(Array.Exists(skin.bones, b => b != null && b.name == bone));
-            var gear = Resources.Load<GameObject>("Wear/Living/" + item);
+            var gear = Resources.Load<GameObject>("Wear/" + shell + "/" + item);
             Assert.IsNotNull(gear);
             Assert.Zero(gear.GetComponentsInChildren<Collider>(true).Length);
             var mesh = gear.GetComponentInChildren<MeshFilter>().sharedMesh;

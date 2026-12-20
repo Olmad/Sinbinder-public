@@ -104,8 +104,12 @@ namespace Sinbinder.Gameplay
                     Place(root, "Wattle", at - right * 2.8f + back * 2.3f, face, new Vector3(2f, 1.1f, 0.2f));
                 }
                 if (_kind == "village")
-                    Place(root, "Well", centre + new Vector3(Mathf.Cos(a0 * Mathf.Deg2Rad), 0f, Mathf.Sin(a0 * Mathf.Deg2Rad)) * 2.5f,
-                          Quaternion.Euler(0f, a0, 0f), new Vector3(1.4f, 1.4f, 1.4f));
+                {
+                    var facing = Quaternion.Euler(0f, a0, 0f);
+                    var well = Place(root, "Well", centre + new Vector3(Mathf.Cos(a0 * Mathf.Deg2Rad), 0f, Mathf.Sin(a0 * Mathf.Deg2Rad)) * 2.5f,
+                                     facing, new Vector3(1.4f, 1.4f, 1.4f));
+                    if (well != null) AtWell(root, well.transform.position, facing);
+                }
             }
             else
             {
@@ -143,10 +147,10 @@ namespace Sinbinder.Gameplay
         }
 
         /// <summary>Поставить вещь из MapProps; size — коробка препятствия навмеша (ноль — без него).</summary>
-        private void Place(GameObject root, string prop, Vector3 at, Quaternion facing, Vector3 size)
+        private GameObject Place(GameObject root, string prop, Vector3 at, Quaternion facing, Vector3 size)
         {
             var p = MapLoader.Prefab(prop);
-            if (p == null) return;
+            if (p == null) return null;
             if (Lords.Active && MapLoader.Current != null)
                 at.y = MapTerrain.HeightAt(MapLoader.Current,at.x,at.z);
             if (NavMesh.SamplePosition(at, out var hit, 3f, NavMesh.AllAreas)) at.y = hit.position.y;
@@ -165,6 +169,23 @@ namespace Sinbinder.Gameplay
                 obstacle.carveOnlyStationary = true;
             }
             _built++;
+            return go;
+        }
+
+        // Мирная фигура. Не регистрируем как бойца, цель, душу или нового жителя в Folk.
+        private static void AtWell(GameObject root, Vector3 well, Quaternion facing)
+        {
+            // У сруба со стороны ведра. По оси X стоит опора журавля.
+            var at = well + facing * Vector3.forward * 1.05f;
+            if (Lords.Active && MapLoader.Current != null)
+                at.y = MapTerrain.HeightAt(MapLoader.Current, at.x, at.z);
+            if (NavMesh.SamplePosition(at, out var hit, 1f, NavMesh.AllAreas)) at.y = hit.position.y;
+            var owner = new GameObject("VillageLocal");
+            owner.transform.SetParent(root.transform, false);
+            owner.transform.SetPositionAndRotation(at, facing * Quaternion.Euler(0f, 166f, 0f));
+            var outfit = DemoOutfit.Villager;
+            if (WarriorLook.Build(owner, outfit.Shell, 1.59f, outfit.Girth, 0f, outfit: outfit) == null)
+                Destroy(owner);
         }
 
         /// <summary>

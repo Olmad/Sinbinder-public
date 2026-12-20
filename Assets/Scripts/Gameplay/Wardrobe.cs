@@ -46,6 +46,15 @@ namespace Sinbinder.Gameplay
         /// <summary>Какая кость носит этот предмет.</summary>
         private static readonly Dictionary<string, string> Worn = new()
         {
+            { "SaltHelm", "Head" },
+            { "SaltMantle", "Chest" },
+            { "VillageKerchief", "Head" },
+            { "VillageBib", "Chest" },
+            { "VillageApron", "Hips" },
+            { "ChapelShroud", "Chest" },
+            { "ChapelRags", "Hips" },
+            { "ChapelLeft", "LeftUpperLeg" },
+            { "ChapelRight", "RightUpperLeg" },
             { "BanditMask", "Head" },
             { "BanditKerchief", "Head" },
             { "BanditCap", "Head" },
@@ -163,9 +172,9 @@ namespace Sinbinder.Gameplay
         /// после того, как модель встала: раньше костей ещё нет, позже
         /// воин уже показан игроку голым.
         /// </summary>
-        public static void Dress(GameObject model, Warrior warrior)
+        public static void Dress(GameObject model, Warrior warrior, DemoOutfit outfit = null)
         {
-            if (model == null || warrior == null) return;
+            if (model == null || (warrior == null && outfit != DemoOutfit.Villager)) return;
 
             var skin = model.GetComponentInChildren<SkinnedMeshRenderer>();
             if (skin == null || skin.sharedMesh == null) return;
@@ -175,15 +184,17 @@ namespace Sinbinder.Gameplay
             if (bones == null || binds == null || bones.Length != binds.Length) return;
 
             string shell = ShellOf(skin);
-            if (warrior.TryGetComponent<EventGuard>(out var guard) && guard.Bandit != null)
-                DyeCoat(skin, guard.Bandit);
+            if (outfit?.Coat is { } coat)
+                DyeCoat(skin, coat);
+            else if (warrior != null && warrior.TryGetComponent<EventGuard>(out var guard) && guard.Bandit != null)
+                DyeCoat(skin, guard.Bandit.Coat);
 
             GameObject inHand = null, stowed = null;
-            foreach (var item in For(warrior))
+            foreach (var item in For(warrior, outfit))
             {
                 var worn = Put(item, shell, bones, binds, null, skin);
                 if (worn == null) continue;
-                if (item == "Charm" && warrior.Soul != null)
+                if (item == "Charm" && warrior != null && warrior.Soul != null)
                     Tint(worn, "Charm", SinPalette.Of(warrior.Soul.Sin));
                 if (Hands.Contains(item)) inHand = worn;
                 else if (item.EndsWith(StowedSuffix)) stowed = worn;
@@ -196,14 +207,14 @@ namespace Sinbinder.Gameplay
         }
 
         // Красим только сукно куртки. У штанов свой слот Cloth Dark, у глаз — SinEyes.
-        private static void DyeCoat(SkinnedMeshRenderer skin, BanditOutfit outfit)
+        private static void DyeCoat(SkinnedMeshRenderer skin, (byte R, byte G, byte B) coat)
         {
             var slots = skin.sharedMaterials;
             for (int i = 0; i < slots.Length; i++)
             {
                 var mat = slots[i];
                 if (mat == null || (mat.name != "Cloth" && !mat.name.StartsWith("Cloth ("))) continue;
-                var (r, g, b) = outfit.Coat;
+                var (r, g, b) = coat;
                 var block = new MaterialPropertyBlock();
                 skin.GetPropertyBlock(block, i);
                 block.SetColor(mat.HasProperty("_BaseColor") ? "_BaseColor" : "_Color",
@@ -586,8 +597,22 @@ namespace Sinbinder.Gameplay
         /// Что надето на этом воине. Порядок перечисления постоянный:
         /// сперва ремесло, потом знаки положения, потом личное.
         /// </summary>
-        public static IEnumerable<string> For(Warrior warrior)
+        public static IEnumerable<string> For(Warrior warrior, DemoOutfit outfit = null)
         {
+            if (outfit != null)
+            {
+                foreach (var piece in outfit.Pieces) yield return piece;
+                // Жительница у колодца — без оружия и случайной шляпы. Старший
+                // носит открытый шлем вместо капюшона охотника. Скелету оставляем
+                // оберег, сколы и снаряжение обычной оболочки.
+                if (outfit == DemoOutfit.Villager) yield break;
+                if (outfit == DemoOutfit.Captain && warrior != null)
+                {
+                    string weapon = WeaponOf(warrior.Worn(Inventory.GearSlot.Weapon)?.Name) ?? "Sword";
+                    foreach (var part in Carried(weapon)) yield return part;
+                    yield break;
+                }
+            }
             if (warrior == null) yield break;
 
             // Греховод одевается сам (SinbinderPlayer.BuildBody). Через общие
