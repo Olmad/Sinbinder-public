@@ -19,6 +19,27 @@ namespace Sinbinder.CloudSmoke
             "Assets/Scenes/Tug/Multiplayer_Test.unity"
         };
 
+        [TestCase("BanditCap", "Head")]
+        [TestCase("BanditKerchief", "Head")]
+        [TestCase("BanditMask", "Head")]
+        [TestCase("BanditHarness", "Chest")]
+        [TestCase("BanditSash", "Hips")]
+        public void BanditGearFitsTheLivingRig(string item, string bone)
+        {
+            var body = Resources.Load<GameObject>("Bodies/Living");
+            Assert.IsNotNull(body);
+            var skin = body.GetComponentInChildren<SkinnedMeshRenderer>();
+            Assert.IsNotNull(skin);
+            Assert.AreEqual("LivingMesh", skin.sharedMesh.name);
+            Assert.IsTrue(Array.Exists(skin.bones, b => b != null && b.name == bone));
+            var gear = Resources.Load<GameObject>("Wear/Living/" + item);
+            Assert.IsNotNull(gear);
+            Assert.Zero(gear.GetComponentsInChildren<Collider>(true).Length);
+            var mesh = gear.GetComponentInChildren<MeshFilter>().sharedMesh;
+            Assert.Greater(mesh.vertexCount, 0);
+            Assert.AreEqual(mesh.subMeshCount, gear.GetComponentInChildren<MeshRenderer>().sharedMaterials.Length);
+        }
+
         [TestCase("ChapelStele", .66f, 1.70f, .42f)]
         [TestCase("ChapelColumn", .78f, 3.73f, .78f)]
         [TestCase("ChapelAltar", 3.50f, 2f, 2f)]

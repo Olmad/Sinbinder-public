@@ -154,7 +154,9 @@ namespace Sinbinder.Gameplay
             {
                 float a = (i * 360f / _entry.Guards + _j * 37f) * Mathf.Deg2Rad;
                 var at = transform.position + new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a)) * 4f;
-                var w = HunterWaves.Instance != null ? HunterWaves.Instance.Guard(at, transform.position, _entry.GuardShell) : null;
+                var w = HunterWaves.Instance != null
+                    ? HunterWaves.Instance.Guard(at, transform.position, _entry.GuardShell, _entry.Id, i)
+                    : null;
                 if (w != null) _guards.Add(w);
             }
             if (_entry.Camp > 0)

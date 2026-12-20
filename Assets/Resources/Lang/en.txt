@@ -6863,6 +6863,22 @@ msgstr "Family blade"
 msgid "{0} принял удар на себя."
 msgstr "{0} took the blow."
 
+#: Gameplay/BanditOutfit.cs
+msgid "Коршун"
+msgstr "Kite"
+
+#: Gameplay/BanditOutfit.cs
+msgid "Клык"
+msgstr "Fang"
+
+#: Gameplay/BanditOutfit.cs
+msgid "Сыч"
+msgstr "Owl"
+
+#: Gameplay/BanditOutfit.cs
+msgid "Бык"
+msgstr "Bull"
+
 #: Gameplay/BuildSite.cs
 msgid "вышку"
 msgstr "a watchtower"

@@ -121,31 +121,30 @@ namespace Sinbinder.Gameplay
             return sent;
         }
 
-        /// <summary>Страж события (обоз, деревня в беде): человек Ордена, что стоит у места и бьётся с подошедшими.</summary>
-        public Warrior Guard(Vector3 at, Vector3 post, ShellType shell = ShellType.Living)
+        /// <summary>Страж привязан к месту. Облик разбойника зависит от поста, а не от порядка появления волн.</summary>
+        public Warrior Guard(Vector3 at, Vector3 post, ShellType shell = ShellType.Living,
+                             string eventId = null, int slot = 0)
         {
             _relations ??= new RelationshipSystem(AOS.MemoryProcessor.Instance);
             if (_setup == null) _setup = FindFirstObjectByType<AOS.AOSSceneSetup>();
             int keep = Wave;
             Wave = Mathf.Max(1, Wave);
-            var w = Hunter(at, post, -1, shell);
-            Wave = keep;
-            if (w == null) return null;
-            Destroy(w.GetComponent<HunterSiege>());
-            // Страж стоит у своего места: туда и возвращается (HunterGoal), бьёт лишь подошедших (EventGuard.Leash).
-            w.GetComponent<HunterGoal>()?.Configure(HunterGoal.Aim.CampCentre, post);
-            w.gameObject.AddComponent<EventGuard>().Post = post;
-            return w;
+            try
+            {
+                return Hunter(at, post, -1, shell, BanditOutfit.ForPost(eventId, shell, slot));
+            }
+            finally { Wave = keep; }
         }
 
         /// <summary>Отложить следующую волну (гадалка, испорченный тайник экспедиции).</summary>
         public void Delay(float seconds) => Next += Mathf.Max(0f, seconds);
 
-        private Warrior Hunter(Vector3 at, Vector3 gate, int side, ShellType shell = ShellType.Living)
+        private Warrior Hunter(Vector3 at, Vector3 gate, int side, ShellType shell = ShellType.Living,
+                               BanditOutfit bandit = null)
         {
             if (UnityEngine.AI.NavMesh.SamplePosition(at, out var hit, 6f, UnityEngine.AI.NavMesh.AllAreas)) at = hit.position;
             int n = _born++;
-            string name = HunterSquadSpawner.HunterName(n);
+            string name = bandit?.Name ?? HunterSquadSpawner.HunterName(n);
             var go = new GameObject(name);
             // На карте с совпадающими тропой и целью LookRotation(0) даёт ошибку.
             var towards = gate - at;
@@ -157,14 +156,21 @@ namespace Sinbinder.Gameplay
             warrior.Initialize(soul, shell, _relations, n % 6 == 0, Team.Enemy);
             var data = ShellLibrary.Get(shell);
             WarriorRig.Attach(go, data != null ? data.movementSpeed : 3.5f);
-            WarriorLook.Build(go, shell, 1.7f + n % 5 * 0.03f, 1f, 1.05f);
+            // Wardrobe.For читает пост уже при создании тела, в том числе при подъёме из трупа.
+            if (side < 0)
+            {
+                var guard = go.AddComponent<EventGuard>();
+                guard.Post = gate;
+                guard.Bandit = bandit;
+            }
+            WarriorLook.Build(go, shell, 1.7f + n % 5 * 0.03f, bandit?.Girth ?? 1f, 1.05f);
 
             // Каждая волна крепче прежней: запас тела — на четверть больше за волну.
             var body = go.GetComponent<Damageable>();
             if (body != null) body.Initialize(body.MaxHP * (1f + 0.25f * (Wave - 1)) * (_greatNow ? 1.5f : 1f), 0f);
 
             go.AddComponent<HunterGoal>().Configure(HunterGoal.Aim.CampCentre, gate);
-            go.AddComponent<HunterSiege>().Configure(side);
+            if (side >= 0) go.AddComponent<HunterSiege>().Configure(side);
             if (_setup != null) _setup.SetupWarrior(go);
             return warrior;
         }
@@ -203,6 +209,7 @@ namespace Sinbinder.Gameplay
     {
         public const float Leash = 12f;
         public Vector3 Post;
+        internal BanditOutfit Bandit { get; set; }
         private float _next;
 
         public bool Within(Vector3 p) => CampFocus.GroundDistance(p, Post) <= Leash;

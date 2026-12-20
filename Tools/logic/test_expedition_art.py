@@ -16,6 +16,36 @@ def guid(path):
 
 
 class ExpeditionArt(unittest.TestCase):
+    def test_bandits_do_not_trigger_named_character_behaviours(self):
+        gameplay = ASSETS / "Scripts/Gameplay"
+        outfits = (gameplay / "BanditOutfit.cs").read_text(encoding="utf-8")
+        names = re.findall(r'Loc\.N\("([^"]+)"\)', outfits)
+        self.assertEqual(len(names), 4)
+        for script in gameplay.glob("*.cs"):
+            for trigger in re.findall(r'DisplayName\.Contains\("([^"]+)"\)', script.read_text(encoding="utf-8-sig")):
+                for name in names:
+                    self.assertNotIn(trigger, name, script.name)
+
+    def test_bandit_outfits_resolve_on_living(self):
+        gameplay = ASSETS / "Scripts/Gameplay"
+        book = (gameplay / "ExpeditionBook.cs").read_text(encoding="utf-8")
+        self.assertRegex(book, r'Id = "bandits",[^}]*Guards = 4,')
+        wardrobe = (gameplay / "Wardrobe.cs").read_text(encoding="utf-8")
+        slots = dict(re.findall(r'\{ "(\w+)", "(\w+)" \}', wardrobe))
+        outfits = (gameplay / "BanditOutfit.cs").read_text(encoding="utf-8")
+        items = set(re.findall(r'"([A-Z][a-zA-Z]+)"', outfits))
+        items.update(["BanditMask", "BanditHarness", "BanditSash", "Scabbard", "DaggerSheath"])
+        items.update(w + "Stowed" for w in ("Sword", "Axe", "Dagger", "Club"))
+        guids = set()
+        for item in sorted(items):
+            with self.subTest(item=item):
+                self.assertIn(item, slots)
+                model = ASSETS / "Resources/Wear/Living" / (item + ".fbx")
+                self.assertTrue(model.read_bytes().startswith(b"Kaydara FBX Binary"))
+                self.assertIn("addColliders: 0", metadata(model))
+                self.assertNotIn(guid(model), guids)
+                guids.add(guid(model))
+
     def test_props_resolve_to_their_urp_materials(self):
         builder = (ASSETS / "Scripts/Gameplay/ExpeditionMapBuilder.cs").read_text(encoding="utf-8")
         chapel = ["ChapelStone", "ChapelBasalt", "ChapelBronze"]

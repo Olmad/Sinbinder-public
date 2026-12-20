@@ -4,5 +4,7 @@
 <ImplicitUsings>disable</ImplicitUsings><Nullable>disable</Nullable><TreatWarningsAsErrors>true</TreatWarningsAsErrors>
 </PropertyGroup><ItemGroup>
 <Compile Include="MapProgram.cs"/>
+<Compile Include="../../Assets/Scripts/Core/Soul/ShellType.cs" Link="ShellType.cs"/>
+<Compile Include="../../Assets/Scripts/Gameplay/BanditOutfit.cs" Link="BanditOutfit.cs"/>
 <Compile Include="../../Assets/Scripts/Gameplay/ExpeditionMapPlan.cs" Link="ExpeditionMapPlan.cs"/>
 </ItemGroup></Project>

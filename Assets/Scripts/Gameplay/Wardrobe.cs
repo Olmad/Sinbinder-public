@@ -46,6 +46,11 @@ namespace Sinbinder.Gameplay
         /// <summary>Какая кость носит этот предмет.</summary>
         private static readonly Dictionary<string, string> Worn = new()
         {
+            { "BanditMask", "Head" },
+            { "BanditKerchief", "Head" },
+            { "BanditCap", "Head" },
+            { "BanditHarness", "Chest" },
+            { "BanditSash", "Hips" },
             { "Hood", "Head" },
             { "WideHat", "Head" },
             { "StrawHat", "Head" },
@@ -170,6 +175,9 @@ namespace Sinbinder.Gameplay
             if (bones == null || binds == null || bones.Length != binds.Length) return;
 
             string shell = ShellOf(skin);
+            if (warrior.TryGetComponent<EventGuard>(out var guard) && guard.Bandit != null)
+                DyeCoat(skin, guard.Bandit);
+
             GameObject inHand = null, stowed = null;
             foreach (var item in For(warrior))
             {
@@ -185,6 +193,23 @@ namespace Sinbinder.Gameplay
             // в ножнах: лагерь не воюет (решает дальше WarriorAnimation).
             if (inHand != null)
                 model.AddComponent<Armament>().Bind(inHand, stowed, drawn: false);
+        }
+
+        // Красим только сукно куртки. У штанов свой слот Cloth Dark, у глаз — SinEyes.
+        private static void DyeCoat(SkinnedMeshRenderer skin, BanditOutfit outfit)
+        {
+            var slots = skin.sharedMaterials;
+            for (int i = 0; i < slots.Length; i++)
+            {
+                var mat = slots[i];
+                if (mat == null || (mat.name != "Cloth" && !mat.name.StartsWith("Cloth ("))) continue;
+                var (r, g, b) = outfit.Coat;
+                var block = new MaterialPropertyBlock();
+                skin.GetPropertyBlock(block, i);
+                block.SetColor(mat.HasProperty("_BaseColor") ? "_BaseColor" : "_Color",
+                               new Color32(r, g, b, 255));
+                skin.SetPropertyBlock(block, i);
+            }
         }
 
         /// <summary>Оружие в руке — то, что уходит в ножны (<see cref="Armament"/>).</summary>
@@ -605,7 +630,16 @@ namespace Sinbinder.Gameplay
                 // Оружие вида — последним: сверху его видно после головы
                 // и плеч, и так же его и перечисляем.
                 string held;
-                if (rank == Trade.Inquisitor)
+                var bandit = warrior.GetComponent<EventGuard>()?.Bandit;
+                if (bandit != null)
+                {
+                    yield return "BanditMask";
+                    yield return "BanditHarness";
+                    yield return "BanditSash";
+                    foreach (var piece in bandit.Pieces) yield return piece;
+                    held = bandit.Weapon;
+                }
+                else if (rank == Trade.Inquisitor)
                 {
                     yield return "InquisitorCap";
                     yield return "Tabard";
@@ -636,7 +670,7 @@ namespace Sinbinder.Gameplay
                 // Легенда Ордена — в длинном плаще поверх своего: сверху
                 // это шире плеч, и её видно в строю раньше, чем лицо.
                 // Ростом она выше прочих (HunterSquadSpawner).
-                if (rank != Trade.Tracker && warrior.Reputation != null
+                if (bandit == null && rank != Trade.Tracker && warrior.Reputation != null
                     && warrior.Reputation.LegendaryUnlocked)
                     yield return "Cloak";
                 if (warrior.Reputation != null && warrior.Reputation.LegendaryUnlocked)
