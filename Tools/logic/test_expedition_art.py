@@ -51,24 +51,41 @@ class ExpeditionArt(unittest.TestCase):
         wardrobe = (gameplay / "Wardrobe.cs").read_text(encoding="utf-8")
         slots = dict(re.findall(r'\{ "(\w+)", "(\w+)" \}', wardrobe))
         outfits = (gameplay / "DemoOutfit.cs").read_text(encoding="utf-8")
-        generator = (ASSETS.parent / "Tools/art/demo_outfits.py").read_text(encoding="utf-8")
-        bones = dict(re.findall(r'Item\("(\w+)","(\w+)"', generator))
+        bandits = (gameplay / "BanditOutfit.cs").read_text(encoding="utf-8")
+        bones = {}
+        for script in ("demo_outfits.py", "road_outfits.py"):
+            generator = (ASSETS.parent / "Tools/art" / script).read_text(encoding="utf-8")
+            bones.update(re.findall(r'Item\("(\w+)","(\w+)"', generator))
+        self.assertEqual(len(bones), 18)
         guids = set()
-        for role, shell in [("Captain", "Living"), ("ChapelDead", "Skeleton"), ("Villager", "Living")]:
-            start = outfits.index(f"{role} = new(ShellType.{shell},")
-            items = re.findall(r'"(\w+)"', outfits[start:outfits.index(";", start)])
-            self.assertTrue(items)
-            for item in items:
-                with self.subTest(role=role, item=item):
-                    self.assertEqual(slots[item], bones.pop(item))
-                    model = ASSETS / "Resources/Wear" / shell / (item + ".fbx")
-                    self.assertTrue(model.read_bytes().startswith(b"Kaydara FBX Binary"))
-                    self.assertIn("addColliders: 0", metadata(model))
-                    self.assertIn("importAnimation: 0", metadata(model))
-                    self.assertNotIn(guid(model), guids)
-                    guids.add(guid(model))
-        self.assertFalse(bones, "exported item missing from game")
-        self.assertEqual(len(guids), 9)
+        for item, bone in bones.items():
+            with self.subTest(item=item):
+                self.assertEqual(slots[item], bone)
+                shell = "Skeleton" if item.startswith("Chapel") else "Living"
+                if item == "ForestCowl":
+                    self.assertIn(f'"{item}"', bandits)
+                else:
+                    self.assertRegex(outfits, rf'new\(ShellType\.{shell},[^;]*"{item}"')
+                model = ASSETS / "Resources/Wear" / shell / (item + ".fbx")
+                self.assertTrue(model.read_bytes().startswith(b"Kaydara FBX Binary"))
+                self.assertIn("addColliders: 0", metadata(model))
+                self.assertIn("importAnimation: 0", metadata(model))
+                self.assertNotIn(guid(model), guids)
+                guids.add(guid(model))
+
+    def test_driver_is_ambient_and_leaves_on_both_outcomes(self):
+        expedition = (ASSETS / "Scripts/Gameplay/PersonalExpedition.cs").read_text(encoding="utf-8")
+        self.assertIn("if(Captain()!=null) SpawnDriver();", expedition)
+        driver = expedition.split("private void SpawnDriver()", 1)[1].split("private Vector3 RoadExit", 1)[0]
+        self.assertIn("ExpeditionPropKind.Wagon", driver)
+        self.assertIn("DemoOutfit.Driver", driver)
+        self.assertIn("_mapRoot.transform", driver)
+        self.assertNotIn("AddComponent", driver)
+        self.assertNotIn("_guards", driver)
+        for state, flee in [("CaravanPassed", "false"), ("CaravanAssaulted", "true")]:
+            self.assertIn(f"_state.{state}=true;", expedition)
+            outcome = expedition.split(f"            _state.{state}=true;", 1)[1].split("\n        }", 1)[0]
+            self.assertIn(f"StartCoroutine(DepartDriver({flee}));", outcome)
 
     def test_speaker_and_village_appearance_wiring(self):
         gameplay = ASSETS / "Scripts/Gameplay"
@@ -76,7 +93,7 @@ class ExpeditionArt(unittest.TestCase):
         spawn = expedition.split("private void SpawnGuards()", 1)[1].split("void Update()", 1)[0]
         self.assertLess(spawn.index("_guards.Add(w)"), spawn.index("Captain()==w"))
         self.assertLess(spawn.index("Captain()==w"), spawn.index("WarriorRig.Attach(go)"))
-        self.assertIn("captain ? DemoOutfit.Captain : bones ? DemoOutfit.ChapelDead : null", spawn)
+        self.assertIn("DemoOutfit.ForGuard(hunter,captain,bones,order)", spawn)
         self.assertIn("bool bones=undead && !hunter;", spawn)
         residents = (gameplay / "Residents.cs").read_text(encoding="utf-8")
         local = residents.split("private static void AtWell(", 1)[1].split("public Warrior Newcomer", 1)[0]
@@ -84,7 +101,7 @@ class ExpeditionArt(unittest.TestCase):
         self.assertNotIn("AddComponent", local)
         self.assertNotIn("_folk.Add", local)
         wardrobe = (gameplay / "Wardrobe.cs").read_text(encoding="utf-8")
-        self.assertIn("if (outfit == DemoOutfit.Villager) yield break;", wardrobe)
+        self.assertIn("if (outfit.Civilian) yield break;", wardrobe)
 
     def test_props_resolve_to_their_urp_materials(self):
         builder = (ASSETS / "Scripts/Gameplay/ExpeditionMapBuilder.cs").read_text(encoding="utf-8")

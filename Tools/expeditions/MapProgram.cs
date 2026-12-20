@@ -32,6 +32,27 @@ static class Program
         Check(BanditOutfit.ForPost("bandits", ShellType.Living, -1) == null &&
               BanditOutfit.ForPost("bandits", ShellType.Living, 4) == null, "out-of-range guard fallback");
 
+        Check(gang[2].Pieces.SequenceEqual(new[] { "Hood", "ForestCowl" }), "forest bandit without uniform");
+        Check(gang.Where((b, i) => i != 2).All(b => b.Pieces.Contains("BanditHarness") &&
+              b.Pieces.Contains("BanditSash")), "other posts keep their equipment");
+
+        var captain = DemoOutfit.ForGuard(false, true, false, false);
+        var guard = DemoOutfit.ForGuard(false, false, false, false);
+        var patrol = DemoOutfit.ForGuard(false, false, false, true);
+        var dead = DemoOutfit.ForGuard(false, false, true, false);
+        var hunter = DemoOutfit.ForGuard(true, false, false, false);
+        Check(captain == DemoOutfit.Captain && guard == DemoOutfit.CaravanGuard &&
+              captain.Coat == guard.Coat && !captain.Pieces.Intersect(guard.Pieces).Any(),
+              "caravan colours, different silhouettes");
+        Check(patrol == DemoOutfit.Patrol && patrol.Pieces.Contains("OrderHelm") &&
+              patrol.Pieces.Contains("OrderCross"), "Order patrol in the occupied chapel");
+        Check(dead == DemoOutfit.ChapelDead && dead.Shell == ShellType.Skeleton, "chapel dead");
+        Check(hunter == DemoOutfit.Pursuer && hunter.Shell == ShellType.Living &&
+              hunter.Pieces.Contains("TrailPack") && !hunter.Pieces.Contains("OrderHelm") &&
+              hunter == DemoOutfit.ForGuard(true, false, false, true), "pursuer independent of garrison");
+        Check(DemoOutfit.Driver.Civilian && DemoOutfit.Villager.Civilian &&
+              !new[] { captain, guard, patrol, dead, hunter }.Any(o => o.Civilian), "civilian appearances");
+
         var first = ExpeditionMapPlan.ForName("Соляной обоз");
         var second = ExpeditionMapPlan.ForName("Придорожная часовня");
         Check(first != null && second != null, "two real supported maps");

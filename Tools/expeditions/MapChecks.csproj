@@ -6,5 +6,6 @@
 <Compile Include="MapProgram.cs"/>
 <Compile Include="../../Assets/Scripts/Core/Soul/ShellType.cs" Link="ShellType.cs"/>
 <Compile Include="../../Assets/Scripts/Gameplay/BanditOutfit.cs" Link="BanditOutfit.cs"/>
+<Compile Include="../../Assets/Scripts/Gameplay/DemoOutfit.cs" Link="DemoOutfit.cs"/>
 <Compile Include="../../Assets/Scripts/Gameplay/ExpeditionMapPlan.cs" Link="ExpeditionMapPlan.cs"/>
 </ItemGroup></Project>

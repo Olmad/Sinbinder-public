@@ -98,7 +98,7 @@ namespace Sinbinder.Gameplay
                 // Грех горит в воине: цвет берётся из его же души.
                 // Вешаем здесь, а не в спавнере, потому что гореть
                 // должно на модели — там и материал, и голова.
-                if (outfit != DemoOutfit.Villager) model.AddComponent<SinEyes>();
+                if (outfit?.Civilian != true) model.AddComponent<SinEyes>();
 
                 // И одеваем: капюшон, колчан, наплечник, плащ из вороньих
                 // перьев — по тому, кем воин является (22-LOOK.md).
@@ -112,7 +112,7 @@ namespace Sinbinder.Gameplay
             }
 
             Missing(shell);
-            if (outfit == DemoOutfit.Villager) return null;
+            if (outfit?.Civilian == true) return null;
 
             var body = GameObject.CreatePrimitive(PrimitiveType.Cube);
             body.name = "Тело";

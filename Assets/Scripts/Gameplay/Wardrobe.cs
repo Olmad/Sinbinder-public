@@ -46,6 +46,15 @@ namespace Sinbinder.Gameplay
         /// <summary>Какая кость носит этот предмет.</summary>
         private static readonly Dictionary<string, string> Worn = new()
         {
+            { "SaltKettle", "Head" },
+            { "SaltJerkin", "Chest" },
+            { "DriverCap", "Head" },
+            { "DriverCape", "Chest" },
+            { "OrderHelm", "Head" },
+            { "OrderCross", "Chest" },
+            { "TrailHat", "Head" },
+            { "TrailPack", "Chest" },
+            { "ForestCowl", "Chest" },
             { "SaltHelm", "Head" },
             { "SaltMantle", "Chest" },
             { "VillageKerchief", "Head" },
@@ -174,7 +183,7 @@ namespace Sinbinder.Gameplay
         /// </summary>
         public static void Dress(GameObject model, Warrior warrior, DemoOutfit outfit = null)
         {
-            if (model == null || (warrior == null && outfit != DemoOutfit.Villager)) return;
+            if (model == null || (warrior == null && outfit?.Civilian != true)) return;
 
             var skin = model.GetComponentInChildren<SkinnedMeshRenderer>();
             if (skin == null || skin.sharedMesh == null) return;
@@ -602,13 +611,13 @@ namespace Sinbinder.Gameplay
             if (outfit != null)
             {
                 foreach (var piece in outfit.Pieces) yield return piece;
-                // Жительница у колодца — без оружия и случайной шляпы. Старший
-                // носит открытый шлем вместо капюшона охотника. Скелету оставляем
-                // оберег, сколы и снаряжение обычной оболочки.
-                if (outfit == DemoOutfit.Villager) yield break;
-                if (outfit == DemoOutfit.Captain && warrior != null)
+                // Мирным не выдаём оружие. Скелету оставляем оберег, сколы
+                // и снаряжение обычной оболочки ниже.
+                if (outfit.Civilian) yield break;
+                if (outfit.Shell == ShellType.Living && warrior != null)
                 {
-                    string weapon = WeaponOf(warrior.Worn(Inventory.GearSlot.Weapon)?.Name) ?? "Sword";
+                    string weapon = WeaponOf(warrior.Worn(Inventory.GearSlot.Weapon)?.Name)
+                        ?? (outfit == DemoOutfit.Pursuer ? "Axe" : "Sword");
                     foreach (var part in Carried(weapon)) yield return part;
                     yield break;
                 }
@@ -659,8 +668,6 @@ namespace Sinbinder.Gameplay
                 if (bandit != null)
                 {
                     yield return "BanditMask";
-                    yield return "BanditHarness";
-                    yield return "BanditSash";
                     foreach (var piece in bandit.Pieces) yield return piece;
                     held = bandit.Weapon;
                 }

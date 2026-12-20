@@ -365,6 +365,7 @@ namespace Sinbinder.Gameplay
         private ExpeditionMapPlan _plan;
         private Mission _mission;
         private GameObject _mapRoot;
+        private GameObject _driver;
         private SavedPersonalExpedition _state;
         private readonly List<Traveller> _travellers=new();
         private readonly List<Warrior> _guards=new();
@@ -508,9 +509,9 @@ namespace Sinbinder.Gameplay
                 bool captain=Captain()==w;
                 if(captain)
                     go.transform.position=ExpeditionMapBuilder.Point(_plan,-1.5f,_plan.GoalZ-25f);
-                var outfit=captain ? DemoOutfit.Captain : bones ? DemoOutfit.ChapelDead : null;
+                var outfit=DemoOutfit.ForGuard(hunter,captain,bones,order);
                 WarriorRig.Attach(go);
-                WarriorLook.Build(go,shell,1.65f,outfit?.Girth ?? 1f,1f,outfit:outfit);
+                WarriorLook.Build(go,shell,1.65f,outfit.Girth,1f,outfit:outfit);
                 sceneSetup?.SetupWarrior(go);
                 var record=was ?? new SavedSurvivor{Name=name,Sin=(int)sin,Undead=bones};
                 record.Undead=bones;
@@ -529,6 +530,61 @@ namespace Sinbinder.Gameplay
                     Debug.Log("[ВЫЖИВШИЕ] "+Survivors.Why(was,w.MaxHP));
                 }
             }
+            if(Captain()!=null) SpawnDriver();
+        }
+
+        // Возница не боец. Живёт вместе с картой, не входит в охрану и список выживших.
+        private void SpawnDriver()
+        {
+            foreach(var p in _plan.Props)
+            {
+                if(p.Kind!=ExpeditionPropKind.Wagon) continue;
+                var rotation=Quaternion.Euler(0f,p.Yaw,0f);
+                var at=ExpeditionMapBuilder.Point(_plan,p.X,p.Z)+rotation*Vector3.back*(2.2f*p.Size);
+                if(!NavMesh.SamplePosition(at,out var hit,1f,NavMesh.AllAreas)) continue;
+                _driver=new GameObject("CaravanDriver");
+                _driver.transform.SetParent(_mapRoot.transform,false);
+                _driver.transform.SetPositionAndRotation(hit.position,rotation*Quaternion.Euler(0f,180f,0f));
+                var outfit=DemoOutfit.Driver;
+                WarriorLook.Build(_driver,outfit.Shell,1.61f,outfit.Girth,0f,outfit:outfit);
+                return;
+            }
+        }
+
+        private Vector3 RoadExit => ExpeditionMapBuilder.Point(_plan,0f,_plan.Depth*0.5f-4f);
+
+        private System.Collections.IEnumerator DepartDriver(bool flee)
+        {
+            var owner=_driver;
+            _driver=null;
+            if(owner==null) yield break;
+
+            // По свободной стороне дороги, в обход повозок. Без боевого агента и коллайдера.
+            var path=new NavMeshPath();
+            if(NavMesh.SamplePosition(RoadExit+Vector3.right*3f,out var end,3f,NavMesh.AllAreas) &&
+               NavMesh.CalculatePath(owner.transform.position,end.position,NavMesh.AllAreas,path) &&
+               path.status==NavMeshPathStatus.PathComplete)
+            {
+                var animator=owner.GetComponentInChildren<Animator>();
+                if(animator!=null)
+                {
+                    animator.applyRootMotion=false;
+                    animator.Play(flee ? BodyMotion.Flee : BodyMotion.Walk);
+                }
+                foreach(var corner in path.corners)
+                {
+                    while(owner!=null && (owner.transform.position-corner).sqrMagnitude>0.0025f)
+                    {
+                        var t=owner.transform;
+                        var direction=corner-t.position;
+                        direction.y=0f;
+                        if(direction.sqrMagnitude>0.0001f) t.rotation=Quaternion.LookRotation(direction);
+                        t.position=Vector3.MoveTowards(t.position,corner,(flee ? 3.8f : 2.2f)*Time.deltaTime);
+                        yield return null;
+                    }
+                }
+            }
+            if(owner!=null) Destroy(owner);
         }
 
         // ── Выжившие помнят (Survivors, план 69 §7) ──
@@ -899,7 +955,8 @@ namespace Sinbinder.Gameplay
             _state.CargoTaken=true;
             _state.Tolled=coins>0;
             _state.EnemiesRemaining=0;
-            var away=ExpeditionMapBuilder.Point(_plan,0f,_plan.Depth*0.5f-4f);
+            var away=RoadExit;
+            StartCoroutine(DepartDriver(false));
             foreach (var guard in _guards)
             {
                 if (guard==null) continue;
@@ -987,6 +1044,7 @@ namespace Sinbinder.Gameplay
                _state.CargoTaken || _state.CaravanAssaulted) return;
 
             _state.CaravanAssaulted=true;
+            StartCoroutine(DepartDriver(true));
             CloseTalk();
             foreach(var guard in _guards)
             {

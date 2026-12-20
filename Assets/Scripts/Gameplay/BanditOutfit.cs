@@ -25,10 +25,13 @@ namespace Sinbinder.Gameplay
 
         private static readonly BanditOutfit[] Gang =
         {
-            new(Loc.N("Коршун"), .54f, (46, 75, 73), "Sword", "BanditCap", "Cloak", "PauldronLeft"),
-            new(Loc.N("Клык"), .56f, (132, 77, 47), "Axe", "BanditKerchief", "PauldronRight"),
-            new(Loc.N("Сыч"), .47f, (59, 65, 84), "Dagger", "Hood"),
-            new(Loc.N("Бык"), .59f, (104, 96, 55), "Club", "Shield"),
+            new(Loc.N("Коршун"), .54f, (46, 75, 73), "Sword",
+                "BanditHarness", "BanditSash", "BanditCap", "Cloak", "PauldronLeft"),
+            new(Loc.N("Клык"), .56f, (132, 77, 47), "Axe",
+                "BanditHarness", "BanditSash", "BanditKerchief", "PauldronRight"),
+            new(Loc.N("Сыч"), .47f, (71, 73, 55), "Dagger", "Hood", "ForestCowl"),
+            new(Loc.N("Бык"), .59f, (104, 96, 55), "Club",
+                "BanditHarness", "BanditSash", "Shield"),
         };
 
         public static BanditOutfit ForPost(string eventId, ShellType shell, int slot)
