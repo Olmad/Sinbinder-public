@@ -68,12 +68,14 @@ namespace Sinbinder.Gameplay
         public readonly string Name;
         public readonly DemoOutfit Outfit;
         public readonly float Height;
+        public readonly bool Female;
 
-        private HuntMember(string name, DemoOutfit outfit, float height)
+        private HuntMember(string name, DemoOutfit outfit, float height, bool female = false)
         {
             Name = name;
             Outfit = outfit;
             Height = height;
+            Female = female;
         }
 
         private static readonly HuntMember Standard = new(null, DemoOutfit.Standard, 1.72f);
@@ -81,7 +83,7 @@ namespace Sinbinder.Gameplay
         private static readonly HuntMember[] Hunters =
         {
             new(Loc.N("Райнер"), DemoOutfit.Son, 1.80f),
-            new(Loc.N("Адель"), DemoOutfit.Granddaughter, 1.69f),
+            new(Loc.N("Адель"), DemoOutfit.Granddaughter, 1.69f, female: true),
             new(Loc.N("Рунар"), DemoOutfit.HalfElf, 1.50f),
         };
 

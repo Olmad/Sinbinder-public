@@ -87,6 +87,8 @@ static class Program
                 if (!great) continue;
                 Check(formation.Skip(fronts).Select(m => m.Outfit).SequenceEqual(named),
                       "each named hunter appears once across all active crypts");
+                Check(formation.Append(stone).Where(m => m.Female).Select(m => m.Outfit)
+                      .SequenceEqual(new[] { DemoOutfit.Granddaughter }), "the granddaughter uses feminine grammar");
                 Check(formation.Skip(fronts).Append(stone).Select(m => m.Name)
                       .Where(s => !string.IsNullOrEmpty(s)).Distinct().Count() == 4, "four distinct names");
             }
